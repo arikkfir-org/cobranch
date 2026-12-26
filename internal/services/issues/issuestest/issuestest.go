@@ -71,7 +71,7 @@ func NewStore(o *orgstest.Store) *Store {
 		Stages: map[uuid.UUID]issues.Stage{}, linkOrder: map[[2]uuid.UUID]int{},
 		views:       views{saved: map[uuid.UUID]issues.View{}, orgOf: map[uuid.UUID]uuid.UUID{}, pins: map[[2]uuid.UUID]bool{}},
 		attachments: attachments{known: map[uuid.UUID]issues.AttachedArtifact{}}}
-	o.OpenOn = s.openOn
+	o.OpenOn, o.IssueAt = s.openOn, s.issueAt
 	return s
 }
 
@@ -86,6 +86,12 @@ func TasksOf(listTasks func() []agents.Task) func(issueID, agentID uuid.UUID) *i
 		}
 		return nil
 	}
+}
+
+// issueAt finds where the issue is, for the authorizer.
+func (s *Store) issueAt(issueID uuid.UUID) (orgstest.IssueScope, bool) {
+	issue, ok := s.byID(issueID)
+	return orgstest.IssueScope{OrgID: issue.OrgID, RepoID: repoOf(issue.Repository)}, ok
 }
 
 // Named answers the key and number that name the issue of id, and its repository, as an agents' fake's IssueOf takes
@@ -154,7 +160,7 @@ func (s *Store) filled(issue issues.Issue) issues.Issue {
 			continue
 		}
 		if blocker, ok := s.byID(p.From); ok && !blocker.Status.Closed() {
-			issue.Blockers = append(issue.Blockers, issues.Blocker{Number: blocker.Number, RepositoryID: repoOf(blocker.Repository)})
+			issue.Blockers = append(issue.Blockers, issues.Blocker{ID: blocker.ID, Number: blocker.Number, RepositoryID: repoOf(blocker.Repository)})
 		}
 	}
 	return issue
@@ -494,6 +500,11 @@ func (s *Store) sortKey(i issues.Issue, p issues.Property, q issues.Query) strin
 	return ""
 }
 
+// inScopes reports whether the issue is one of scopeIDs, or in a repository that is.
+func inScopes(i issues.Issue, scopeIDs []uuid.UUID) bool {
+	return slices.Contains(scopeIDs, i.ID) || (i.Repository != nil && slices.Contains(scopeIDs, i.Repository.ID))
+}
+
 // matches reports whether the store lists the issue for q: one it reaches, about its repository, meeting its filter.
 func (s *Store) matches(i issues.Issue, q issues.Query) bool {
 	switch {
@@ -503,7 +514,7 @@ func (s *Store) matches(i issues.Issue, q issues.Query) bool {
 		return false
 	case q.RepositoryID != nil && *q.RepositoryID != repoOf(i.Repository):
 		return false
-	case q.RepositoryIDs != nil && (i.Repository == nil || !slices.Contains(q.RepositoryIDs, i.Repository.ID)):
+	case q.ScopeIDs != nil && !inScopes(i, q.ScopeIDs):
 		return false
 	}
 	met := 0
@@ -568,7 +579,7 @@ func (s *Store) values(i issues.Issue, p issues.Property, q issues.Query) []stri
 		return []string{string(s.filled(i).Kind)}
 	case issues.PropertyEpic:
 		epic := s.epicOf(i)
-		if epic == nil || (q.RepositoryIDs != nil && !slices.Contains(q.RepositoryIDs, epic.RepositoryID)) {
+		if epic == nil || (q.ScopeIDs != nil && !slices.Contains(q.ScopeIDs, epic.RepositoryID) && !slices.Contains(q.ScopeIDs, epic.ID)) {
 			return nil
 		}
 		return []string{strconv.Itoa(epic.Number)}
@@ -593,7 +604,7 @@ func (s *Store) values(i issues.Issue, p issues.Property, q issues.Query) []stri
 	case issues.PropertyBranches:
 		return s.linked(i.ID, q.ReadableIDs)
 	case issues.PropertyRelations:
-		return s.relatives(i.ID, q.RepositoryIDs)
+		return s.relatives(i.ID, q.ScopeIDs)
 	case issues.PropertyClosed:
 		return one("closed", i.ClosedAt != nil)
 	}
@@ -613,9 +624,9 @@ func (s *Store) linked(id uuid.UUID, repoIDs []uuid.UUID) []string {
 	return out
 }
 
-// relatives lists the IDs of the issues that relate to the issue of id, of the repositories in repoIDs, or of any when
+// relatives lists the IDs of the issues that relate to the issue of id, in the scopes of scopeIDs, or of any when
 // it is nil.
-func (s *Store) relatives(id uuid.UUID, repoIDs []uuid.UUID) []string {
+func (s *Store) relatives(id uuid.UUID, scopeIDs []uuid.UUID) []string {
 	var out []string
 	for _, p := range s.Pairs {
 		otherID := p.To
@@ -626,7 +637,7 @@ func (s *Store) relatives(id uuid.UUID, repoIDs []uuid.UUID) []string {
 		default:
 			continue
 		}
-		if other, ok := s.byID(otherID); ok && (repoIDs == nil || (other.Repository != nil && slices.Contains(repoIDs, other.Repository.ID))) {
+		if other, ok := s.byID(otherID); ok && (scopeIDs == nil || inScopes(other, scopeIDs)) {
 			out = append(out, otherID.String())
 		}
 	}
@@ -682,6 +693,7 @@ func (s *Store) Delete(_ context.Context, actor uuid.UUID, issue issues.Issue, v
 	}
 	s.Issues = slices.Delete(s.Issues, i, i+1)
 	delete(s.Events, issue.ID)
+	s.takeGrants(issue.ID, uuid.Nil)
 	s.Pairs = slices.DeleteFunc(s.Pairs, func(p Pair) bool { return p.From == issue.ID || p.To == issue.ID })
 	s.empty(actor, issue)
 	s.followIssue(actor, issue, issue.Epic, issues.IssueDeleted)
@@ -990,24 +1002,24 @@ func (s *Store) follow(actor, issueID uuid.UUID, b issues.Branch, event issues.C
 	s.followIssue(actor, s.Issues[i], s.Issues[i].Epic, issues.IssueStatusChanged)
 }
 
-// Labels lists the organization's labels by name, with how many issues of the repositories of issueRepoIDs carry each, or
+// Labels lists the organization's labels by name, with how many issues in the scopes of issueScopeIDs carry each, or
 // of all of them for nil.
-func (s *Store) Labels(_ context.Context, orgID uuid.UUID, issueRepoIDs []uuid.UUID) ([]issues.Label, error) {
+func (s *Store) Labels(_ context.Context, orgID uuid.UUID, issueScopeIDs []uuid.UUID) ([]issues.Label, error) {
 	var out []issues.Label
 	for _, l := range s.Kept {
 		if l.OrgID == orgID {
-			out = append(out, s.counted(l, issueRepoIDs))
+			out = append(out, s.counted(l, issueScopeIDs))
 		}
 	}
 	slices.SortFunc(out, func(a, b issues.Label) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	return out, nil
 }
 
-// counted is l with how many issues of the repositories of issueRepoIDs carry it, or of all of them for nil.
-func (s *Store) counted(l issues.Label, issueRepoIDs []uuid.UUID) issues.Label {
+// counted is l with how many issues in the scopes of issueScopeIDs carry it, or of all of them for nil.
+func (s *Store) counted(l issues.Label, issueScopeIDs []uuid.UUID) issues.Label {
 	l.IssueCount = 0
 	for _, i := range s.Issues {
-		if issueRepoIDs != nil && (i.Repository == nil || !slices.Contains(issueRepoIDs, i.Repository.ID)) {
+		if issueScopeIDs != nil && !inScopes(i, issueScopeIDs) {
 			continue
 		}
 		if slices.ContainsFunc(i.Labels, func(c issues.IssueLabel) bool { return c.ID == l.ID }) {
@@ -1018,12 +1030,12 @@ func (s *Store) counted(l issues.Label, issueRepoIDs []uuid.UUID) issues.Label {
 }
 
 // Label finds one of the organization's labels.
-func (s *Store) Label(_ context.Context, orgID, labelID uuid.UUID, issueRepoIDs []uuid.UUID) (issues.Label, error) {
+func (s *Store) Label(_ context.Context, orgID, labelID uuid.UUID, issueScopeIDs []uuid.UUID) (issues.Label, error) {
 	l, ok := s.Kept[labelID]
 	if !ok || l.OrgID != orgID {
 		return issues.Label{}, issues.ErrLabelNotFound
 	}
-	return s.counted(l, issueRepoIDs), nil
+	return s.counted(l, issueScopeIDs), nil
 }
 
 // LabelsOf finds those of ids that are the organization's labels, by name.

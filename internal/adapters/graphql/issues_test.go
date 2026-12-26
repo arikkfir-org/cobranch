@@ -406,3 +406,31 @@ func TestBranchLinks(t *testing.T) {
 			want:     []string{`"issues":[{"issue":{"identifier":"ACME-1","blockedBy":["ACME-3"]}}]`}},
 	})
 }
+
+func TestIssueAccess(t *testing.T) {
+	onIssue := func(mutation string) func(f *orgFixture) string {
+		return func(f *orgFixture) string {
+			return strings.NewReplacer("$org", f.acme.ID.String(), "$max", f.max.User.ID.String()).Replace("mutation { " + mutation + " }")
+		}
+	}
+	shared := func(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+		return withIssues(func(f *orgFixture) *auth.Authentication {
+			if err := f.issues.Share(context.Background(), f.olivia.User, f.acme.ID, 1, f.max.User.ID, issues.RoleEditor); err != nil {
+				panic(err)
+			}
+			return viewer(f)
+		})
+	}
+	runOrgCases(t, []orgCase{
+		{name: "the Owner shares one", viewer: withIssues(olivia), document: onIssue(`shareIssue(organizationID: "$org", number: 1, principalID: "$max", role: READER)`),
+			want: []string{`"shareIssue":true`}},
+		{name: "a Developer shares one", viewer: withIssues(maxim), document: onIssue(`shareIssue(organizationID: "$org", number: 1, principalID: "$max", role: READER)`),
+			wantCode: forbidden},
+		{name: "whom it is shared with", viewer: shared(maxim), document: fixed(`{ organization(slug: "acme") { issue(number: 1) { viewerPermissions access { displayName kind role } } } }`),
+			want: []string{`"viewerPermissions":["issues.read","issues.write"],"access":[{"displayName":"Max","kind":"user","role":"EDITOR"}]`}},
+		{name: "the Owner takes it back", viewer: shared(olivia), document: onIssue(`unshareIssue(organizationID: "$org", number: 1, principalID: "$max")`),
+			want: []string{`"unshareIssue":true`}},
+		{name: "what nobody holds", viewer: withIssues(olivia), document: onIssue(`unshareIssue(organizationID: "$org", number: 1, principalID: "$max")`),
+			wantCode: notFound, wantReason: "grant.not_found"},
+	})
+}

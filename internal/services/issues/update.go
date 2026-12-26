@@ -2,18 +2,21 @@ package issues
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
 )
 
 // Update changes the fields p names of one of the organization's issues, for v, and answers it as it now is; it takes
-// issues.write on the issue's repository, and on the one it moves the issue to, or at the organization, and reading
-// both the issue and an epic it moves the issue into. An issue leaves its repository only for another, and whom it is
+// issues.write on the issue, on its repository or at the organization, and reading both the issue and an epic it moves
+// the issue into. Moving it to another repository takes issues.write on both repositories, not on the issue alone, since
+// it changes who reads it. An issue leaves its repository only for another, and whom it is
 // assigned to must read it, checked when either changes. Its labels are the organization's. A change that names a
 // version the issue no
 // longer is gets ErrChanged; one that changes nothing changes nothing. A change to status Duplicate is refused: the
@@ -23,7 +26,7 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	ctx, span := tracer.Start(ctx, "issues.Service.Update")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
-	cur, r, err := s.allowed(ctx, v, orgID, number, PermWrite)
+	cur, g, err := s.allowed(ctx, v, orgID, number, PermWrite)
 	if err != nil {
 		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
@@ -33,16 +36,12 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	if Stale(p.Version, cur.Version) {
 		return Issue{}, ErrChanged
 	}
-	next, changes, err := s.apply(ctx, v, cur, p, r)
-	if err != nil {
-		return Issue{}, recordFailure(span, "changing the issue", err)
-	}
-	readable, err := s.readable(ctx, v, orgID)
+	next, changes, err := s.apply(ctx, v, cur, p, g)
 	if err != nil {
 		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
 	if len(changes) == 0 && next.StatusOrigin == cur.StatusOrigin {
-		return s.rendered(ctx, shown(marked(cur, r), readable))
+		return s.rendered(ctx, g.of(cur))
 	}
 	issue, err := s.save(ctx, v, cur, next, func(ctx context.Context) (Issue, error) {
 		if cur.Status != StatusDuplicate || next.Status == StatusDuplicate {
@@ -65,12 +64,12 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	if issue, err = s.current(ctx, issue); err != nil {
 		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
-	return s.rendered(ctx, shown(marked(issue, r), readable))
+	return s.rendered(ctx, g.of(issue))
 }
 
 // apply is cur with p's fields, validated, and the changes they make: the time it closed when its status closes it,
-// none when it opens again. r is what v reaches.
-func (s *Service) apply(ctx context.Context, v Viewer, cur Issue, p Patch, r reach) (Issue, []Change, error) {
+// none when it opens again. g is v's sight.
+func (s *Service) apply(ctx context.Context, v Viewer, cur Issue, p Patch, g sight) (Issue, []Change, error) {
 	next, changes, err := applyFields(cur, p, s.now())
 	if err != nil {
 		return Issue{}, nil, err
@@ -81,10 +80,10 @@ func (s *Service) apply(ctx context.Context, v Viewer, cur Issue, p Patch, r rea
 	if next, changes, err = s.relabel(ctx, cur, next, changes, p.LabelIDs); err != nil {
 		return Issue{}, nil, err
 	}
-	if next, changes, err = s.join(ctx, cur, next, changes, p.EpicNumber, r); err != nil {
+	if next, changes, err = s.join(ctx, cur, next, changes, p.EpicNumber, g.readable); err != nil {
 		return Issue{}, nil, err
 	}
-	if next, changes, err = s.move(ctx, v, cur, next, changes, p.RepositoryID); err != nil {
+	if next, changes, err = s.move(ctx, v, cur, next, changes, p.RepositoryID, g.writable); err != nil {
 		return Issue{}, nil, err
 	}
 	if idOf(next.Assignee) != idOf(cur.Assignee) || repositoryIDOf(next) != repositoryIDOf(cur) {
@@ -156,11 +155,15 @@ func (s *Service) reassign(ctx context.Context, cur, next Issue, changes []Chang
 	return next, append(changes, c), nil
 }
 
-// move is next in the repository id names, where v holds issues.write, and its change; next as it is for nil.
-func (s *Service) move(ctx context.Context, v Viewer, cur, next Issue, changes []Change, id *uuid.UUID) (Issue, []Change, error) {
+// move is next in the repository id names, where v holds issues.write, and its change; next as it is for nil. An issue
+// leaves a repository only for a v whose issues.write, which covers writable, reaches all of the repository's issues.
+func (s *Service) move(ctx context.Context, v Viewer, cur, next Issue, changes []Change, id *uuid.UUID, writable reach) (Issue, []Change, error) {
 	from := repositoryIDOf(cur)
 	if id == nil || *id == from {
 		return next, changes, nil
+	}
+	if !writable.coversRepository(from) {
+		return Issue{}, nil, fmt.Errorf("%w: moving %s takes %s on the repository it leaves", auth.ErrForbidden, cur.Identifier(), PermWrite)
 	}
 	repo, err := s.repository(ctx, v, cur.OrgID, *id, PermWrite)
 	if err != nil {
@@ -254,18 +257,14 @@ func (s *Service) Activity(ctx context.Context, v Viewer, orgID uuid.UUID, numbe
 	if err != nil {
 		return nil, recordFailure(span, "reading the issue's activity", err)
 	}
-	readable, err := s.readable(ctx, v, orgID)
-	if err != nil {
-		return nil, recordFailure(span, "reading the issue's activity", err)
-	}
-	r, err := s.reaches(ctx, v, orgID)
+	g, err := s.reads(ctx, v, orgID)
 	if err != nil {
 		return nil, recordFailure(span, "reading the issue's activity", err)
 	}
 	if events, err = s.withArtifacts(ctx, v, issue, events); err != nil {
 		return nil, recordFailure(span, "reading the issue's activity", err)
 	}
-	return hideIssues(hideRelations(hideRepositories(events, readable), issue.Key, r), issue.Key, r), nil
+	return hideIssues(hideRelations(hideRepositories(events, g.repoIDs), issue.Key, g.readable), issue.Key, g.readable), nil
 }
 
 // hideRelations leaves out the events of relations to issues that r doesn't reach, and to deleted issues unless r
@@ -273,7 +272,7 @@ func (s *Service) Activity(ctx context.Context, v Viewer, orgID uuid.UUID, numbe
 func hideRelations(events []Event, key string, r reach) []Event {
 	events = slices.DeleteFunc(events, func(e Event) bool {
 		rel := e.Relation
-		return rel != nil && !r.everyIssue && (rel.IssueDeleted || !r.coversRepository(rel.Issue.RepositoryID))
+		return rel != nil && !r.everyIssue && (rel.IssueDeleted || !r.coversIssue(rel.Issue.ID, rel.Issue.RepositoryID))
 	})
 	for i, e := range events {
 		if e.Relation != nil {

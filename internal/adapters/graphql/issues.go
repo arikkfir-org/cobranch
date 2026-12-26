@@ -16,6 +16,9 @@ import (
 // Issues is what the API needs of the issues' service, its organizations' labels included.
 type Issues interface {
 	ViewerPermissions(ctx context.Context, v issues.Viewer, orgID uuid.UUID) ([]string, error)
+	Access(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.Grant, error)
+	Share(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, principalID uuid.UUID, role issues.Role) error
+	Unshare(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, principalID uuid.UUID) error
 	Labels(ctx context.Context, v issues.Viewer, orgID uuid.UUID) ([]issues.Label, error)
 	CreateLabel(ctx context.Context, v issues.Viewer, orgID uuid.UUID, in issues.LabelInput) (issues.Label, error)
 	UpdateLabel(ctx context.Context, v issues.Viewer, orgID, labelID uuid.UUID, p issues.LabelPatch) (issues.Label, error)
@@ -87,7 +90,7 @@ func issueOf(i issues.Issue) *Issue {
 		Description: i.Description, DescriptionFormat: IssueDescriptionFormat(strings.ToUpper(string(i.DescriptionFormat()))), Status: IssueStatus(strings.ToUpper(string(i.Status))),
 		StatusOrigin: StatusOrigin(strings.ToUpper(string(i.StatusOrigin))), Priority: issuePriorities[i.Priority],
 		Estimate: IssueEstimate(strings.ToUpper(i.Estimate.String())), Assignee: issuePrincipal(i.Assignee),
-		CreatedBy: issuePrincipal(i.CreatedBy), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(), Version: int(i.Version), BlockedBy: append([]string{}, i.BlockedBy...)}
+		CreatedBy: issuePrincipal(i.CreatedBy), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(), Version: int(i.Version), BlockedBy: append([]string{}, i.BlockedBy...), ViewerPermissions: append([]string{}, i.ViewerPermissions...)}
 	if i.DescriptionHTML != "" {
 		out.DescriptionHTML = &i.DescriptionHTML
 	}
@@ -255,6 +258,8 @@ func issueFail(ctx context.Context, err error, what string) error {
 		return nil
 	case errors.Is(err, issues.ErrNotFound):
 		return refuse(ctx, notFound, "issue.not_found", "there is no such issue, or you may not see it")
+	case errors.Is(err, issues.ErrGranteeNotFound):
+		return refuse(ctx, notFound, "grant.not_found", "there is no such principal in the organization, or it holds no role on the issue")
 	case errors.Is(err, issues.ErrBranchNotFound):
 		return refuse(ctx, notFound, "branch.not_found", "there is no such branch, or you may not see it")
 	case errors.Is(err, issues.ErrChanged):
@@ -489,4 +494,10 @@ func labelOrg(ctx context.Context, organizationID, id string, expectedVersion *i
 		return issues.Viewer{}, uuid.Nil, uuid.Nil, 0, refuse(ctx, badUserInput, "version.invalid", "a version of the label, from 1")
 	}
 	return v, orgID, labelID, int64(*expectedVersion), nil
+}
+
+// issueGrant is a role on an issue as the API shows it.
+func issueGrant(g issues.Grant) *IssueGrant {
+	return &IssueGrant{PrincipalID: g.Principal.ID.String(), Kind: string(g.Principal.Kind), DisplayName: g.Principal.DisplayName,
+		Username: optional(g.Principal.Username), Role: IssueRole(strings.ToUpper(string(g.Role)))}
 }

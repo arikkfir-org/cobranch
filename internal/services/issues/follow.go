@@ -86,6 +86,16 @@ func (s *Service) FollowRelations(ctx context.Context, v Viewer, orgID uuid.UUID
 	return relations, wrap("following the issue's relations", err)
 }
 
+// FollowAccess sends whom one of the organization's issues is shared with, as Access lists them, at once, then again
+// each time that changes, until ctx ends or a read fails, and then closes the channel. The issue's page follows it.
+func (s *Service) FollowAccess(ctx context.Context, v Viewer, orgID uuid.UUID, number int) (<-chan []Grant, error) {
+	grants, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]Grant, error) {
+		grants, err := s.Access(ctx, v, orgID, number)
+		return grants, gone(err)
+	}, orgID)
+	return grants, wrap("following who the issue is shared with", err)
+}
+
 // FollowArtifacts sends the artifacts on one of the organization's issues, as Artifacts lists them, at once, then again
 // each time they change (one attached, opened, closed, taken off, revised or shared), until ctx ends or a read fails, and
 // then closes the channel. The issue's page follows them.

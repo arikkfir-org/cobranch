@@ -131,7 +131,7 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i
                                   ORDER BY b.archived_at IS NOT NULL, bl.linked_at DESC, b.name, b.id), '[]')
         FROM branch_issues bl JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
         WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
-       (SELECT coalesce(jsonb_agg(jsonb_build_object('number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
         FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
         WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers,
        e.number AS epic_number, e.title AS epic_title, e.status AS epic_status, e.repo_id AS epic_repo_id,
@@ -276,7 +276,7 @@ FROM issues i
     CROSS JOIN LATERAL issue_groups(i, $3::text, $4::uuid[], $5::uuid[]) AS g2 (value, rank)
 WHERE i.org_id = $2
   AND ($6::boolean OR i.kind = 'issue')
-  AND ($5::uuid[] IS NULL OR i.repo_id = ANY ($5::uuid[]))
+  AND ($5::uuid[] IS NULL OR i.repo_id = ANY ($5::uuid[]) OR i.id = ANY ($5::uuid[]))
   AND ($7::uuid IS NULL OR i.repo_id = $7::uuid)
   AND ($8::uuid IS NULL OR i.epic_id = $8::uuid)
   AND issue_matches(i, $9::jsonb, $4::uuid[], $5::uuid[])
@@ -289,7 +289,7 @@ type IssueGroupsParams struct {
 	OrgID           uuid.UUID
 	GroupBy2        string
 	ReadableRepoIDs []uuid.UUID
-	RepoIDs         []uuid.UUID
+	IssueScopeIDs   []uuid.UUID
 	EpicsListed     bool
 	RepoID          *uuid.UUID
 	EpicID          *uuid.UUID
@@ -316,7 +316,7 @@ func (q *Queries) IssueGroups(ctx context.Context, arg IssueGroupsParams) ([]Iss
 		arg.OrgID,
 		arg.GroupBy2,
 		arg.ReadableRepoIDs,
-		arg.RepoIDs,
+		arg.IssueScopeIDs,
 		arg.EpicsListed,
 		arg.RepoID,
 		arg.EpicID,
@@ -482,7 +482,7 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i
                                   ORDER BY b.archived_at IS NOT NULL, bl.linked_at DESC, b.name, b.id), '[]')
         FROM branch_issues bl JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
         WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
-       (SELECT coalesce(jsonb_agg(jsonb_build_object('number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
         FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
         WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers,
        e.number AS epic_number, e.title AS epic_title, e.status AS epic_status, e.repo_id AS epic_repo_id,
@@ -501,7 +501,7 @@ FROM issues i
     CROSS JOIN LATERAL issue_groups(i, $5::text, $3::uuid[], $4::uuid[]) AS g2 (value, rank)
 WHERE i.org_id = $6
   AND ($7::boolean OR i.kind = 'issue')
-  AND ($4::uuid[] IS NULL OR i.repo_id = ANY ($4::uuid[]))
+  AND ($4::uuid[] IS NULL OR i.repo_id = ANY ($4::uuid[]) OR i.id = ANY ($4::uuid[]))
   AND ($8::uuid IS NULL OR i.repo_id = $8::uuid)
   AND ($9::uuid IS NULL OR i.epic_id = $9::uuid)
   AND issue_matches(i, $10::jsonb, $3::uuid[], $4::uuid[])
@@ -523,7 +523,7 @@ type ListIssuesParams struct {
 	OrderedByHand   bool
 	GroupBy1        string
 	ReadableRepoIDs []uuid.UUID
-	RepoIDs         []uuid.UUID
+	IssueScopeIDs   []uuid.UUID
 	GroupBy2        string
 	OrgID           uuid.UUID
 	EpicsListed     bool
@@ -569,8 +569,8 @@ type ListIssuesRow struct {
 // comes with the groups it is listed under, ordered by the groups' ranks, then by up to three sort keys, then newest
 // first. An issue with several labels comes once for each of its label groups. The filter is data for issue_matches.
 // The viewer reads the repositories in readable_repo_ids, which the filter, the groups and the sort keys go by. With
-// repo_ids, only the issues attached to those repositories come, and a condition on relations counts only the other
-// issues attached to them. An issue's epic counts for the filter, the groups and the sort as those do. Epics come only
+// issue_scope_ids, repositories and single issues, only those issues and the ones attached to those repositories come, and
+// a condition on relations counts only the others of them. An issue's epic counts for the filter, the groups and the sort as those do. Epics come only
 // with epics_listed. With repo_id, only the issues about that one come. With a group value, only the issues listed under
 // that group come.
 func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListIssuesRow, error) {
@@ -578,7 +578,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 		arg.OrderedByHand,
 		arg.GroupBy1,
 		arg.ReadableRepoIDs,
-		arg.RepoIDs,
+		arg.IssueScopeIDs,
 		arg.GroupBy2,
 		arg.OrgID,
 		arg.EpicsListed,
@@ -683,6 +683,46 @@ func (q *Queries) OrganizationRepository(ctx context.Context, orgID uuid.UUID, i
 	var i OrganizationRepositoryRow
 	err := row.Scan(&i.ID, &i.Slug, &i.Name)
 	return i, err
+}
+
+const talliedIssues = `-- name: TalliedIssues :many
+SELECT epic_id::uuid AS epic_id, repo_id, count(*)::integer AS issue_count, count(*) FILTER (WHERE status = 'delivered')::integer AS delivered_count
+FROM issues WHERE id = ANY ($1::uuid[]) AND epic_id IS NOT NULL AND status NOT IN ('canceled', 'duplicate')
+GROUP BY epic_id, repo_id
+`
+
+type TalliedIssuesRow struct {
+	EpicID         uuid.UUID
+	RepoID         *uuid.UUID
+	IssueCount     int32
+	DeliveredCount int32
+}
+
+// TalliedIssues tallies those of issue_ids that are in epics and aren't Canceled or Duplicate, by epic and by the
+// repository they are about, null for none, as IssueByNumber tallies every issue of an epic.
+func (q *Queries) TalliedIssues(ctx context.Context, issueIds []uuid.UUID) ([]TalliedIssuesRow, error) {
+	rows, err := q.db.Query(ctx, talliedIssues, issueIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TalliedIssuesRow
+	for rows.Next() {
+		var i TalliedIssuesRow
+		if err := rows.Scan(
+			&i.EpicID,
+			&i.RepoID,
+			&i.IssueCount,
+			&i.DeliveredCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateIssue = `-- name: UpdateIssue :one

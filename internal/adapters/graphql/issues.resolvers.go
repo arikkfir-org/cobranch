@@ -10,6 +10,7 @@ import (
 	"errors"
 	"strings"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/issues"
 )
 
@@ -41,6 +42,22 @@ func (r *branchResolver) Issues(ctx context.Context, obj *Branch) ([]*BranchIssu
 		return nil, issueFail(ctx, err, "reading the branch's issues")
 	}
 	return mapAll(links, branchIssue), nil
+}
+
+// Access is the resolver for the access field.
+func (r *issueResolver) Access(ctx context.Context, obj *Issue) ([]*IssueGrant, error) {
+	v, orgID, err := issueOrg(ctx, obj.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	grants, err := r.IssueService.Access(ctx, v, orgID, obj.Number)
+	if errors.Is(err, auth.ErrForbidden) {
+		return nil, nil // a viewer who reads the issue but not its organization learns nothing of who else does
+	}
+	if err != nil {
+		return nil, issueFail(ctx, err, "listing whom the issue is shared with")
+	}
+	return nonNil(mapAll(grants, issueGrant)), nil
 }
 
 // Activity is the resolver for the activity field.
@@ -368,6 +385,38 @@ func (r *mutationResolver) PlaceIssueInEpic(ctx context.Context, organizationID 
 	}
 	if err := r.IssueService.Place(ctx, v, orgID, epicNumber, number, place); err != nil {
 		return false, issueFail(ctx, err, "placing the issue")
+	}
+	return true, nil
+}
+
+// ShareIssue is the resolver for the shareIssue field.
+func (r *mutationResolver) ShareIssue(ctx context.Context, organizationID string, number int, principalID string, role IssueRole) (bool, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return false, err
+	}
+	principal, err := parseID(ctx, principalID, "principal")
+	if err != nil {
+		return false, err
+	}
+	if err := r.IssueService.Share(ctx, v, orgID, number, principal, issues.Role(strings.ToLower(string(role)))); err != nil {
+		return false, issueFail(ctx, err, "sharing the issue")
+	}
+	return true, nil
+}
+
+// UnshareIssue is the resolver for the unshareIssue field.
+func (r *mutationResolver) UnshareIssue(ctx context.Context, organizationID string, number int, principalID string) (bool, error) {
+	v, orgID, err := issueOrg(ctx, organizationID)
+	if err != nil {
+		return false, err
+	}
+	principal, err := parseID(ctx, principalID, "principal")
+	if err != nil {
+		return false, err
+	}
+	if err := r.IssueService.Unshare(ctx, v, orgID, number, principal); err != nil {
+		return false, issueFail(ctx, err, "unsharing the issue")
 	}
 	return true, nil
 }

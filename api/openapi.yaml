@@ -4760,7 +4760,7 @@ paths:
       operationId: getTask
       summary: >-
         One of the organization's tasks by its number; takes org.read, repo.read on the repository it names, and
-        issues.read for an issue's task, at the organization or on the issue's repository.
+        issues.read for an issue's task, on the issue, its repository or the organization.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/taskNumber"
@@ -5022,7 +5022,7 @@ paths:
         epic: epics show only under a filter with a condition on kind or on identifier. The
         request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it
         falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and
-        with it held on some of the organization's repositories alone, it lists only the issues that belong to them. An
+        with it held on some of the organization's repositories or issues alone, it lists only the issues in those. An
         issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none. A
         condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait
         seconds for the page to change before it answers 304, so a client follows the page by asking again with the
@@ -5261,7 +5261,7 @@ paths:
     get:
       operationId: getIssue
       x-visitor: true
-      summary: One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+      summary: One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, on the issue, its repository or the organization. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -5294,11 +5294,12 @@ paths:
       operationId: updateIssue
       summary: >-
         Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or
-        taking it out of its epic; takes issues.write, at the organization or on the issue's repository, and reading an
-        epic it puts it in. Moving it to another repository takes issues.write there too, and whoever reads that
-        repository's issues reads it from then on. The change names the ETag it was made from in If-Match; without it,
-        the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead
-        (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
+        taking it out of its epic; takes issues.write, on the issue, its repository or the organization, and reading an
+        epic it puts it in. Moving it to another repository takes issues.write on both, not on the issue alone, and
+        whoever reads that repository's issues reads it from then on. The change names the ETag it was made from in
+        If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the
+        duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its
+        original.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -5337,7 +5338,7 @@ paths:
       operationId: deleteIssue
       summary: >-
         Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled
-        instead. Takes issues.manage, at the organization or on the issue's repository. The deletion names the ETag it
+        instead. Takes issues.manage, on the issue, its repository or the organization. The deletion names the ETag it
         was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that
         duplicate it move to Backlog. The issues of a deleted epic stay, in none.
       parameters:
@@ -5365,8 +5366,8 @@ paths:
       x-visitor: true
       summary: >-
         The branches linked to one of the organization's issues, the branches that fix it and those that are part of it,
-        each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on
-        the issue's repository, and lists only the branches of repositories the viewer reads.
+        each with its verb: the live ones first, by repository and name. Takes issues.read, on the issue, its repository
+        or the organization, and lists only the branches of repositories the viewer reads.
         With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client
         follows them by asking again with the answer's ETag.
       parameters:
@@ -5410,7 +5411,7 @@ paths:
       summary: >-
         The relations of one of the organization's issues to its other issues, each named as this issue shows it: by
         name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes
-        issues.read, at the organization or on the issue's repository, and lists only the relations to issues the viewer
+        issues.read, on the issue, its repository or the organization, and lists only the relations to issues the viewer
         reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a
         client follows them by asking again with the answer's ETag.
       parameters:
@@ -5495,7 +5496,7 @@ paths:
       operationId: addIssueRelation
       summary: >-
         Relates one of the organization's issues to another as kind says, in this issue's words, for the viewer. Takes
-        issues.write, at the organization or on the issue's repository, and reading the other issue; duplicated_by takes
+        issues.write, on the issue, its repository or the organization, and reading the other issue; duplicated_by takes
         issues.write on the other issue too, whose status it changes. Two issues have one relation at most: the same
         relation again changes nothing, and another one answers 409 relation.exists. duplicates makes this issue a
         Duplicate, which closes it, and duplicated_by makes the other one. A duplicate points at the original: 409
@@ -5530,7 +5531,7 @@ paths:
       operationId: removeIssueRelation
       summary: >-
         Removes the relation that one of the organization's issues has to another, named kind in this issue's words, for
-        the viewer. Takes issues.write, at the organization or on the issue's repository, and reading the other issue;
+        the viewer. Takes issues.write, on the issue, its repository or the organization, and reading the other issue;
         removing duplicated_by takes issues.write on the other issue too. Removing a duplicates relation moves the
         duplicate to Backlog. Issues that don't relate so answer 204 too.
       parameters:
@@ -5557,8 +5558,8 @@ paths:
       x-visitor: true
       summary: >-
         The artifacts on one of the organization's issues, the first attached first, each with whether the issue's
-        readers may open it and what the viewer may do with it. Takes issues.read, at the organization or on the issue's
-        repository. A visitor gets only those they may open. With If-None-Match and wait, it waits up to wait seconds
+        readers may open it and what the viewer may do with it. Takes issues.read, on the issue, its repository or the
+        organization. A visitor gets only those they may open. With If-None-Match and wait, it waits up to wait seconds
         for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -5599,7 +5600,7 @@ paths:
       summary: >-
         Puts one of the organization's artifacts on one of its issues, for the viewer, who says whether everyone who can
         read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes
-        issues.write, at the organization or on the issue's repository, and artifacts.read on the artifact, or
+        issues.write, on the issue, its repository or the organization, and artifacts.read on the artifact, or
         artifacts.manage to attach it open. Each issue has its own answer, and one open issue is enough to open the
         artifact. An artifact on the issue already answers 409 artifact.already_attached.
       parameters:
@@ -5750,7 +5751,7 @@ paths:
       operationId: detachIssueArtifact
       summary: >-
         Takes an artifact off one of the organization's issues, which ends the access the issue gave to it. The artifact
-        stays its owner's. Takes issues.write, at the organization or on the issue's repository. The change names the
+        stays its owner's. Takes issues.write, on the issue, its repository or the organization. The change names the
         ETag it was decided on in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -5772,11 +5773,98 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/{number}/access:
+    get:
+      operationId: getIssueAccess
+      summary: >-
+        Whom one of the organization's issues is shared with: the roles principals hold on the issue itself, by name.
+        Whoever reads its repository's issues reads it too, and isn't listed. Takes issues.read on it, and org.read at
+        the organization. With If-None-Match and wait, it waits up to wait seconds for that to change before it answers
+        304, so a client follows it by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: Whom it is shared with.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueAccess"
+        "304":
+          description: It is still shared with those If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: shareIssue
+      summary: >-
+        Gives one of the organization's members, agents or API keys a role on the issue alone, in place of any role it
+        held on it. It gives nothing of the issue's repository, or of its other issues. Takes issues.manage on the
+        issue, and every permission the role gives.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueShare"
+      responses:
+        "204":
+          description: Shared.
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/{number}/access/{principal}:
+    delete:
+      operationId: unshareIssue
+      summary: >-
+        Takes the role a principal holds on the issue itself; takes issues.manage on the issue, and every permission
+        that role gives. What the principal holds on the issue's repository or at the organization still reaches it.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+        - $ref: "#/components/parameters/principal"
+      responses:
+        "204":
+          description: Taken.
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/issues/{number}/activity:
     get:
       operationId: listIssueActivity
       x-visitor: true
-      summary: What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
+      summary: What happened to one of the organization's issues, oldest first; takes issues.read, on the issue, its repository or the organization. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -5817,7 +5905,7 @@ paths:
       x-visitor: true
       summary: >-
         A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they
-        were posted; takes issues.read, at the organization or on the issue's repository. Its updatesCursor is where the chat's updates stood when the page was read:
+        were posted; takes issues.read, on the issue, its repository or the organization. Its updatesCursor is where the chat's updates stood when the page was read:
         listIssueChatUpdates after it answers every change the page may lack.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -5870,8 +5958,8 @@ paths:
     post:
       operationId: startIssueChatThread
       summary: >-
-        Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the
-        organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400.
+        Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, on the
+        issue, its repository or the organization. An issue's threads point at no file, so an anchor answers 400.
         Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread
         answers 409.
       parameters:
@@ -5911,7 +5999,7 @@ paths:
     get:
       operationId: getIssueChatThread
       x-visitor: true
-      summary: One of the issue's chat threads, with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository.
+      summary: One of the issue's chat threads, with its messages in the order they were posted; takes issues.read, on the issue, its repository or the organization.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -5944,7 +6032,7 @@ paths:
       operationId: updateIssueChatThread
       summary: >-
         Resolves one of the issue's chat threads, or opens it again; takes issues.write for a thread the viewer started
-        and issues.manage for another's, at the organization or on the issue's repository. The change names the thread's
+        and issues.manage for another's, on the issue, its repository or the organization. The change names the thread's
         ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -5985,8 +6073,8 @@ paths:
     post:
       operationId: postIssueChatMessage
       summary: >-
-        Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on
-        the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it
+        Posts a message to one of the issue's chat threads for the viewer; takes issues.write, on the issue, its repository
+        or the organization. Posting the viewer's message to the thread again by the ID it picked answers it as it
         is, and an ID of another message answers 409.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -6026,7 +6114,7 @@ paths:
     get:
       operationId: getIssueChatMessage
       x-visitor: true
-      summary: One of the messages of one of the issue's chat threads; takes issues.read, at the organization or on the issue's repository.
+      summary: One of the messages of one of the issue's chat threads; takes issues.read, on the issue, its repository or the organization.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -6059,8 +6147,8 @@ paths:
     patch:
       operationId: editIssueChatMessage
       summary: >-
-        Changes the body of one of the viewer's messages; takes issues.write, at the organization or on the issue's
-        repository, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the
+        Changes the body of one of the viewer's messages; takes issues.write, on the issue, its repository or the
+        organization, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the
         answer is 428. A deleted message answers 409.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -6104,8 +6192,8 @@ paths:
       operationId: deleteIssueChatMessage
       summary: >-
         Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it; takes
-        issues.write for the viewer's own and issues.manage for another's, at the organization or on the issue's
-        repository. The deletion names the message's ETag in If-Match; without it, the answer is 428.
+        issues.write for the viewer's own and issues.manage for another's, on the issue, its repository or the
+        organization. The deletion names the message's ETag in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -6133,7 +6221,7 @@ paths:
       x-visitor: true
       summary: >-
         The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now;
-        takes issues.read, at the organization or on the issue's repository, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
+        takes issues.read, on the issue, its repository or the organization, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
         the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID,
         holds the chat as it is.
       parameters:
@@ -6186,7 +6274,7 @@ paths:
       summary: >-
         The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then
         the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned
-        it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views
+        it. It takes issues.read, on any issue, any repository or the organization. A visitor reads the built-in views
         alone.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -6408,7 +6496,7 @@ paths:
   /orgs/{org}/labels:
     get:
       operationId: listLabels
-      summary: The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403.
+      summary: The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, on any issue, any repository or the organization. A visitor is refused with 403.
       parameters:
         - $ref: "#/components/parameters/org"
       responses:
@@ -6473,7 +6561,7 @@ paths:
   /orgs/{org}/labels/{label}:
     get:
       operationId: getLabel
-      summary: One of the organization's labels; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403.
+      summary: One of the organization's labels; takes issues.read, on any issue, any repository or the organization. A visitor is refused with 403.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/label"
@@ -9281,7 +9369,7 @@ paths:
       operationId: linkBranch
       summary: >-
         Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets
-        the verb of its link, for the viewer. Takes issues.write, at the organization or on the issue's repository, and
+        the verb of its link, for the viewer. Takes issues.write, on the issue, its repository or the organization, and
         repo.read on the branch's. A verb set here stands: the branch's name and description no longer change it.
         Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has
         stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main
@@ -9319,7 +9407,7 @@ paths:
       operationId: unlinkBranch
       summary: >-
         Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description
-        never link it again; takes issues.write, at the organization or on the issue's repository, and repo.read on the
+        never link it again; takes issues.write, on the issue, its repository or the organization, and repo.read on the
         branch's. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue
         the organization doesn't have is 400 issue.invalid.
       parameters:
@@ -13543,7 +13631,8 @@ components:
           type: array
           description: >-
             Which of issues.read, issues.write and issues.manage the viewer holds at the organization or on at least one
-            of its repositories, whose viewerPermissions say which; left out of a list of organizations.
+            of its repositories, whose viewerPermissions say which, and issues.read also for one who reads single issues
+            alone; left out of a list of organizations.
           items:
             type: string
     OrganizationSettings:
@@ -15196,7 +15285,7 @@ components:
     Issue:
       type: object
       description: A piece of the organization's work, named by its organization's issue key and its number.
-      required: [id, kind, number, identifier, title, description, descriptionFormat, status, statusOrigin, priority, estimate, branches, labels, blockedBy, createdAt, updatedAt, version]
+      required: [id, kind, number, identifier, title, description, descriptionFormat, status, statusOrigin, priority, estimate, branches, labels, blockedBy, createdAt, updatedAt, version, viewerPermissions]
       properties:
         id:
           type: string
@@ -15274,6 +15363,13 @@ components:
           type: integer
           format: int64
           description: Counts its changes from 1; its ETag.
+        viewerPermissions:
+          type: array
+          description: >-
+            Which of issues.read, issues.write and issues.manage the viewer holds on it: on the issue itself, on its
+            repository or at the organization.
+          items:
+            type: string
         group:
           type: array
           description: >-
@@ -15281,6 +15377,48 @@ components:
             listIssueGroups names the groups; absent elsewhere.
           items:
             type: string
+    IssueRole:
+      type: string
+      description: A role on one issue. A reader reads it, its comments and its open files, and an editor changes it and comments too.
+      enum: [reader, editor]
+    IssueAccess:
+      type: object
+      description: Whom an issue is shared with; whoever reads its repository's issues reads it too.
+      required: [grants]
+      properties:
+        grants:
+          type: array
+          items:
+            $ref: "#/components/schemas/IssueGrant"
+    IssueGrant:
+      type: object
+      description: A role a principal holds on an issue itself.
+      required: [principalID, kind, displayName, role]
+      properties:
+        principalID:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [user, api_key, agent]
+        displayName:
+          type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for an API key and for one that holds none.
+        role:
+          $ref: "#/components/schemas/IssueRole"
+    IssueShare:
+      type: object
+      description: Whom an issue is shared with, and as what.
+      required: [principalID, role]
+      properties:
+        principalID:
+          type: string
+          format: uuid
+          description: The ID of one of the organization's members, agents or API keys.
+        role:
+          $ref: "#/components/schemas/IssueRole"
     IssueTask:
       type: object
       description: The task an issue's agent assignee works on it in, the newest its assignment gave the agent, by its number among the organization's tasks; absent when no agent is assigned, for a viewer who doesn't read the repository the task works in, and to a visitor, who reads no agent's work.

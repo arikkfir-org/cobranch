@@ -1294,6 +1294,10 @@ type Issue struct {
 	Group []string `json:"group,omitempty"`
 	// Counts its changes from 1: a change names it in expectedVersion to refuse one made meanwhile.
 	Version int `json:"version"`
+	// Which of issues.read, issues.write and issues.manage the viewer holds on it: on the issue itself, on its repository or at the organization.
+	ViewerPermissions []string `json:"viewerPermissions"`
+	// Whom it is shared with: the roles principals hold on the issue itself, by name. Whoever reads its repository's issues reads it too, and isn't listed. Null for a viewer without org.read.
+	Access []*IssueGrant `json:"access,omitempty"`
 	// What happened to it, oldest first; takes issues.read. A move between repositories names only those the viewer reads, as a link names only their branches.
 	Activity []*IssueEvent `json:"activity"`
 	// The branches linked to it, those that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, and lists only the branches of repositories the viewer reads.
@@ -1302,7 +1306,7 @@ type Issue struct {
 	Relations []*IssueRelation `json:"relations"`
 	// The artifacts on it, the first attached first; takes issues.read. A visitor gets only those they may open.
 	Artifacts []*IssueArtifact `json:"artifacts"`
-	// A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. first is 1 to 100.
+	// A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, on the issue, its repository or the organization. first is 1 to 100.
 	Chat *ChatPage `json:"chat"`
 }
 
@@ -1465,6 +1469,17 @@ type IssueFilter struct {
 	Match *IssueFilterMatch `json:"match,omitempty"`
 	// At most 20.
 	Conditions []*IssueCondition `json:"conditions,omitempty"`
+}
+
+// A role a principal holds on an issue itself.
+type IssueGrant struct {
+	PrincipalID string `json:"principalID"`
+	// user, api_key or agent.
+	Kind        string `json:"kind"`
+	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for an API key and for one that holds none.
+	Username *string   `json:"username,omitempty"`
+	Role     IssueRole `json:"role"`
 }
 
 // One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is, and an epic's what its number is.
@@ -2304,7 +2319,7 @@ type Organization struct {
 	Version int `json:"version"`
 	// The permissions the viewer holds here.
 	ViewerPermissions []string `json:"viewerPermissions"`
-	// Which of issues.read, issues.write and issues.manage the viewer holds here or on at least one of the repositories.
+	// Which of issues.read, issues.write and issues.manage the viewer holds here or on at least one of the repositories, and issues.read also for one who reads single issues alone.
 	ViewerIssuePermissions []string `json:"viewerIssuePermissions"`
 	// The members and the roles they hold; takes org.read.
 	Members []*Member `json:"members"`
@@ -2324,7 +2339,7 @@ type Organization struct {
 	Agent *Agent `json:"agent,omitempty"`
 	// A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues the viewer doesn't read: only agent's, those in states, those in repositoryID and those on branchID, live or archived, when they are given (repositoryID and branchID leave out the private tasks of others), from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100.
 	Tasks *TaskPage `json:"tasks"`
-	// One of the organization's tasks by number: null unless it is there, the viewer reads the repository it names, and, for an issue's task, holds issues.read at the organization or on the issue's repository; takes org.read.
+	// One of the organization's tasks by number: null unless it is there, the viewer reads the repository it names, and, for an issue's task, holds issues.read on the issue, its repository or the organization; takes org.read.
 	Task *Task `json:"task,omitempty"`
 	// The model providers the organization added, by name; takes org.read. The names of their secrets show to a viewer holding secrets.manage at the organization.
 	ModelProviders []*ModelProvider `json:"modelProviders"`
@@ -2346,19 +2361,19 @@ type Organization struct {
 	Conversation *ChatPage `json:"conversation"`
 	// The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read.
 	IssueKey *string `json:"issueKey,omitempty"`
-	// A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues that belong to them. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues of one repository. epicNumber keeps only the issues in one epic, which come in the epic's own order without a sort (placeIssueInEpic). first is 1 to 100.
+	// A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories or issues alone, it lists only the issues in those. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues of one repository. epicNumber keeps only the issues in one epic, which come in the epic's own order without a sort (placeIssueInEpic). first is 1 to 100.
 	Issues *IssuePage `json:"issues"`
 	// How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy, repositoryID and epicNumber, and counts only what issues lists. It takes no sort, which changes no count.
 	IssueGroups *IssueGroups `json:"issueGroups"`
-	// The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the shared views and the viewer's own personal ones, by name. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
+	// The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the shared views and the viewer's own personal ones, by name. It takes issues.read, on any issue, any repository or the organization. A visitor reads the built-in views alone.
 	IssueViews []*IssueView `json:"issueViews"`
 	// One of the views issueViews lists, by its id: null unless the viewer reads it.
 	IssueView *IssueView `json:"issueView,omitempty"`
-	// One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository.
+	// One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, on the issue, its repository or the organization.
 	Issue *Issue `json:"issue,omitempty"`
 	// A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write, at the organization or on any of its repositories, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address.
 	IssueDescriptionPreview *IssueDescriptionPreview `json:"issueDescriptionPreview"`
-	// The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused.
+	// The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, on any issue, any repository or the organization. A visitor is refused.
 	Labels []*Label `json:"labels"`
 	// A page of the organization's checks of its own content, what it says of itself, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.manage. Its repositories' checks are theirs. first is 1 to 100.
 	PublicationChecks *PublicationCheckPage `json:"publicationChecks"`
@@ -6434,6 +6449,64 @@ func (e *IssueRelationKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e IssueRelationKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// A role on one issue.
+type IssueRole string
+
+const (
+	// Reads it, its comments and its open files.
+	IssueRoleReader IssueRole = "READER"
+	// Reads it, changes it and comments on it.
+	IssueRoleEditor IssueRole = "EDITOR"
+)
+
+var AllIssueRole = []IssueRole{
+	IssueRoleReader,
+	IssueRoleEditor,
+}
+
+func (e IssueRole) IsValid() bool {
+	switch e {
+	case IssueRoleReader, IssueRoleEditor:
+		return true
+	}
+	return false
+}
+
+func (e IssueRole) String() string {
+	return string(e)
+}
+
+func (e *IssueRole) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IssueRole(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IssueRole", str)
+	}
+	return nil
+}
+
+func (e IssueRole) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IssueRole) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IssueRole) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

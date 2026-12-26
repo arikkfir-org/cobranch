@@ -13,10 +13,10 @@ import (
 	"cobranch.dev/internal/services/issues"
 )
 
-// Labels lists the organization's labels by name, with how many issues of the repositories of issueRepoIDs carry each, or
+// Labels lists the organization's labels by name, with how many issues in the scopes of issueScopeIDs carry each, or
 // of all of them for nil (issues.LabelStore).
-func (s *IssueStore) Labels(ctx context.Context, orgID uuid.UUID, issueRepoIDs []uuid.UUID) ([]issues.Label, error) {
-	rows, err := s.db.In(orgID).OrganizationLabels(ctx, issueRepoIDs, orgID)
+func (s *IssueStore) Labels(ctx context.Context, orgID uuid.UUID, issueScopeIDs []uuid.UUID) ([]issues.Label, error) {
+	rows, err := s.db.In(orgID).OrganizationLabels(ctx, issueScopeIDs, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("listing the labels: %w", err)
 	}
@@ -29,8 +29,8 @@ func (s *IssueStore) Labels(ctx context.Context, orgID uuid.UUID, issueRepoIDs [
 
 // Label finds one of the organization's labels, counted as Labels counts it, or issues.ErrLabelNotFound
 // (issues.LabelStore).
-func (s *IssueStore) Label(ctx context.Context, orgID, labelID uuid.UUID, issueRepoIDs []uuid.UUID) (issues.Label, error) {
-	row, err := s.db.In(orgID).LabelByID(ctx, issueRepoIDs, orgID, labelID)
+func (s *IssueStore) Label(ctx context.Context, orgID, labelID uuid.UUID, issueScopeIDs []uuid.UUID) (issues.Label, error) {
+	row, err := s.db.In(orgID).LabelByID(ctx, issueScopeIDs, orgID, labelID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return issues.Label{}, issues.ErrLabelNotFound
 	}

@@ -803,6 +803,7 @@ type ComplexityRoot struct {
 	}
 
 	Issue struct {
+		Access            func(childComplexity int) int
 		Activity          func(childComplexity int) int
 		Artifacts         func(childComplexity int) int
 		Assignee          func(childComplexity int) int
@@ -835,6 +836,7 @@ type ComplexityRoot struct {
 		Title             func(childComplexity int) int
 		UpdatedAt         func(childComplexity int) int
 		Version           func(childComplexity int) int
+		ViewerPermissions func(childComplexity int) int
 	}
 
 	IssueArtifact struct {
@@ -929,6 +931,14 @@ type ComplexityRoot struct {
 	IssueEventTask struct {
 		Branch func(childComplexity int) int
 		Number func(childComplexity int) int
+	}
+
+	IssueGrant struct {
+		DisplayName func(childComplexity int) int
+		Kind        func(childComplexity int) int
+		PrincipalID func(childComplexity int) int
+		Role        func(childComplexity int) int
+		Username    func(childComplexity int) int
 	}
 
 	IssueGroup struct {
@@ -1391,6 +1401,7 @@ type ComplexityRoot struct {
 		SetPersonalTokenPermissions func(childComplexity int, id string, permissions []string, expectedVersion *int) int
 		SetRepositoryVisibility     func(childComplexity int, id string, visibility RepositoryVisibility) int
 		ShareArtifact               func(childComplexity int, organizationID string, id string, principalID string, role ArtifactRole) int
+		ShareIssue                  func(childComplexity int, organizationID string, number int, principalID string, role IssueRole) int
 		ShareMyArtifacts            func(childComplexity int, principalID string, role ArtifactRole) int
 		StartChatThread             func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, input ChatThreadInput) int
 		StartConversationThread     func(childComplexity int, scope ConversationScope, input ChatThreadInput) int
@@ -1403,6 +1414,7 @@ type ComplexityRoot struct {
 		UnlinkBranch                func(childComplexity int, organizationID string, repositoryID string, branch string, number int) int
 		UnpinIssueView              func(childComplexity int, organizationID string, id string) int
 		UnshareArtifact             func(childComplexity int, organizationID string, id string, principalID string) int
+		UnshareIssue                func(childComplexity int, organizationID string, number int, principalID string) int
 		UnshareMyArtifacts          func(childComplexity int, principalID string) int
 		UpdateAgent                 func(childComplexity int, organizationID string, id string, input AgentPatch, expectedVersion *int) int
 		UpdateArtifact              func(childComplexity int, organizationID string, id string, input ArtifactPatch, expectedVersion *int) int
@@ -2284,6 +2296,7 @@ type EnvironmentResolver interface {
 	Deliveries(ctx context.Context, obj *Environment, first int, after *string, kinds []DeliveryKind) (*DeliveryPage, error)
 }
 type IssueResolver interface {
+	Access(ctx context.Context, obj *Issue) ([]*IssueGrant, error)
 	Activity(ctx context.Context, obj *Issue) ([]*IssueEvent, error)
 	Branches(ctx context.Context, obj *Issue) ([]*IssueBranch, error)
 	Relations(ctx context.Context, obj *Issue) ([]*IssueRelation, error)
@@ -2377,6 +2390,8 @@ type MutationResolver interface {
 	AddIssueRelation(ctx context.Context, organizationID string, number int, kind IssueRelationKind, other int) (*IssueRelation, error)
 	RemoveIssueRelation(ctx context.Context, organizationID string, number int, kind IssueRelationKind, other int) (bool, error)
 	PlaceIssueInEpic(ctx context.Context, organizationID string, epicNumber int, number int, beforeNumber *int, afterNumber *int) (bool, error)
+	ShareIssue(ctx context.Context, organizationID string, number int, principalID string, role IssueRole) (bool, error)
+	UnshareIssue(ctx context.Context, organizationID string, number int, principalID string) (bool, error)
 	CancelRun(ctx context.Context, repositoryID string, number int) (*Run, error)
 	StartRun(ctx context.Context, repositoryID string, number int) (*Run, error)
 	RerunRun(ctx context.Context, repositoryID string, number int) (*Run, error)
@@ -5799,6 +5814,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Invitation.RoleName(childComplexity), true
 
+	case "Issue.access":
+		if e.ComplexityRoot.Issue.Access == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Issue.Access(childComplexity), true
 	case "Issue.activity":
 		if e.ComplexityRoot.Issue.Activity == nil {
 			break
@@ -5996,6 +6017,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Issue.Version(childComplexity), true
+	case "Issue.viewerPermissions":
+		if e.ComplexityRoot.Issue.ViewerPermissions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Issue.ViewerPermissions(childComplexity), true
 
 	case "IssueArtifact.attachedAt":
 		if e.ComplexityRoot.IssueArtifact.AttachedAt == nil {
@@ -6373,6 +6400,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueEventTask.Number(childComplexity), true
+
+	case "IssueGrant.displayName":
+		if e.ComplexityRoot.IssueGrant.DisplayName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueGrant.DisplayName(childComplexity), true
+	case "IssueGrant.kind":
+		if e.ComplexityRoot.IssueGrant.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueGrant.Kind(childComplexity), true
+	case "IssueGrant.principalID":
+		if e.ComplexityRoot.IssueGrant.PrincipalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueGrant.PrincipalID(childComplexity), true
+	case "IssueGrant.role":
+		if e.ComplexityRoot.IssueGrant.Role == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueGrant.Role(childComplexity), true
+	case "IssueGrant.username":
+		if e.ComplexityRoot.IssueGrant.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueGrant.Username(childComplexity), true
 
 	case "IssueGroup.count":
 		if e.ComplexityRoot.IssueGroup.Count == nil {
@@ -8998,6 +9056,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ShareArtifact(childComplexity, args["organizationID"].(string), args["id"].(string), args["principalID"].(string), args["role"].(ArtifactRole)), true
+	case "Mutation.shareIssue":
+		if e.ComplexityRoot.Mutation.ShareIssue == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_shareIssue_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.ShareIssue(childComplexity, args["organizationID"].(string), args["number"].(int), args["principalID"].(string), args["role"].(IssueRole)), true
 	case "Mutation.shareMyArtifacts":
 		if e.ComplexityRoot.Mutation.ShareMyArtifacts == nil {
 			break
@@ -9130,6 +9199,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UnshareArtifact(childComplexity, args["organizationID"].(string), args["id"].(string), args["principalID"].(string)), true
+	case "Mutation.unshareIssue":
+		if e.ComplexityRoot.Mutation.UnshareIssue == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_unshareIssue_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UnshareIssue(childComplexity, args["organizationID"].(string), args["number"].(int), args["principalID"].(string)), true
 	case "Mutation.unshareMyArtifacts":
 		if e.ComplexityRoot.Mutation.UnshareMyArtifacts == nil {
 			break
@@ -13482,7 +13562,7 @@ extend type Organization {
   agent(id: ID!): Agent
   "A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues the viewer doesn't read: only agent's, those in states, those in repositoryID and those on branchID, live or archived, when they are given (repositoryID and branchID leave out the private tasks of others), from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
   tasks(agent: ID, states: [TaskState!], repositoryID: ID, branchID: ID, first: Int! = 30, after: String): TaskPage!
-  "One of the organization's tasks by number: null unless it is there, the viewer reads the repository it names, and, for an issue's task, holds issues.read at the organization or on the issue's repository; takes org.read."
+  "One of the organization's tasks by number: null unless it is there, the viewer reads the repository it names, and, for an issue's task, holds issues.read on the issue, its repository or the organization; takes org.read."
   task(number: Int!): Task
   "The model providers the organization added, by name; takes org.read. The names of their secrets show to a viewer holding secrets.manage at the organization."
   modelProviders: [ModelProvider!]!
@@ -14380,25 +14460,25 @@ type Subscription {
 # An issue's comments are a chat of its own, whose threads point at no file
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.mdx, "Comments").
 extend type Issue {
-  "A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. first is 1 to 100."
+  "A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, on the issue, its repository or the organization. first is 1 to 100."
   chat(first: Int! = 30, after: String): ChatPage! @visitor
 }
 
 extend type Mutation {
-  "Starts a thread on the chat of one of the organization's issues, its comments, for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file (BAD_USER_INPUT, anchor.not_allowed). Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread is refused (CONFLICT, chat.id_taken)."
+  "Starts a thread on the chat of one of the organization's issues, its comments, for the viewer, with its first message; takes issues.write, on the issue, its repository or the organization. An issue's threads point at no file (BAD_USER_INPUT, anchor.not_allowed). Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread is refused (CONFLICT, chat.id_taken)."
   startIssueChatThread(organizationID: ID!, number: Int!, input: ChatThreadInput!): ChatThread!
-  "Posts a message to one of the threads of an issue's chat for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message is refused (CONFLICT, chat.id_taken)."
+  "Posts a message to one of the threads of an issue's chat for the viewer; takes issues.write, on the issue, its repository or the organization. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message is refused (CONFLICT, chat.id_taken)."
   postIssueChatMessage(organizationID: ID!, number: Int!, threadID: ID!, input: ChatMessageInput!): ChatMessage!
-  "Changes the body of one of the viewer's messages on an issue; takes issues.write, at the organization or on the issue's repository, and only a message's author edits it. A deleted message is refused (CONFLICT, message.deleted); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
+  "Changes the body of one of the viewer's messages on an issue; takes issues.write, on the issue, its repository or the organization, and only a message's author edits it. A deleted message is refused (CONFLICT, message.deleted); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
   editIssueChatMessage(organizationID: ID!, number: Int!, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
-  "Deletes a message on an issue, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes issues.write for the viewer's own and issues.manage for another's, at the organization or on the issue's repository. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
+  "Deletes a message on an issue, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes issues.write for the viewer's own and issues.manage for another's, on the issue, its repository or the organization. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
   deleteIssueChatMessage(organizationID: ID!, number: Int!, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
-  "Resolves one of the threads of an issue's chat, or opens it again when resolved is false, and answers it; takes issues.write for a thread the viewer started and issues.manage for another's, at the organization or on the issue's repository. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
+  "Resolves one of the threads of an issue's chat, or opens it again when resolved is false, and answers it; takes issues.write for a thread the viewer started and issues.manage for another's, on the issue, its repository or the organization. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
   resolveIssueChatThread(organizationID: ID!, number: Int!, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
 }
 
 extend type Subscription {
-  "The changes to the chat of one of the organization's issues after cursor updatesCursor, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes issues.read, at the organization or on the issue's repository, checked at every read, and ends once the viewer no longer reads the issue or it is deleted. Over WebSocket (graphql-transport-ws)."
+  "The changes to the chat of one of the organization's issues after cursor updatesCursor, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes issues.read, on the issue, its repository or the organization, checked at every read, and ends once the viewer no longer reads the issue or it is deleted. Over WebSocket (graphql-transport-ws)."
   issueChatUpdates(organizationID: ID!, number: Int!, updatesCursor: String!): ChatUpdate! @visitor
 }
 `, BuiltIn: false},
@@ -16084,19 +16164,19 @@ enum DeliveryState {
 extend type Organization {
   "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
   issueKey: String
-  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues that belong to them. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues of one repository. epicNumber keeps only the issues in one epic, which come in the epic's own order without a sort (placeIssueInEpic). first is 1 to 100."
+  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories or issues alone, it lists only the issues in those. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues of one repository. epicNumber keeps only the issues in one epic, which come in the epic's own order without a sort (placeIssueInEpic). first is 1 to 100."
   issues(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], sort: [IssueSortKey!], group: [String!], repositoryID: ID, epicNumber: Int, first: Int! = 50, after: String): IssuePage! @visitor
   "How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy, repositoryID and epicNumber, and counts only what issues lists. It takes no sort, which changes no count."
   issueGroups(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], repositoryID: ID, epicNumber: Int): IssueGroups! @visitor
-  "The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the shared views and the viewer's own personal ones, by name. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone."
+  "The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the shared views and the viewer's own personal ones, by name. It takes issues.read, on any issue, any repository or the organization. A visitor reads the built-in views alone."
   issueViews: [IssueView!]! @visitor
   "One of the views issueViews lists, by its id: null unless the viewer reads it."
   issueView(id: String!): IssueView @visitor
-  "One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
+  "One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, on the issue, its repository or the organization."
   issue(number: Int!): Issue @visitor
   "A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write, at the organization or on any of its repositories, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address."
   issueDescriptionPreview(description: String!): IssueDescriptionPreview!
-  "The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused."
+  "The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, on any issue, any repository or the organization. A visitor is refused."
   labels: [Label!]!
 }
 
@@ -16524,6 +16604,10 @@ type Issue {
   group: [String!]
   "Counts its changes from 1: a change names it in expectedVersion to refuse one made meanwhile."
   version: Int!
+  "Which of issues.read, issues.write and issues.manage the viewer holds on it: on the issue itself, on its repository or at the organization."
+  viewerPermissions: [String!]!
+  "Whom it is shared with: the roles principals hold on the issue itself, by name. Whoever reads its repository's issues reads it too, and isn't listed. Null for a viewer without org.read."
+  access: [IssueGrant!]
   "What happened to it, oldest first; takes issues.read. A move between repositories names only those the viewer reads, as a link names only their branches."
   activity: [IssueEvent!]! @visitor
   "The branches linked to it, those that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, and lists only the branches of repositories the viewer reads."
@@ -16532,6 +16616,25 @@ type Issue {
   relations: [IssueRelation!]! @visitor
   "The artifacts on it, the first attached first; takes issues.read. A visitor gets only those they may open."
   artifacts: [IssueArtifact!]! @visitor
+}
+
+"A role on one issue."
+enum IssueRole {
+  "Reads it, its comments and its open files."
+  READER
+  "Reads it, changes it and comments on it."
+  EDITOR
+}
+
+"A role a principal holds on an issue itself."
+type IssueGrant {
+  principalID: ID!
+  "user, api_key or agent."
+  kind: String!
+  displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for an API key and for one that holds none."
+  username: String
+  role: IssueRole!
 }
 
 "An artifact on an issue, as whoever reads the issue sees it. Who may not open it sees its title and that it is there."
@@ -16896,11 +16999,11 @@ extend type Mutation {
   createIssue(organizationID: ID!, input: IssueInput!): Issue!
   "Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it belongs to, and reading the epic it is in. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. An agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has is refused (CONFLICT, issue.number_taken)."
   importIssue(organizationID: ID!, input: IssueImport!): Issue!
-  "Changes the fields input names of one of the organization's issues and answers it as it now is, null unassigning it or taking it out of its epic; takes issues.write, at the organization or on the issue's repository, and reading an epic it puts it in. Moving it to another repository takes issues.write there too, and whoever reads that repository's issues reads it from then on. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
+  "Changes the fields input names of one of the organization's issues and answers it as it now is, null unassigning it or taking it out of its epic; takes issues.write, on the issue, its repository or the organization, and reading an epic it puts it in. Moving it to another repository takes issues.write on both, not on the issue alone, and whoever reads that repository's issues reads it from then on. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
   updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
-  "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage, at the organization or on the issue's repository. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG. The issues of a deleted epic stay, in none."
+  "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage, on the issue, its repository or the organization. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG. The issues of a deleted epic stay, in none."
   deleteIssue(organizationID: ID!, number: Int!, expectedVersion: Int): Boolean!
-  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid). An epic takes no branch (issue.epic)."
+  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, on the issue, its repository or the organization, and repo.read on the branch's. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid). An epic takes no branch (issue.epic)."
   linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!, verb: LinkVerb): BranchIssue!
   "Creates a label in the organization, named unlike its others whatever their case (CONFLICT, label.taken); takes issues.manage at the organization."
   createLabel(organizationID: ID!, input: LabelInput!): Label!
@@ -16918,14 +17021,18 @@ extend type Mutation {
   pinIssueView(organizationID: ID!, id: String!): IssueView!
   "Takes one of the organization's saved views off the viewer's pins and answers true; takes what pinIssueView takes."
   unpinIssueView(organizationID: ID!, id: String!): Boolean!
-  "Unlinks one of the organization's repository's live branches from one of its issues by hand, for the viewer, so its name and its description never link it again, and answers true; takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A branch that doesn't work on the issue answers true too, and its text won't link it either."
+  "Unlinks one of the organization's repository's live branches from one of its issues by hand, for the viewer, so its name and its description never link it again, and answers true; takes issues.write, on the issue, its repository or the organization, and repo.read on the branch's. A branch that doesn't work on the issue answers true too, and its text won't link it either."
   unlinkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!): Boolean!
-  "Relates one of the organization's issues to another as kind says, in its own words, for the viewer, and answers the relation as the issue shows it. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; DUPLICATED_BY takes issues.write on the other issue too, whose status it changes. Two issues have one relation at most: the same one again changes nothing, and another is refused (CONFLICT, relation.exists). DUPLICATES makes the issue a DUPLICATE, and DUPLICATED_BY makes the other one. A duplicate points at the original: CONFLICT, relation.duplicate_of_duplicate, when the original is itself a duplicate; relation.already_duplicate when the duplicate duplicates another issue already; relation.has_duplicates when other issues duplicate it. An issue never relates to itself (BAD_USER_INPUT, relation.self)."
+  "Relates one of the organization's issues to another as kind says, in its own words, for the viewer, and answers the relation as the issue shows it. Takes issues.write, on the issue, its repository or the organization, and reading the other issue; DUPLICATED_BY takes issues.write on the other issue too, whose status it changes. Two issues have one relation at most: the same one again changes nothing, and another is refused (CONFLICT, relation.exists). DUPLICATES makes the issue a DUPLICATE, and DUPLICATED_BY makes the other one. A duplicate points at the original: CONFLICT, relation.duplicate_of_duplicate, when the original is itself a duplicate; relation.already_duplicate when the duplicate duplicates another issue already; relation.has_duplicates when other issues duplicate it. An issue never relates to itself (BAD_USER_INPUT, relation.self)."
   addIssueRelation(organizationID: ID!, number: Int!, kind: IssueRelationKind!, other: Int!): IssueRelation!
-  "Removes the relation one of the organization's issues has to another, named kind in its own words, for the viewer, and answers true, also when the issues don't relate so. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; removing DUPLICATED_BY takes issues.write on the other issue too. Removing a DUPLICATES relation moves the duplicate to BACKLOG."
+  "Removes the relation one of the organization's issues has to another, named kind in its own words, for the viewer, and answers true, also when the issues don't relate so. Takes issues.write, on the issue, its repository or the organization, and reading the other issue; removing DUPLICATED_BY takes issues.write on the other issue too. Removing a DUPLICATES relation moves the duplicate to BACKLOG."
   removeIssueRelation(organizationID: ID!, number: Int!, kind: IssueRelationKind!, other: Int!): Boolean!
   "Places an issue in the order of the epic it is in, for the viewer, and answers true: right before the epic's issue beforeNumber, or right after its issue afterNumber, one of which is given (BAD_USER_INPUT, place.invalid). Takes issues.write on the epic, and the viewer reads both issues. The order is the epic's, the same for everyone, and issues lists the epic's issues in it without a sort. An issue outside the epic is refused (BAD_USER_INPUT, place.outside_epic), and so is an epicNumber that names an issue, not an epic (BAD_USER_INPUT, epic.invalid). A number that names nothing the viewer reads is NOT_FOUND, issue.not_found."
   placeIssueInEpic(organizationID: ID!, epicNumber: Int!, number: Int!, beforeNumber: Int, afterNumber: Int): Boolean!
+  "Gives one of the organization's members, agents or API keys a role on one of its issues alone, in place of any role it held on it, and answers true. It gives nothing of the issue's repository, or of its other issues. Takes issues.manage on the issue, and every permission the role gives."
+  shareIssue(organizationID: ID!, number: Int!, principalID: ID!, role: IssueRole!): Boolean!
+  "Takes the role a principal holds on one of the organization's issues itself, and answers true; takes issues.manage on the issue, and every permission that role gives. What the principal holds on the issue's repository or at the organization still reaches it."
+  unshareIssue(organizationID: ID!, number: Int!, principalID: ID!): Boolean!
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/jobs.graphqls", Input: `# A repository's runs of the jobs its /cobranch.yaml declares, each at a commit for the event that queued it, and what
@@ -18385,7 +18492,7 @@ type Organization {
   version: Int!
   "The permissions the viewer holds here."
   viewerPermissions: [String!]! @visitor
-  "Which of issues.read, issues.write and issues.manage the viewer holds here or on at least one of the repositories."
+  "Which of issues.read, issues.write and issues.manage the viewer holds here or on at least one of the repositories, and issues.read also for one who reads single issues alone."
   viewerIssuePermissions: [String!]! @visitor
   "The members and the roles they hold; takes org.read."
   members: [Member!]!
@@ -20491,6 +20598,10 @@ func (ec *executionContext) childFields_Issue(ctx context.Context, field graphql
 		return ec.fieldContext_Issue_group(ctx, field)
 	case "version":
 		return ec.fieldContext_Issue_version(ctx, field)
+	case "viewerPermissions":
+		return ec.fieldContext_Issue_viewerPermissions(ctx, field)
+	case "access":
+		return ec.fieldContext_Issue_access(ctx, field)
 	case "activity":
 		return ec.fieldContext_Issue_activity(ctx, field)
 	case "branches":
@@ -20691,6 +20802,22 @@ func (ec *executionContext) childFields_IssueEventTask(ctx context.Context, fiel
 		return ec.fieldContext_IssueEventTask_branch(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IssueEventTask", field.Name)
+}
+
+func (ec *executionContext) childFields_IssueGrant(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "principalID":
+		return ec.fieldContext_IssueGrant_principalID(ctx, field)
+	case "kind":
+		return ec.fieldContext_IssueGrant_kind(ctx, field)
+	case "displayName":
+		return ec.fieldContext_IssueGrant_displayName(ctx, field)
+	case "username":
+		return ec.fieldContext_IssueGrant_username(ctx, field)
+	case "role":
+		return ec.fieldContext_IssueGrant_role(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IssueGrant", field.Name)
 }
 
 func (ec *executionContext) childFields_IssueGroup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -26553,6 +26680,44 @@ func (ec *executionContext) field_Mutation_shareArtifact_args(ctx context.Contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_shareIssue_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "principalID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["principalID"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "role",
+		func(ctx context.Context, v any) (IssueRole, error) {
+			return ec.unmarshalNIssueRole2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRole(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["role"] = arg3
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_shareMyArtifacts_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -26878,6 +27043,36 @@ func (ec *executionContext) field_Mutation_unshareArtifact_args(ctx context.Cont
 		return nil, err
 	}
 	args["id"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "principalID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["principalID"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_unshareIssue_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg1
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "principalID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -42713,6 +42908,61 @@ func (ec *executionContext) fieldContext_Issue_version(_ context.Context, field 
 	return graphql.NewScalarFieldContext("Issue", field, false, false, "Int")
 }
 
+func (ec *executionContext) _Issue_viewerPermissions(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Issue_viewerPermissions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ViewerPermissions, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Issue_viewerPermissions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Issue", field, false, false, "String")
+}
+
+func (ec *executionContext) _Issue_access(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Issue_access(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Issue().Access(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*IssueGrant) graphql.Marshaler {
+			return ec.marshalOIssueGrant2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueGrantᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Issue_access(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Issue",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IssueGrant(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Issue_activity(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -44376,6 +44626,121 @@ func (ec *executionContext) _IssueEventTask_branch(ctx context.Context, field gr
 }
 func (ec *executionContext) fieldContext_IssueEventTask_branch(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IssueEventTask", field, false, false, "String")
+}
+
+func (ec *executionContext) _IssueGrant_principalID(ctx context.Context, field graphql.CollectedField, obj *IssueGrant) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueGrant_principalID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PrincipalID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueGrant_principalID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueGrant", field, false, false, "ID")
+}
+
+func (ec *executionContext) _IssueGrant_kind(ctx context.Context, field graphql.CollectedField, obj *IssueGrant) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueGrant_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueGrant_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueGrant", field, false, false, "String")
+}
+
+func (ec *executionContext) _IssueGrant_displayName(ctx context.Context, field graphql.CollectedField, obj *IssueGrant) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueGrant_displayName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DisplayName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueGrant_displayName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueGrant", field, false, false, "String")
+}
+
+func (ec *executionContext) _IssueGrant_username(ctx context.Context, field graphql.CollectedField, obj *IssueGrant) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueGrant_username(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssueGrant_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueGrant", field, false, false, "String")
+}
+
+func (ec *executionContext) _IssueGrant_role(ctx context.Context, field graphql.CollectedField, obj *IssueGrant) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueGrant_role(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Role, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IssueRole) graphql.Marshaler {
+			return ec.marshalNIssueRole2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRole(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IssueGrant_role(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssueGrant", field, false, false, "IssueRole")
 }
 
 func (ec *executionContext) _IssueGroup_value(ctx context.Context, field graphql.CollectedField, obj *IssueGroup) (ret graphql.Marshaler) {
@@ -53570,6 +53935,94 @@ func (ec *executionContext) fieldContext_Mutation_placeIssueInEpic(ctx context.C
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_placeIssueInEpic_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_shareIssue(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_shareIssue(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().ShareIssue(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["principalID"].(string), fc.Args["role"].(IssueRole))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_shareIssue(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_shareIssue_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_unshareIssue(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_unshareIssue(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UnshareIssue(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["principalID"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_unshareIssue(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_unshareIssue_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -81703,6 +82156,17 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "viewerPermissions":
+			out.Values[i] = ec._Issue_viewerPermissions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "access":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Issue_access(ctx, field, obj)
+				})
 		case "activity":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -82344,6 +82808,59 @@ func (ec *executionContext) _IssueEventTask(ctx context.Context, sel ast.Selecti
 		case "branch":
 			out.Values[i] = ec._IssueEventTask_branch(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var issueGrantImplementors = []string{"IssueGrant"}
+
+func (ec *executionContext) _IssueGrant(ctx context.Context, sel ast.SelectionSet, obj *IssueGrant) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, issueGrantImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IssueGrant")
+		case "principalID":
+			out.Values[i] = ec._IssueGrant_principalID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._IssueGrant_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "displayName":
+			out.Values[i] = ec._IssueGrant_displayName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "username":
+			out.Values[i] = ec._IssueGrant_username(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "role":
+			out.Values[i] = ec._IssueGrant_role(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:
@@ -85224,6 +85741,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "placeIssueInEpic":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_placeIssueInEpic(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "shareIssue":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_shareIssue(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unshareIssue":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_unshareIssue(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -92934,6 +93465,14 @@ func (ec *executionContext) marshalNIssueFilterProperty2cobranchᚗdevᚋinterna
 	return v
 }
 
+func (ec *executionContext) marshalNIssueGrant2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueGrant(ctx context.Context, sel ast.SelectionSet, v *IssueGrant) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "IssueGrant!")
+		return graphql.Null
+	}
+	return ec._IssueGrant(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNIssueGroup2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueGroupᚄ(ctx context.Context, sel ast.SelectionSet, v []*IssueGroup) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -93118,6 +93657,16 @@ func (ec *executionContext) marshalNIssueRepository2ᚖcobranchᚗdevᚋinternal
 		return graphql.Null
 	}
 	return ec._IssueRepository(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNIssueRole2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRole(ctx context.Context, v any) (IssueRole, error) {
+	var res IssueRole
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNIssueRole2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueRole(ctx context.Context, sel ast.SelectionSet, v IssueRole) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) unmarshalNIssueSortKey2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueSortKey(ctx context.Context, v any) (*IssueSortKey, error) {
@@ -96424,6 +96973,25 @@ func (ec *executionContext) marshalOIssueFilterMatch2ᚖcobranchᚗdevᚋinterna
 		return graphql.Null
 	}
 	return v
+}
+
+func (ec *executionContext) marshalOIssueGrant2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueGrantᚄ(ctx context.Context, sel ast.SelectionSet, v []*IssueGrant) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNIssueGrant2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueGrant(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalOIssueGroupProperty2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueGroupPropertyᚄ(ctx context.Context, v any) ([]IssueGroupProperty, error) {

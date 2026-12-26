@@ -189,11 +189,12 @@ WHERE p.id = g.principal_id AND p.org_id IS DISTINCT FROM $1::uuid
     OR (g.scope = 'repository' AND g.scope_id IN (SELECT r.id FROM repositories r WHERE r.org_id = $1::uuid))
     OR (g.scope = 'secret' AND g.scope_id IN (SELECT s.id FROM secrets s WHERE s.org_id = $1::uuid))
     OR (g.scope = 'artifact' AND g.scope_id IN (SELECT a.id FROM artifacts a WHERE a.org_id = $1::uuid))
+    OR (g.scope = 'issue' AND g.scope_id IN (SELECT i.id FROM issues i WHERE i.org_id = $1::uuid))
     OR g.role_id IN (SELECT r.id FROM roles r WHERE r.org_id = $1::uuid))
 `
 
 // DeleteOrganizationGrants deletes every grant there of whoever isn't one of the organization's own principals: at the
-// organization, at its repositories, secrets and artifacts, and of its roles. Its own principals keep theirs until the
+// organization, at its repositories, secrets, artifacts and issues, and of its roles. Its own principals keep theirs until the
 // purge deletes them: its jobs, agents and API keys act no more, and its targets tear its environments down.
 func (q *Queries) DeleteOrganizationGrants(ctx context.Context, orgID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteOrganizationGrants, orgID)
@@ -334,6 +335,17 @@ INSERT INTO organization_slugs (slug, org_id) VALUES ($1, $2)
 func (q *Queries) InsertSlug(ctx context.Context, slug string, orgID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, insertSlug, slug, orgID)
 	return err
+}
+
+const issueOrganization = `-- name: IssueOrganization :one
+SELECT org_id FROM issues WHERE id = $1
+`
+
+func (q *Queries) IssueOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, issueOrganization, id)
+	var org_id uuid.UUID
+	err := row.Scan(&org_id)
+	return org_id, err
 }
 
 const listenOrganizations = `-- name: ListenOrganizations :exec
@@ -738,8 +750,8 @@ const repositoryOrganization = `-- name: RepositoryOrganization :one
 SELECT org_id FROM repositories WHERE id = $1
 `
 
-// RepositoryOrganization, SecretOrganization and ArtifactOrganization name the organization a repository, a secret or
-// an artifact is in, for a credential held to some organizations.
+// RepositoryOrganization, SecretOrganization, ArtifactOrganization and IssueOrganization name the organization a
+// repository, a secret, an artifact or an issue is in, for a credential held to some organizations.
 func (q *Queries) RepositoryOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, repositoryOrganization, id)
 	var org_id uuid.UUID

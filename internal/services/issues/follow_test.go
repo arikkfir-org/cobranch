@@ -101,6 +101,22 @@ func followBranches(ctx context.Context, t *testing.T, f *fixture, v issues.View
 	}, nil
 }
 
+// followAccess follows whom ACME-1 is shared with as v, and answers a function that names each it sends next with their
+// role.
+func followAccess(ctx context.Context, t *testing.T, f *fixture, v issues.Viewer) (func() string, error) {
+	grants, err := f.service.FollowAccess(ctx, v, f.acme.ID, 1)
+	if err != nil {
+		return nil, fmt.Errorf("following the access: %w", err)
+	}
+	return func() string {
+		out := []string{}
+		for _, g := range sent(t, grants) {
+			out = append(out, g.Principal.DisplayName+":"+string(g.Role))
+		}
+		return fmt.Sprint(out)
+	}, nil
+}
+
 // closeFirst has Olivia close ACME-1, a change the followers didn't make.
 func closeFirst(ctx context.Context, t *testing.T, f *fixture) {
 	t.Helper()
@@ -135,6 +151,11 @@ func TestFollow(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, before: "[]", after: "[website/login]"},
+		{name: "shared elsewhere", follow: followAccess, change: func(ctx context.Context, t *testing.T, f *fixture) {
+			if err := f.service.Share(ctx, f.olivia, f.acme.ID, 1, f.max.ID, issues.RoleEditor); err != nil {
+				t.Fatal(err)
+			}
+		}, before: "[]", after: "[Max:editor]"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

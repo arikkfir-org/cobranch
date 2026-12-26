@@ -26,11 +26,11 @@ func NewOverviewStore(pool *pgxpool.Pool) *OverviewStore {
 var _ overview.Store = (*OverviewStore)(nil)
 
 // Overview reads how the organization's work stands and what it did over p: its counts, those of issues
-// over the repositories of issueRepoIDs or over every issue for nil, the days of p that saw anything and the
+// over the ones in the scopes of issueScopeIDs or over every issue for nil, the days of p that saw anything and the
 // repositories of repoIDs that did, costliest first (overview.Store).
-func (s *OverviewStore) Overview(ctx context.Context, orgID uuid.UUID, repoIDs, issueRepoIDs []uuid.UUID, p overview.Period) (overview.Overview, error) {
+func (s *OverviewStore) Overview(ctx context.Context, orgID uuid.UUID, repoIDs, issueScopeIDs []uuid.UUID, p overview.Period) (overview.Overview, error) {
 	since, until := p.Since(), p.Until()
-	c, err := s.db.In(orgID).OverviewCounts(ctx, queries.OverviewCountsParams{OrgID: orgID, Since: since, Until: until, RepoIDs: repoIDs, IssueRepoIDs: issueRepoIDs})
+	c, err := s.db.In(orgID).OverviewCounts(ctx, queries.OverviewCountsParams{OrgID: orgID, Since: since, Until: until, RepoIDs: repoIDs, IssueScopeIDs: issueScopeIDs})
 	if err != nil {
 		return overview.Overview{}, fmt.Errorf("counting the figures of organization %s: %w", orgID, err)
 	}

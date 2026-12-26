@@ -78,6 +78,16 @@ func (s *lockedStore) Permissions(ctx context.Context, principal uuid.UUID, scop
 	return held, nil
 }
 
+func (s *lockedStore) Issues(ctx context.Context, principalIDs []uuid.UUID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids, err := s.Store.Issues(ctx, principalIDs, orgID, permission)
+	if err != nil {
+		return nil, fmt.Errorf("listing the single issues: %w", err)
+	}
+	return ids, nil
+}
+
 func (s *lockedStore) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

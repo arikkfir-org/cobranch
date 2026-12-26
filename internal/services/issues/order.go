@@ -58,7 +58,7 @@ func (s *Service) Place(ctx context.Context, v Viewer, orgID uuid.UUID, epicNumb
 // placing finds the epic, the issue and the neighbour that Place names, for v, who must hold issues.write on
 // the epic and read both issues. An issue or a neighbour outside the epic is a *orgs.ValidationError.
 func (s *Service) placing(ctx context.Context, v Viewer, orgID uuid.UUID, epicNumber, number int, place Place) (epic, issue, neighbour Issue, err error) {
-	epic, r, err := s.allowed(ctx, v, orgID, epicNumber, PermWrite)
+	epic, g, err := s.allowed(ctx, v, orgID, epicNumber, PermWrite)
 	if err != nil {
 		return Issue{}, Issue{}, Issue{}, err
 	}
@@ -72,7 +72,7 @@ func (s *Service) placing(ctx context.Context, v Viewer, orgID uuid.UUID, epicNu
 		if err != nil {
 			return Issue{}, Issue{}, Issue{}, wrap("finding the issue", err)
 		}
-		if !r.covers(i) {
+		if !g.readable.covers(i) {
 			return Issue{}, Issue{}, Issue{}, ErrNotFound
 		}
 		found = append(found, i)

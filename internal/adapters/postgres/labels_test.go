@@ -90,20 +90,20 @@ func TestLabelCounts(t *testing.T) {
 		f.create(t, issue)
 	}
 	for _, tc := range []struct {
-		name         string
-		issueRepoIDs []uuid.UUID
-		want         int
+		name          string
+		issueScopeIDs []uuid.UUID
+		want          int
 	}{
 		{"every issue", nil, 2},
 		{"website's", []uuid.UUID{f.website.ID}, 1},
 		{"another repository's", []uuid.UUID{uuid.New()}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			labels, err := f.is.Labels(ctx, f.acme.ID, tc.issueRepoIDs)
+			labels, err := f.is.Labels(ctx, f.acme.ID, tc.issueScopeIDs)
 			if err != nil || len(labels) != 1 || labels[0].IssueCount != tc.want {
 				t.Errorf("Labels() = %+v, %v; want Bug on %d issues", labels, err, tc.want)
 			}
-			if label, err := f.is.Label(ctx, f.acme.ID, bug.ID, tc.issueRepoIDs); err != nil || label.IssueCount != tc.want {
+			if label, err := f.is.Label(ctx, f.acme.ID, bug.ID, tc.issueScopeIDs); err != nil || label.IssueCount != tc.want {
 				t.Errorf("Label() = %+v, %v; want it on %d issues", label, err, tc.want)
 			}
 		})

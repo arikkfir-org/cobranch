@@ -22,6 +22,9 @@ var (
 	// ArtifactPermissions are the repository permissions held on one artifact: through a grant on it, on its owner, on its
 	// repository or at its organization, and through its audiences.
 	ArtifactPermissions = []string{"artifacts.list", "artifacts.read", "artifacts.write", "artifacts.manage"}
+	// IssuePermissions are the permissions held on one issue: through a grant on it, on its repository or at its
+	// organization. A grant on it gives issues.read, or issues.write too.
+	IssuePermissions = []string{"issues.read", "issues.write", "issues.manage"}
 	// PersonPermissions are the artifact permissions a grant on a person gives on the artifacts they own, and that
 	// everyone holds on their own.
 	PersonPermissions = []string{"artifacts.list", "artifacts.read"}

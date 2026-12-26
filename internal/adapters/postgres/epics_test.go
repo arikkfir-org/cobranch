@@ -482,7 +482,7 @@ func TestIssueStoreListsEpics(t *testing.T) {
 		return f.where(cond(issues.PropertyEpic, o, values...))
 	}
 	listed := func(q issues.Query) issues.Query { q.EpicsListed = true; return q }
-	public := func(q issues.Query) issues.Query { q.RepositoryIDs = []uuid.UUID{f.website.ID}; return q }
+	public := func(q issues.Query) issues.Query { q.ScopeIDs = []uuid.UUID{f.website.ID}; return q }
 	grouped := with(f.where(), func(q *issues.Query) { q.GroupBy = []issues.Property{issues.PropertyEpic} })
 	sorted := with(f.where(), func(q *issues.Query) { q.Sort = []issues.SortKey{{Property: issues.PropertyEpic}} })
 	runListCases(t, f, []listCase{
@@ -543,7 +543,7 @@ func TestVisitorsReadNoPrivateEpic(t *testing.T) {
 			t.Errorf("a visitor reads an issue in %s = in %+v, %v; want the epic shown = %t", tt.name, got.Epic, err, tt.wantShown)
 		}
 		q := issues.Query{Filter: issues.Filter{Match: issues.MatchAll, Conditions: []issues.Condition{cond(issues.PropertyEpic, issues.OperatorAnyOf,
-			strconv.Itoa(tt.epic.Number))}}, RepositoryIDs: []uuid.UUID{f.ledger}, ReadableIDs: []uuid.UUID{f.ledger}, Limit: 10}
+			strconv.Itoa(tt.epic.Number))}}, ScopeIDs: []uuid.UUID{f.ledger}, ReadableIDs: []uuid.UUID{f.ledger}, Limit: 10}
 		list, _, err := is.List(auth.AsVisitor(ctx), f.globex, q)
 		if err != nil || (len(list) == 1) != tt.wantShown {
 			t.Errorf("a visitor lists the issues of %s = %d issues, %v; want some = %t", tt.name, len(list), err, tt.wantShown)
@@ -551,7 +551,7 @@ func TestVisitorsReadNoPrivateEpic(t *testing.T) {
 		if err := is.SaveEpicOrder(ctx, actor, f.globex, tt.epic.ID, []uuid.UUID{issue.ID}); err != nil {
 			t.Fatal(err)
 		}
-		q = issues.Query{EpicID: &tt.epic.ID, OrderedByHand: true, RepositoryIDs: []uuid.UUID{f.ledger}, ReadableIDs: []uuid.UUID{f.ledger}, Limit: 10}
+		q = issues.Query{EpicID: &tt.epic.ID, OrderedByHand: true, ScopeIDs: []uuid.UUID{f.ledger}, ReadableIDs: []uuid.UUID{f.ledger}, Limit: 10}
 		if _, _, err := is.List(auth.AsVisitor(ctx), f.globex, q); err != nil {
 			t.Errorf("a visitor lists the issues of %s in their order: %v", tt.name, err)
 		}

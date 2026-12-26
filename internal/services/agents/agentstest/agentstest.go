@@ -372,9 +372,10 @@ func (s *Store) read(t agents.Task) agents.Task {
 	return t
 }
 
-// placed is task t with the repository its issue is in now, from IssueOf.
+// placed is task t with the issue it works on as its subject, and the repository the issue is in now, from IssueOf.
 func (s *Store) placed(t agents.Task) agents.Task {
 	if t.IssueID != uuid.Nil && s.IssueOf != nil {
+		t.SubjectIssueID = t.IssueID
 		_, _, t.IssueRepoID = s.IssueOf(t.IssueID)
 	}
 	return t

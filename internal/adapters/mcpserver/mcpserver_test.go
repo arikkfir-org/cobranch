@@ -431,6 +431,7 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 		{tool: "link_branch_issue", wantRequired: []string{"branch", "number", "org", "repo"}, wantOptional: []string{"verb"}, wantAnswered: "identifier"},
 		{tool: "list_branch_issues", wantRequired: []string{"branch", "org", "repo"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true,
 			wantAnswered: "issues"},
+		{tool: "get_issue_access", wantRequired: []string{"number", "org"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true, wantAnswered: "grants"},
 		{tool: "attach_issue_artifact", wantRequired: []string{"artifactID", "number", "openToReaders", "org"}, wantAnswered: "readable"},
 		{tool: "update_issue_artifact", wantRequired: []string{"artifactID", "ifMatch", "number", "org"}, wantOptional: []string{"openToReaders"}, wantAnswered: "version"},
 		{tool: "create_label", wantRequired: []string{"name", "org"}, wantOptional: []string{"color", "description"}, wantAnswered: "issues"},
@@ -702,6 +703,14 @@ func pageCursor(query string) string {
 func TestImportIssueCallsItsOperation(t *testing.T) {
 	t.Parallel()
 	checkCalls(t, []toolCall{
+		{name: "an issue shared with a member", tool: "share_issue",
+			arguments: map[string]any{"org": "acme", "number": 42, "principalID": artifactPrincipalID, "role": "reader"},
+			at:        "POST /v1/orgs/acme/issues/42/access", answer: fakeAnswer{status: 204},
+			wantCall:   &seen{method: "POST", target: "/v1/orgs/acme/issues/42/access", body: `{"principalID":"` + artifactPrincipalID + `","role":"reader"}`},
+			wantResult: "Done."},
+		{name: "an issue's share taken", tool: "unshare_issue", arguments: map[string]any{"org": "acme", "number": 42, "principal": artifactPrincipalID},
+			at: "DELETE /v1/orgs/acme/issues/42/access/" + artifactPrincipalID, answer: fakeAnswer{status: 204},
+			wantCall: &seen{method: "DELETE", target: "/v1/orgs/acme/issues/42/access/" + artifactPrincipalID}, wantResult: "Done."},
 		{name: "an issue imported with a comment", tool: "import_issue",
 			arguments: map[string]any{"org": "acme", "number": 42, "creatorID": "p1", "createdAt": "2026-01-02T03:04:05Z", "issue": map[string]any{"title": "Crash on start", "repositoryID": "r1"},
 				"comments": []map[string]any{{"authorID": "p2", "createdAt": "2026-01-03T03:04:05Z", "body": "Here too"}}},

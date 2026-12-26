@@ -83,7 +83,7 @@ func TestIssueStoreRelationFilters(t *testing.T) {
 	t.Parallel()
 	f, blocker, blocked, _, _ := relatedIssues(t)
 	website := []uuid.UUID{f.website.ID}
-	ofWebsite := func(q issues.Query) issues.Query { return with(q, func(q *issues.Query) { q.RepositoryIDs = website }) }
+	ofWebsite := func(q issues.Query) issues.Query { return with(q, func(q *issues.Query) { q.ScopeIDs = website }) }
 	runListCases(t, f, []listCase{
 		{"related to anything", f.where(cond(issues.PropertyRelations, issues.OperatorIsSet)), []int{3, 2, 1}, nil},
 		{"related to one", f.where(cond(issues.PropertyRelations, issues.OperatorAnyOf, blocker.ID.String())), []int{2}, nil},
@@ -104,7 +104,7 @@ func TestIssueStoreBlockers(t *testing.T) {
 	t.Parallel()
 	f, blocker, blocked, _, _ := relatedIssues(t)
 	ctx := context.Background()
-	if got, err := f.is.Get(ctx, f.acme.ID, blocked.Number); err != nil || !slices.Equal(got.Blockers, []issues.Blocker{{Number: blocker.Number, RepositoryID: f.website.ID}}) {
+	if got, err := f.is.Get(ctx, f.acme.ID, blocked.Number); err != nil || !slices.Equal(got.Blockers, []issues.Blocker{{ID: blocker.ID, Number: blocker.Number, RepositoryID: f.website.ID}}) {
 		t.Errorf("Get() = %v, %v; want the open blocker with its repository", got.Blockers, err)
 	}
 	blocker.Status, blocker.ClosedAt = issues.StatusDelivered, &now

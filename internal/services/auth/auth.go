@@ -67,6 +67,10 @@ var (
 	// RoleArtifactLister holds artifacts.list alone: migration 55 adds it, the role that lists artifacts without
 	// opening them, granted on a repository or on a person.
 	RoleArtifactLister = uuid.MustParse("00000000-0000-7000-8000-000000000309")
+	// RoleIssueReader and RoleIssueEditor hold issues.read, and issues.write too: migration 185 adds them, the roles an
+	// issue grants, and nothing else.
+	RoleIssueReader = uuid.MustParse("00000000-0000-7000-8000-000000000401")
+	RoleIssueEditor = uuid.MustParse("00000000-0000-7000-8000-000000000402")
 	// RoleVisitor holds org.view alone and RolePublicReader repo.read and issues.read: migration 94 adds them, the
 	// roles Anonymous holds, and no other principal, at a public organization and on a public repository.
 	RoleVisitor      = uuid.MustParse("00000000-0000-7000-8000-000000000205")

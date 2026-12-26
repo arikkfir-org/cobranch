@@ -37,15 +37,15 @@ func (s *Store) AddArtifact(at orgstest.ArtifactScope, title string) uuid.UUID {
 	return id
 }
 
-// openOn lists the repositories of the issues the artifact is open on, uuid.Nil for an issue about none.
+// openOn lists the issues the artifact is open on.
 func (s *Store) openOn(artifactID uuid.UUID) []uuid.UUID {
-	var repoIDs []uuid.UUID
+	var issueIDs []uuid.UUID
 	for _, a := range s.attached {
-		if issue, ok := s.byID(a.issueID); ok && a.artifactID == artifactID && a.open {
-			repoIDs = append(repoIDs, repoOf(issue.Repository))
+		if _, ok := s.byID(a.issueID); ok && a.artifactID == artifactID && a.open {
+			issueIDs = append(issueIDs, a.issueID)
 		}
 	}
-	return repoIDs
+	return issueIDs
 }
 
 // Artifacts lists the artifacts on the issue, the first attached first.

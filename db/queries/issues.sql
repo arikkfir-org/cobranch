@@ -30,7 +30,7 @@ SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assigne
                                   ORDER BY b.archived_at IS NOT NULL, bl.linked_at DESC, b.name, b.id), '[]')
         FROM branch_issues bl JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
         WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
-       (SELECT coalesce(jsonb_agg(jsonb_build_object('number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
         FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
         WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers,
        e.number AS epic_number, e.title AS epic_title, e.status AS epic_status, e.repo_id AS epic_repo_id,
@@ -49,8 +49,8 @@ WHERE i.org_id = $1 AND i.number = $2;
 -- comes with the groups it is listed under, ordered by the groups' ranks, then by up to three sort keys, then newest
 -- first. An issue with several labels comes once for each of its label groups. The filter is data for issue_matches.
 -- The viewer reads the repositories in readable_repo_ids, which the filter, the groups and the sort keys go by. With
--- repo_ids, only the issues attached to those repositories come, and a condition on relations counts only the other
--- issues attached to them. An issue's epic counts for the filter, the groups and the sort as those do. Epics come only
+-- issue_scope_ids, repositories and single issues, only those issues and the ones attached to those repositories come, and
+-- a condition on relations counts only the others of them. An issue's epic counts for the filter, the groups and the sort as those do. Epics come only
 -- with epics_listed. With repo_id, only the issues about that one come. With a group value, only the issues listed under
 -- that group come.
 -- name: ListIssues :many
@@ -62,7 +62,7 @@ SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assigne
                                   ORDER BY b.archived_at IS NOT NULL, bl.linked_at DESC, b.name, b.id), '[]')
         FROM branch_issues bl JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
         WHERE bl.issue_id = i.id AND NOT bl.unlinked)::jsonb AS branches,
-       (SELECT coalesce(jsonb_agg(jsonb_build_object('number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'number', b.number, 'repo', b.repo_id) ORDER BY b.number), '[]')
         FROM issue_relations ir JOIN issues b ON b.id = ir.from_issue_id
         WHERE ir.to_issue_id = i.id AND ir.kind = 'blocks' AND b.closed_at IS NULL)::jsonb AS blockers,
        e.number AS epic_number, e.title AS epic_title, e.status AS epic_status, e.repo_id AS epic_repo_id,
@@ -77,23 +77,23 @@ FROM issues i
     LEFT JOIN repositories r ON r.id = i.repo_id
     LEFT JOIN issues e ON e.id = i.epic_id
     LEFT JOIN epic_orders eo ON @ordered_by_hand::boolean AND eo.epic_id = i.epic_id
-    CROSS JOIN LATERAL issue_groups(i, @group_by_1::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) AS g1 (value, rank)
-    CROSS JOIN LATERAL issue_groups(i, @group_by_2::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) AS g2 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, @group_by_1::text, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[]) AS g1 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, @group_by_2::text, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[]) AS g2 (value, rank)
 WHERE i.org_id = @org_id
   AND (@epics_listed::boolean OR i.kind = 'issue')
-  AND (sqlc.narg(repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(repo_ids)::uuid[]))
+  AND (sqlc.narg(issue_scope_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(issue_scope_ids)::uuid[]) OR i.id = ANY (sqlc.narg(issue_scope_ids)::uuid[]))
   AND (sqlc.narg(repo_id)::uuid IS NULL OR i.repo_id = sqlc.narg(repo_id)::uuid)
   AND (sqlc.narg(epic_id)::uuid IS NULL OR i.epic_id = sqlc.narg(epic_id)::uuid)
-  AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[])
+  AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[])
   AND (sqlc.narg(group_1)::text IS NULL OR g1.value = sqlc.narg(group_1)::text)
   AND (sqlc.narg(group_2)::text IS NULL OR g2.value = sqlc.narg(group_2)::text)
 ORDER BY g1.rank NULLS LAST, g1.value, g2.rank NULLS LAST, g2.value,
-    CASE WHEN @descending_1::boolean THEN issue_sort_key(i, @sort_1::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END DESC NULLS LAST,
-    CASE WHEN NOT @descending_1::boolean THEN issue_sort_key(i, @sort_1::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END ASC NULLS LAST,
-    CASE WHEN @descending_2::boolean THEN issue_sort_key(i, @sort_2::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END DESC NULLS LAST,
-    CASE WHEN NOT @descending_2::boolean THEN issue_sort_key(i, @sort_2::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END ASC NULLS LAST,
-    CASE WHEN @descending_3::boolean THEN issue_sort_key(i, @sort_3::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END DESC NULLS LAST,
-    CASE WHEN NOT @descending_3::boolean THEN issue_sort_key(i, @sort_3::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) END ASC NULLS LAST,
+    CASE WHEN @descending_1::boolean THEN issue_sort_key(i, @sort_1::text, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT @descending_1::boolean THEN issue_sort_key(i, @sort_1::text, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[]) END ASC NULLS LAST,
+    CASE WHEN @descending_2::boolean THEN issue_sort_key(i, @sort_2::text, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT @descending_2::boolean THEN issue_sort_key(i, @sort_2::text, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[]) END ASC NULLS LAST,
+    CASE WHEN @descending_3::boolean THEN issue_sort_key(i, @sort_3::text, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[]) END DESC NULLS LAST,
+    CASE WHEN NOT @descending_3::boolean THEN issue_sort_key(i, @sort_3::text, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[]) END ASC NULLS LAST,
     array_position(eo.issue_ids, i.id) NULLS LAST, CASE WHEN @ordered_by_hand::boolean THEN i.number END,
     i.number DESC
 LIMIT @lim::integer OFFSET @skip::integer;
@@ -108,16 +108,23 @@ SELECT (CASE GROUPING(g1.value, g2.value) WHEN 3 THEN 0 WHEN 1 THEN 1 ELSE 2 END
        coalesce(g1.value, '')::text AS value_1, coalesce(g2.value, '')::text AS value_2, count(DISTINCT i.id)::integer AS issue_count,
        issue_group_info(@group_by_1::text, g1.value, @org_id) AS info_1, issue_group_info(@group_by_2::text, g2.value, @org_id) AS info_2
 FROM issues i
-    CROSS JOIN LATERAL issue_groups(i, @group_by_1::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) AS g1 (value, rank)
-    CROSS JOIN LATERAL issue_groups(i, @group_by_2::text, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[]) AS g2 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, @group_by_1::text, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[]) AS g1 (value, rank)
+    CROSS JOIN LATERAL issue_groups(i, @group_by_2::text, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[]) AS g2 (value, rank)
 WHERE i.org_id = @org_id
   AND (@epics_listed::boolean OR i.kind = 'issue')
-  AND (sqlc.narg(repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(repo_ids)::uuid[]))
+  AND (sqlc.narg(issue_scope_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(issue_scope_ids)::uuid[]) OR i.id = ANY (sqlc.narg(issue_scope_ids)::uuid[]))
   AND (sqlc.narg(repo_id)::uuid IS NULL OR i.repo_id = sqlc.narg(repo_id)::uuid)
   AND (sqlc.narg(epic_id)::uuid IS NULL OR i.epic_id = sqlc.narg(epic_id)::uuid)
-  AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[], sqlc.narg(repo_ids)::uuid[])
+  AND issue_matches(i, @filter::jsonb, @readable_repo_ids::uuid[], sqlc.narg(issue_scope_ids)::uuid[])
 GROUP BY GROUPING SETS ((), (g1.value, g1.rank), (g1.value, g1.rank, g2.value, g2.rank))
 ORDER BY g1.rank NULLS LAST, g1.value NULLS FIRST, GROUPING(g2.value) DESC, g2.rank NULLS LAST, g2.value;
+
+-- TalliedIssues tallies those of issue_ids that are in epics and aren't Canceled or Duplicate, by epic and by the
+-- repository they are about, null for none, as IssueByNumber tallies every issue of an epic.
+-- name: TalliedIssues :many
+SELECT epic_id::uuid AS epic_id, repo_id, count(*)::integer AS issue_count, count(*) FILTER (WHERE status = 'delivered')::integer AS delivered_count
+FROM issues WHERE id = ANY (@issue_ids::uuid[]) AND epic_id IS NOT NULL AND status NOT IN ('canceled', 'duplicate')
+GROUP BY epic_id, repo_id;
 
 -- UpdateIssue writes an issue's fields over the version it was read at: no row when it is at another now.
 -- name: UpdateIssue :one

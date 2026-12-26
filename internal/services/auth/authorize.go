@@ -9,8 +9,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// Scope is where a grant applies: the installation, an organization, a repository, or one secret or one artifact, for
-// its own permissions only, or a person, for the artifacts they own.
+// Scope is where a grant applies: the installation, an organization, a repository, or one secret, one artifact or one
+// issue, for its own permissions only, or a person, for the artifacts they own.
 type Scope string
 
 // The scopes.
@@ -21,6 +21,7 @@ const (
 	ScopeSecret       Scope = "secret"
 	ScopeArtifact     Scope = "artifact"
 	ScopeUser         Scope = "user"
+	ScopeIssue        Scope = "issue"
 )
 
 // ErrForbidden is a principal that lacks a permission it needs.
@@ -31,12 +32,15 @@ var ErrForbidden = errors.New("forbidden")
 // repository, Permissions answers the permissions of the grants on it and the repository permissions of the roles at
 // its organization; at a secret, the secret permissions of the grants on it, on its repository and at its
 // organization; at an artifact, the artifact permissions of those grants, of the grants on its owner and of its
-// audiences.
+// audiences; at an issue, the issue permissions of the grants on it, on its repository and at its organization.
 type Grants interface {
 	Permissions(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uuid.UUID) ([]string, error)
 	// Repositories lists the IDs of the organization's repositories where the principal holds permission, through a
 	// grant on the repository or a role at the organization.
 	Repositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error)
+	// Issues lists the IDs of the organization's issues where one of the principals holds permission through a grant on
+	// the issue itself, and every one of them holds it there through any grant.
+	Issues(ctx context.Context, principalIDs []uuid.UUID, orgID uuid.UUID, permission string) ([]uuid.UUID, error)
 	// Public lists the permissions Anonymous's grants give at an organization or a repository, which every principal
 	// holds there besides its own: none while the installation forbids public access, and at a repository only those
 	// of the grants on it while its organization is public too, since a grant at an organization never reaches its
@@ -49,8 +53,8 @@ type Grants interface {
 	// PublicArtifacts lists the IDs of the organization's artifacts, those attached to the repository for a repoID,
 	// that everyone lists and reads, as Public answers at each.
 	PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) ([]uuid.UUID, error)
-	// OrganizationOf names the organization a repository, a secret or an artifact is in; ErrNotFound for one that isn't
-	// there.
+	// OrganizationOf names the organization a repository, a secret, an artifact or an issue is in; ErrNotFound for one
+	// that isn't there.
 	OrganizationOf(ctx context.Context, scope Scope, scopeID uuid.UUID) (uuid.UUID, error)
 }
 
@@ -117,7 +121,7 @@ func (a *Authorizer) Own(ctx context.Context, principalID uuid.UUID, scope Scope
 // public lists what Anonymous's grants give everyone at the scope, clamped: of whatever Anonymous holds, only the
 // VisitorPermissions count, so no grant to it, however it was made, lets anyone change anything. Anonymous holds
 // grants at organizations and on repositories alone, and an artifact's public audience gives everyone the artifact's
-// two visitor permissions.
+// two visitor permissions. A public issue is public through its repository, where to ask.
 func (a *Authorizer) public(ctx context.Context, scope Scope, scopeID uuid.UUID) ([]string, error) {
 	if scope != ScopeOrganization && scope != ScopeRepository && scope != ScopeArtifact {
 		return nil, nil
@@ -222,7 +226,7 @@ func (a *Authorizer) reaches(ctx context.Context, principalID uuid.UUID, scope S
 	switch scope {
 	case ScopeOrganization:
 		return grant.Reaches(scopeID), nil
-	case ScopeRepository, ScopeSecret, ScopeArtifact:
+	case ScopeRepository, ScopeSecret, ScopeArtifact, ScopeIssue:
 		orgID, err := a.grants.OrganizationOf(ctx, scope, scopeID)
 		if errors.Is(err, ErrNotFound) {
 			return false, nil
@@ -357,9 +361,45 @@ func (a *Authorizer) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUI
 // everyone: of the VisitorPermissions, those at an artifact.
 var publicArtifactPermissions = []string{"artifacts.list", "artifacts.read"}
 
+// Issues lists the IDs of the organization's issues that were shared with principalID one by one, where it holds
+// permission: those with a grant on the issue itself, whatever its repository gives beside it. None where Among lists
+// none, and under a task token of principalID's only those where the task's assigner holds the permission too, by any
+// grant: an agent given one issue works on it for whoever reads its repository, and the reverse.
+func (a *Authorizer) Issues(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	if principalID == AnonymousID || Visiting(ctx) || len(narrowed(ctx, principalID, []string{permission})) == 0 ||
+		!ActsIn(ctx, principalID, orgID) {
+		return nil, nil
+	}
+	principalIDs := []uuid.UUID{principalID}
+	if task, capped := assignedBy(ctx, principalID); capped {
+		if task.AssignerID == uuid.Nil || ended(task) {
+			return nil, nil
+		}
+		principalIDs = append(principalIDs, task.AssignerID)
+	}
+	ids, err := a.grants.Issues(ctx, principalIDs, orgID, permission)
+	if err != nil {
+		return nil, fmt.Errorf("listing the issues shared with %s where it holds %s: %w", principalID, permission, err)
+	}
+	return ids, nil
+}
+
+// IssueScopes lists the IDs of the scopes in the organization that give principalID permission, one of the issues',
+// below the organization: the repositories where it holds it (Repositories), for their issues, and the single issues
+// (Issues). Whoever lists issues, or what is about them, for a principal that doesn't hold permission at the
+// organization keeps to those in one of these scopes.
+func (a *Authorizer) IssueScopes(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	repoIDs, err := a.Repositories(ctx, principalID, orgID, permission)
+	if err != nil {
+		return nil, err
+	}
+	issueIDs, err := a.Issues(ctx, principalID, orgID, permission)
+	return append(slices.Clone(repoIDs), issueIDs...), err
+}
+
 // Outsider reports whether principalID holds nothing of its own in the organization: neither at it (Own) nor, of what
-// visitors read, on any of its repositories (OwnRepositories), so that all it reads there is what everyone may. It is
-// the one rule for who visits an organization, for the transports and the services alike.
+// visitors read, on any of its repositories (OwnRepositories) or on a single issue (Issues), so that all it reads there
+// is what everyone may. It is the one rule for who visits an organization, for the transports and the services alike.
 func (a *Authorizer) Outsider(ctx context.Context, principalID, orgID uuid.UUID) (bool, error) {
 	own, err := a.Own(ctx, principalID, ScopeOrganization, orgID)
 	if err != nil || len(own) > 0 {
@@ -371,7 +411,8 @@ func (a *Authorizer) Outsider(ctx context.Context, principalID, orgID uuid.UUID)
 			return false, err
 		}
 	}
-	return true, nil
+	issueIDs, err := a.Issues(ctx, principalID, orgID, "issues.read")
+	return err == nil && len(issueIDs) == 0, err
 }
 
 // visitorRepositoryPermissions are the visitor permissions held on a repository (VisitorPermissions), which the

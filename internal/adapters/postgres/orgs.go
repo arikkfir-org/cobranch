@@ -115,6 +115,12 @@ func (s *OrgStore) Permissions(ctx context.Context, principalID uuid.UUID, scope
 			return nil, fmt.Errorf("reading the permissions on the artifact: %w", err)
 		}
 		return permissions, nil
+	case auth.ScopeIssue:
+		permissions, err := s.db.Of(Issues, scopeID).Checking().IssuePermissions(ctx, principalID, scopeID, auth.IssuePermissions)
+		if err != nil {
+			return nil, fmt.Errorf("reading the permissions on the issue: %w", err)
+		}
+		return permissions, nil
 	}
 	var id *uuid.UUID
 	if scopeID != uuid.Nil {
@@ -133,6 +139,16 @@ func (s *OrgStore) Repositories(ctx context.Context, principalID, orgID uuid.UUI
 	ids, err := s.db.In(orgID).Checking().RepositoriesWith(ctx, orgID, principalID, permission)
 	if err != nil {
 		return nil, fmt.Errorf("listing the repositories with %s: %w", permission, err)
+	}
+	return ids, nil
+}
+
+// Issues lists the IDs of the organization's issues where one of the principals holds permission through a grant on the
+// issue itself, and every one of them holds it there through any grant.
+func (s *OrgStore) Issues(ctx context.Context, principalIDs []uuid.UUID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	ids, err := s.db.In(orgID).Checking().IssuesWith(ctx, orgID, principalIDs, permission)
+	if err != nil {
+		return nil, fmt.Errorf("listing the single issues with %s: %w", permission, err)
 	}
 	return ids, nil
 }
@@ -172,7 +188,7 @@ func (s *OrgStore) PublicRepositories(ctx context.Context, orgID uuid.UUID, perm
 	return ids, nil
 }
 
-// OrganizationOf names the organization a repository, a secret or an artifact is in.
+// OrganizationOf names the organization a repository, a secret, an artifact or an issue is in.
 func (s *OrgStore) OrganizationOf(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) (uuid.UUID, error) {
 	var (
 		orgID uuid.UUID
@@ -185,6 +201,8 @@ func (s *OrgStore) OrganizationOf(ctx context.Context, scope auth.Scope, scopeID
 		orgID, err = s.db.Of(Secrets, scopeID).Checking().SecretOrganization(ctx, scopeID)
 	case auth.ScopeArtifact:
 		orgID, err = s.db.Of(Artifacts, scopeID).Checking().ArtifactOrganization(ctx, scopeID)
+	case auth.ScopeIssue:
+		orgID, err = s.db.Of(Issues, scopeID).Checking().IssueOrganization(ctx, scopeID)
 	default:
 		return uuid.Nil, auth.ErrNotFound
 	}
@@ -535,17 +553,8 @@ func (s *OrgStore) Leave(ctx context.Context, actor uuid.UUID, orgID, userID uui
 		if deletedCount == 0 {
 			return orgs.ErrNotFound
 		}
-		if _, err := q.DeleteScopeGrants(ctx, userID, string(auth.ScopeOrganization), orgID); err != nil {
-			return fmt.Errorf("deleting the grants: %w", err)
-		}
-		if _, err := q.DeleteRepositoryGrantsAt(ctx, userID, orgID); err != nil {
-			return fmt.Errorf("deleting the grants on the organization's repositories: %w", err)
-		}
-		if _, err := q.DeleteSecretGrantsAt(ctx, userID, orgID); err != nil {
-			return fmt.Errorf("deleting the grants on the organization's secrets: %w", err)
-		}
-		if _, err := q.DeleteArtifactGrantsAt(ctx, userID, orgID); err != nil {
-			return fmt.Errorf("deleting the grants on the organization's artifacts: %w", err)
+		if err := dropGrants(ctx, q, orgID, userID); err != nil {
+			return err
 		}
 		if err := dropPending(ctx, q, orgID, userID); err != nil {
 			return err
@@ -556,6 +565,26 @@ func (s *OrgStore) Leave(ctx context.Context, actor uuid.UUID, orgID, userID uui
 		}
 		return orgEvent(ctx, q, &orgID, actor, kind, userID, nil)
 	})
+}
+
+// dropGrants takes every role userID holds at the organization, on its repositories, secrets, artifacts and issues.
+func dropGrants(ctx context.Context, q *queries.Queries, orgID, userID uuid.UUID) error {
+	if _, err := q.DeleteScopeGrants(ctx, userID, string(auth.ScopeOrganization), orgID); err != nil {
+		return fmt.Errorf("deleting the grants: %w", err)
+	}
+	if _, err := q.DeleteRepositoryGrantsAt(ctx, userID, orgID); err != nil {
+		return fmt.Errorf("deleting the grants on the organization's repositories: %w", err)
+	}
+	if _, err := q.DeleteSecretGrantsAt(ctx, userID, orgID); err != nil {
+		return fmt.Errorf("deleting the grants on the organization's secrets: %w", err)
+	}
+	if _, err := q.DeleteArtifactGrantsAt(ctx, userID, orgID); err != nil {
+		return fmt.Errorf("deleting the grants on the organization's artifacts: %w", err)
+	}
+	if _, err := q.DeleteIssueGrantsAt(ctx, userID, orgID); err != nil {
+		return fmt.Errorf("deleting the grants on the organization's issues: %w", err)
+	}
+	return nil
 }
 
 // notLastOwner refuses to drop userID when they are the one Owner the organization has.

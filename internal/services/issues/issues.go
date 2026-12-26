@@ -175,7 +175,7 @@ type Issue struct {
 	// doesn't read the repository the task works in.
 	Task *Task
 	// Repository is the repository it belongs to, whose permissions say who reads and changes it; nil for a viewer who
-	// doesn't read it, and for an issue from before each had one, which only who holds issues.read at the organization
+	// doesn't read it, even one who reads this issue, and for an issue from before each had one, which only who holds issues.read at the organization
 	// reads.
 	Repository *Repository
 	// Branches are the branches linked to it, in the repositories the viewer reads: the live ones first, and of each kind
@@ -203,6 +203,9 @@ type Issue struct {
 	ClosedAt *time.Time
 	// Version counts its changes from 1: it is its ETag, which a change names to refuse one made meanwhile.
 	Version int64
+	// ViewerPermissions are which of issues.read, issues.write and issues.manage its viewer holds on it, through a role on
+	// it, on its repository or at the organization. The service sets them.
+	ViewerPermissions []string
 	// Group is the value of each group a grouped list lists it under, one for each level of the grouping. It is empty
 	// anywhere else.
 	Group []string
@@ -210,6 +213,7 @@ type Issue struct {
 
 // Blocker is an open issue that blocks another.
 type Blocker struct {
+	ID     uuid.UUID
 	Number int
 	// RepositoryID is the repository it is about; uuid.Nil for none.
 	RepositoryID uuid.UUID

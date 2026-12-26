@@ -7,6 +7,7 @@ import (
 	"hash/fnv"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,6 +21,10 @@ import (
 // Issues is what the API needs of the issues' service, its organizations' labels included.
 type Issues interface {
 	ViewerPermissions(ctx context.Context, v issues.Viewer, orgID uuid.UUID) ([]string, error)
+	Access(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.Grant, error)
+	FollowAccess(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.Grant, error)
+	Share(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, principalID uuid.UUID, role issues.Role) error
+	Unshare(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, principalID uuid.UUID) error
 	Labels
 	IssueViews
 	List(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (issues.Page, error)
@@ -60,7 +65,7 @@ type Issues interface {
 func issueOf(i issues.Issue) Issue {
 	out := Issue{Id: i.ID, Kind: IssueKind(i.Kind), Epic: issueEpic(i.Epic), Number: i.Number, Identifier: i.Identifier(), Title: i.Title, Description: i.Description,
 		DescriptionFormat: IssueDescriptionFormat(i.DescriptionFormat()), Status: IssueStatus(i.Status), StatusOrigin: IssueStatusOrigin(i.StatusOrigin), Priority: IssuePriority(i.Priority.String()), Estimate: IssueEstimate(i.Estimate.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
-		Version: i.Version, BlockedBy: append([]string{}, i.BlockedBy...)}
+		Version: i.Version, BlockedBy: append([]string{}, i.BlockedBy...), ViewerPermissions: nonNil(i.ViewerPermissions)}
 	if i.DescriptionHTML != "" {
 		out.DescriptionHTML = &i.DescriptionHTML
 	}
@@ -104,10 +109,10 @@ func issueEpic(e *issues.RelatedIssue) *IssueEpic {
 }
 
 // issueTag is an issue's ETag: its version, then its organization's issue key, then the number and state of the task
-// it shows, a digest of the branches it shows, one of the open issues that block it, one of its epic and an epic's
-// progress, quoted. The key is in it because a
+// it shows, a digest of the branches it shows, one of the open issues that block it, one of its epic, an epic's
+// progress and what a viewer who doesn't manage it may do, quoted. The key is in it because a
 // changed key renames the issue without changing its version, and a client holding the old name must read the new; the
-// task, the branches, the blockers, the epic and the progress, because they move on without changing the issue.
+// task, the branches, the blockers, the epic, the progress and the permissions, because they move on without changing the issue.
 func issueTag(i issues.Issue) string {
 	tag := strconv.FormatInt(i.Version, 10) + "-" + i.Key
 	if i.Task != nil {
@@ -132,6 +137,9 @@ func issueTag(i issues.Issue) string {
 	}
 	if p := i.Progress; p != nil {
 		tag += "-p" + strconv.Itoa(p.DeliveredCount) + "." + strconv.Itoa(p.IssueCount)
+	}
+	if !slices.Contains(i.ViewerPermissions, issues.PermManage) {
+		tag += "-v" + strconv.Itoa(len(i.ViewerPermissions))
 	}
 	return `"` + tag + `"`
 }
@@ -164,6 +172,8 @@ func failIssue(err error) error {
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The issue changed since you read it: read it again.")
 	case errors.Is(err, issues.ErrNumberTaken):
 		return refuse(http.StatusConflict, "issue.number_taken", "Another issue of the organization has this number.")
+	case errors.Is(err, issues.ErrGranteeNotFound):
+		return refuse(http.StatusNotFound, "grant.not_found", "There is no such principal in the organization, or it holds no role on the issue.")
 	case errors.Is(err, issues.ErrBranchNotFound):
 		return refuse(http.StatusNotFound, "branch.not_found", "There is no such branch, or you may not see it.")
 	case errors.Is(err, issues.ErrArtifactNotFound):
@@ -717,4 +727,64 @@ func (a api) PlaceIssueInEpic(ctx context.Context, req PlaceIssueInEpicRequestOb
 		return nil, failIssue(err)
 	}
 	return PlaceIssueInEpic204Response{}, nil
+}
+
+// GetIssueAccess answers whom an issue is shared with.
+func (a api) GetIssueAccess(ctx context.Context, req GetIssueAccessRequestObject) (GetIssueAccessResponseObject, error) {
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
+	if err != nil {
+		return nil, err
+	}
+	return readList(ctx, waits, func(ctx context.Context) ([]issues.Grant, error) {
+		grants, err := a.issues.Access(ctx, v, org.ID, req.Number)
+		return grants, failIssue(err)
+	}, func(ctx context.Context) (<-chan []issues.Grant, error) {
+		grants, err := a.issues.FollowAccess(ctx, v, org.ID, req.Number)
+		return grants, failIssue(err)
+	}, func(grants []issues.Grant) (GetIssueAccessResponseObject, bool, error) {
+		out := GetIssueAccess200JSONResponse{Body: IssueAccess{Grants: nonNil(mapAll(grants, issueGrant))}}
+		return listAnswer("issue access", out.Body, req.Params.IfNoneMatch,
+			func(etag string) GetIssueAccessResponseObject { out.Headers.ETag = etag; return out },
+			func(etag string) GetIssueAccessResponseObject {
+				return GetIssueAccess304Response{Headers: GetIssueAccess304ResponseHeaders{ETag: etag}}
+			})
+	})
+}
+
+// issueGrant is a role on an issue as the API shows it.
+func issueGrant(g issues.Grant) IssueGrant {
+	return IssueGrant{PrincipalID: g.Principal.ID, Kind: IssueGrantKind(g.Principal.Kind), DisplayName: g.Principal.DisplayName,
+		Username: optional(g.Principal.Username), Role: IssueRole(g.Role)}
+}
+
+// ShareIssue gives a principal a role on an issue alone.
+func (a api) ShareIssue(ctx context.Context, req ShareIssueRequestObject) (ShareIssueResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	org, err := a.org(ctx, v, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.issues.Share(ctx, v, org.ID, req.Number, req.Body.PrincipalID, issues.Role(req.Body.Role)); err != nil {
+		return nil, failIssue(err)
+	}
+	return ShareIssue204Response{}, nil
+}
+
+// UnshareIssue takes the role a principal holds on an issue itself.
+func (a api) UnshareIssue(ctx context.Context, req UnshareIssueRequestObject) (UnshareIssueResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	org, err := a.org(ctx, v, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.issues.Unshare(ctx, v, org.ID, req.Number, req.PrincipalID); err != nil {
+		return nil, failIssue(err)
+	}
+	return UnshareIssue204Response{}, nil
 }
