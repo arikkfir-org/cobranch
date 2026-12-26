@@ -16502,7 +16502,7 @@ type Issue {
   assignee: IssuePrincipal
   "The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, for a viewer who doesn't read the repository the task works in, and for a visitor, who reads no agent's work."
   task: IssueTask
-  "The repository it belongs to; null for an older issue that has none, and for a viewer who doesn't read it."
+  "The repository it belongs to; null for a viewer who doesn't read it."
   repository: IssueRepository
   "The epic it is in; null for none, for an epic itself, and for a viewer who doesn't read the epic."
   epic: IssueEpic

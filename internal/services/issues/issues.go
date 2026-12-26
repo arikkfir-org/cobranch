@@ -175,8 +175,7 @@ type Issue struct {
 	// doesn't read the repository the task works in.
 	Task *Task
 	// Repository is the repository it belongs to, whose permissions say who reads and changes it; nil for a viewer who
-	// doesn't read it, and for an issue from before each had one, which only who holds issues.read at the organization
-	// reads.
+	// doesn't read it.
 	Repository *Repository
 	// Branches are the branches linked to it, in the repositories the viewer reads: the live ones first, and of each kind
 	// the one linked last first.

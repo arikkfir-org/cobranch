@@ -5397,7 +5397,7 @@ type Issue struct {
 	// Progress How far an epic is, over its issues that the viewer reads, without the Canceled and the Duplicate; absent when there is none to count, and for an issue.
 	Progress *EpicProgress `json:"progress,omitempty"`
 
-	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 
 	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
@@ -5482,7 +5482,7 @@ type IssueBranch struct {
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
 
-	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for a viewer who doesn't read it.
 	Repository IssueRepository `json:"repository"`
 
 	// Stage How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch. active is live and not merged. reviewed got a review since its last merge, from someone other than its head's author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was archived without a merge. A merged branch with new commits is active until they get a review, and archived it is merged or delivered again.
@@ -5699,7 +5699,7 @@ type IssueGroup struct {
 	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Principal *Principal `json:"principal,omitempty"`
 
-	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 
 	// Value A status's, a priority's or an estimate's name, a principal's, a label's or a repository's ID, an epic's number, or none for the issues where the property isn't set.
@@ -5858,7 +5858,7 @@ type IssueRelation struct {
 // IssueRelationKind How an issue relates to another, in its own words. related reads the same from both issues. The other issue names blocks as blocked_by, and duplicates as duplicated_by.
 type IssueRelationKind string
 
-// IssueRepository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+// IssueRepository The repository an issue belongs to; absent for a viewer who doesn't read it.
 type IssueRepository struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`
@@ -5884,7 +5884,7 @@ type IssueSubgroup struct {
 	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Principal *Principal `json:"principal,omitempty"`
 
-	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 	Value      string           `json:"value"`
 }

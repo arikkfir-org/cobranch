@@ -2,6 +2,9 @@
 -- (https://cobranch.app/kfirs/cobranch/blob/main/docs/cobranch/designs/issue-access.mdx, "Rollout").
 -- +goose Up
 
+-- A server of the release before may still make one without: it waits, so that the count below holds.
+LOCK TABLE issues IN ACCESS EXCLUSIVE MODE;
+
 -- Nothing can guess where an old issue belongs, so this stops while one has no repository, and changes nothing.
 -- +goose StatementBegin
 DO $$

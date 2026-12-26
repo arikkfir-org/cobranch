@@ -15293,7 +15293,7 @@ components:
           $ref: "#/components/schemas/TaskState"
     IssueRepository:
       type: object
-      description: The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+      description: The repository an issue belongs to; absent for a viewer who doesn't read it.
       required: [id, slug, name]
       properties:
         id:
