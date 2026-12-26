@@ -7,7 +7,7 @@ import { epicHead } from "../../lib/epic.js";
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { icon } from "../../lib/icons.js";
 import { assignToAgent, branchesCard, descriptionField, descriptionHelp, descriptionView, issueActivity, issueContext, issueFacts, issueHeader, noDescription,
-  readIssue, relationsCard, subjectHelp } from "../../lib/issue.js";
+  readIssue, relationsCard, sharedCard, subjectHelp } from "../../lib/issue.js";
 import { filesCard } from "../../lib/issuefiles.js";
 import { holdsIssues, issueCan, issueChoices, issuePath, issuesPath, issueStatuses, labelTag, labelTones, openFilter, sidebarIssueOrder, sidebarIssuePaths } from "../../lib/issues.js";
 import { conditionOf, epicName, filterParams } from "../../lib/issueviews.js";
@@ -56,16 +56,14 @@ const visitorCrumbs = (org, issue) => recrumb([{ label: org.name, href: base + o
   ...(issue.repository ? [{ label: issue.repository.slug, href: base + org.slug + "/" + issue.repository.slug },
     { label: "Issues", href: base + org.slug + "/" + issue.repository.slug + "/issues" }] : []), { label: issue.identifier }]);
 // visitorsSeeSubject says that a visitor reads an issue's comments on its page; subject is that conversation, where what
-// the viewer may do follows the issue's repository, unless they may do everything at the organization, or only read.
+// the viewer may do is what the issue says, unless they may do everything at the organization, or only visit it.
 export const visitorsSeeSubject = true;
 export const subject = ({ org, can, sub }) => {
   const number = sub && /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(sub);
   if (!number) return null;
   const subjectFor = (canHere) => issueSubject(org, Number(number[1]), sub, canHere);
-  if (visiting(org) || can("issues.manage") || !holdsIssues(org, "issues.write")) return subjectFor(can);
-  const root = "/orgs/" + org.slug;
-  return Promise.all([api("GET", root + "/issues/" + number[1]), api("GET", root + "/repos")])
-    .then(([issue, { repositories }]) => subjectFor((p) => issueCan(can, repositories)(p, issue)));
+  if (visiting(org) || can("issues.manage")) return subjectFor(can);
+  return api("GET", "/orgs/" + org.slug + "/issues/" + number[1]).then((issue) => subjectFor((p) => issueCan(can, [])(p, issue)));
 };
 
 // newKind is the kind of what the New issue form creates, as its address says.
@@ -181,7 +179,7 @@ async function labelsNamed(org, labels, text, manage) {
 // showIssue is an issue's page: its key, status and title over its rendered description, its files, its relations to
 // other issues, the branches linked to it and its activity, oldest first, without its comments, which the conversation
 // pane holds; beside them, its properties, each changed from its menu for a viewer with issues.write on it, from the
-// version the page shows, and Assign to an agent. An epic's page shows its issues (epicSection), at the page's full
+// version the page shows, Assign to an agent, and for a member whom it is shared with. An epic's page shows its issues (epicSection), at the page's full
 // width, in place of branches and of Assign to an agent, in the view of viewID; epic is the section that shows them
 // already, when the page draws itself again, with notice, what it has to say. It opens the issue by the number its
 // identifier ends in, so a link made before the organization changed its key still opens it. It follows the issue, its
@@ -192,7 +190,7 @@ async function showIssue(org, main, can, identifier, { viewID = "all", notice = 
   if (!number) return go("/" + org.slug + "/issues", true);
   let read, choices;
   try {
-    [read, choices] = await Promise.all([readIssue(org, number[1]), issueChoices(org)]);
+    [read, choices] = await Promise.all([readIssue(org, number[1], !visiting(org)), issueChoices(org)]);
   } catch (err) {
     if (err.status !== 404) throw err;
     return main.replaceChildren(h("div", { class: "card" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("circle-dot")),
@@ -210,7 +208,7 @@ async function showIssue(org, main, can, identifier, { viewID = "all", notice = 
   const section = issue.kind === "epic" ? epic || await epicSection(page, viewID) : null;
   section?.show(page);
   const columns = (...parts) => h("div", { class: "issue-columns" }, h("div", { class: "issue-main" }, issueHeader(page), descriptionView(org, issue, noDescription(page.can)), parts),
-    h("aside", { class: "issue-side" }, h("section", { class: "card" }, h("div", { class: "facts" }, issueFacts(page))), assignToAgent(page)));
+    h("aside", { class: "issue-side" }, h("section", { class: "card" }, h("div", { class: "facts" }, issueFacts(page))), assignToAgent(page), sharedCard(page, read.grants)));
   const files = filesCard(page, read.files);
   const relations = relationsCard(page, read.relations);
   const activity = issueActivity(issue, read.events);

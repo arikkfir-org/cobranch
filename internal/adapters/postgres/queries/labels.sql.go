@@ -54,7 +54,7 @@ func (q *Queries) InsertLabel(ctx context.Context, arg InsertLabelParams) error 
 
 const labelByID = `-- name: LabelByID :one
 SELECT l.id, l.org_id, l.name, l.color, l.description, l.created_at, l.updated_at, l.version, (SELECT count(*) FROM issue_labels il JOIN issues i ON i.id = il.issue_id WHERE il.label_id = l.id
-    AND ($1::uuid[] IS NULL OR i.repo_id = ANY ($1::uuid[]))) AS issues
+    AND ($1::uuid[] IS NULL OR i.repo_id = ANY ($1::uuid[]) OR i.id = ANY ($1::uuid[]))) AS issues
 FROM labels l
 WHERE l.org_id = $2 AND l.id = $3
 `
@@ -64,10 +64,10 @@ type LabelByIDRow struct {
 	Issues int64
 }
 
-// LabelByID finds one of an organization's labels, with how many issues carry it, among those of the repositories of
-// issue_repo_ids or among all of them without it.
-func (q *Queries) LabelByID(ctx context.Context, issueRepoIDs []uuid.UUID, orgID uuid.UUID, iD uuid.UUID) (LabelByIDRow, error) {
-	row := q.db.QueryRow(ctx, labelByID, issueRepoIDs, orgID, iD)
+// LabelByID finds one of an organization's labels, with how many issues carry it, among those of the scopes of
+// issue_scope_ids, repositories and single issues, or among all of them without it.
+func (q *Queries) LabelByID(ctx context.Context, issueScopeIDs []uuid.UUID, orgID uuid.UUID, iD uuid.UUID) (LabelByIDRow, error) {
+	row := q.db.QueryRow(ctx, labelByID, issueScopeIDs, orgID, iD)
 	var i LabelByIDRow
 	err := row.Scan(
 		&i.Label.ID,
@@ -95,7 +95,7 @@ func (q *Queries) LabelIssue(ctx context.Context, issueID uuid.UUID, labelIDs []
 
 const organizationLabels = `-- name: OrganizationLabels :many
 SELECT l.id, l.org_id, l.name, l.color, l.description, l.created_at, l.updated_at, l.version, (SELECT count(*) FROM issue_labels il JOIN issues i ON i.id = il.issue_id WHERE il.label_id = l.id
-    AND ($1::uuid[] IS NULL OR i.repo_id = ANY ($1::uuid[]))) AS issues
+    AND ($1::uuid[] IS NULL OR i.repo_id = ANY ($1::uuid[]) OR i.id = ANY ($1::uuid[]))) AS issues
 FROM labels l
 WHERE l.org_id = $2
 ORDER BY lower(l.name), l.id
@@ -107,9 +107,9 @@ type OrganizationLabelsRow struct {
 }
 
 // OrganizationLabels lists an organization's labels by name, whatever its case, with how many issues carry each, among
-// those of the repositories of issue_repo_ids or among all of them without it.
-func (q *Queries) OrganizationLabels(ctx context.Context, issueRepoIDs []uuid.UUID, orgID uuid.UUID) ([]OrganizationLabelsRow, error) {
-	rows, err := q.db.Query(ctx, organizationLabels, issueRepoIDs, orgID)
+// those of the scopes of issue_scope_ids, repositories and single issues, or among all of them without it.
+func (q *Queries) OrganizationLabels(ctx context.Context, issueScopeIDs []uuid.UUID, orgID uuid.UUID) ([]OrganizationLabelsRow, error) {
+	rows, err := q.db.Query(ctx, organizationLabels, issueScopeIDs, orgID)
 	if err != nil {
 		return nil, err
 	}

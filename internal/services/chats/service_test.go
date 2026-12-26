@@ -43,6 +43,12 @@ func (g *grants) Repositories(ctx context.Context, principal, orgID uuid.UUID, p
 	return g.o.Repositories(ctx, principal, orgID, permission) //nolint:wrapcheck // the fake's own error, as the authorizer reads it
 }
 
+func (g *grants) Issues(ctx context.Context, principalIDs []uuid.UUID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.o.Issues(ctx, principalIDs, orgID, permission) //nolint:wrapcheck // the fake's own error, as the authorizer reads it
+}
+
 func (g *grants) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

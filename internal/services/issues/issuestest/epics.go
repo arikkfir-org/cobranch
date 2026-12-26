@@ -39,19 +39,25 @@ func (s *Store) issuesOf(id uuid.UUID) []issues.Issue {
 func (s *Store) talliesOf(id uuid.UUID) []issues.Tally {
 	var out []issues.Tally
 	for _, i := range s.issuesOf(id) {
-		if i.Status == issues.StatusCanceled || i.Status == issues.StatusDuplicate {
-			continue
-		}
-		n := slices.IndexFunc(out, func(t issues.Tally) bool { return t.RepositoryID == repoOf(i.Repository) })
-		if n < 0 {
-			n, out = len(out), append(out, issues.Tally{RepositoryID: repoOf(i.Repository)})
-		}
-		out[n].IssueCount++
-		if i.Status == issues.StatusDelivered {
-			out[n].DeliveredCount++
-		}
+		out = tallied(out, i)
 	}
 	return out
+}
+
+// tallied is tallies with issue i counted in its repository's, unless it is Canceled or Duplicate.
+func tallied(tallies []issues.Tally, i issues.Issue) []issues.Tally {
+	if i.Status == issues.StatusCanceled || i.Status == issues.StatusDuplicate {
+		return tallies
+	}
+	n := slices.IndexFunc(tallies, func(t issues.Tally) bool { return t.RepositoryID == repoOf(i.Repository) })
+	if n < 0 {
+		n, tallies = len(tallies), append(tallies, issues.Tally{RepositoryID: repoOf(i.Repository)})
+	}
+	tallies[n].IssueCount++
+	if i.Status == issues.StatusDelivered {
+		tallies[n].DeliveredCount++
+	}
+	return tallies
 }
 
 // epicNumbers lists the numbers of the organization's epics.

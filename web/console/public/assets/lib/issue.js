@@ -13,7 +13,7 @@ import { ago, capitalized, since, when, whenExactly } from "./format.js";
 import { banner, field, input, selectBox, textarea } from "./forms.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
 import { blockedByMark, branchHref, causeWords, epicIcon, epicItems, epicMark, exampleOf, issueKeyLink, issuePath, issueStatuses, issueStatusTag, item, labelTag, linkEventWords,
-  linkOrigins, linkVerbs, moveDialog, nobodyAvatar, otherNumber, propertyIcon, statusItems } from "./issues.js";
+  linkOrigins, linkVerbs, mayMove, moveDialog, nobodyAvatar, otherNumber, propertyIcon, statusItems } from "./issues.js";
 import { takeFiles } from "./issuefiles.js";
 import { issueEstimates, issuePriorities } from "./issueviews.js";
 import { readTagged } from "./live.js";
@@ -22,19 +22,20 @@ import { renderDescription, sentence } from "./mdx.js";
 import { mentionMenu } from "./mentionmenu.js";
 import { checkButton, closeMenu, popover, saving, showSaving } from "./menu.js";
 import { visiting } from "./organization.js";
-import { principal } from "./principal.js";
+import { principal, principalParts } from "./principal.js";
 import { base, me } from "./state.js";
 import { issueIcon } from "./statusicons.js";
 import { plainSubject, subjectLine } from "./subjectline.js";
 
 // readIssue reads an issue of org in full, by its number: the issue, its activity's events, its relations, its branches
-// and its files, with its path in the API and the lists to follow it by, each a path and the ETag of what was read.
-export async function readIssue(org, number) {
+// and its files, and for withGrants whom it is shared with (grants), with its path in the API and the lists to follow it
+// by, each a path and the ETag of what was read.
+export async function readIssue(org, number, withGrants = false) {
   const path = "/orgs/" + org.slug + "/issues/" + number;
-  const paths = ["", "/activity", "/relations", "/branches", "/artifacts"].map((part) => path + part);
+  const paths = ["", "/activity", "/relations", "/branches", "/artifacts", ...(withGrants ? ["/access"] : [])].map((part) => path + part);
   const answers = await Promise.all(paths.map((p) => readTagged(p)));
-  const [issue, { events }, { relations }, { branches }, { artifacts: files }] = answers.map((a) => a.data);
-  return { issue, events, relations, branches, files, path, lists: paths.map((p, n) => [p, answers[n].tag]) };
+  const [issue, { events }, { relations }, { branches }, { artifacts: files }, { grants } = { grants: [] }] = answers.map((a) => a.data);
+  return { issue, events, relations, branches, files, grants, path, lists: paths.map((p, n) => [p, answers[n].tag]) };
 }
 
 // issueContext is what the parts of an issue read in full (readIssue) are built from: the issue, org, what the viewer
@@ -97,8 +98,8 @@ export const labelChoices = (labels, marks) => labels.map((l) => ({ id: l.id, na
 // one, which keeps the values in line. For a viewer with issues.write each of the first is a Small Ghost button that
 // opens a Menu of its choices, each with its icon, checked as the issue stands, and saves a pick at once, showing it
 // saving (showSaving); its labels open a check menu (checkButton), which saves them all once it closes. The Status
-// menu's Duplicate asks first which issue it duplicates (duplicateDialog), and the Repository menu, of those where the
-// viewer holds issues.write, whether to move it there (moveDialog). page is the issue's issueContext.
+// menu's Duplicate asks first which issue it duplicates (duplicateDialog), and the Repository menu, of those the viewer
+// may move it to (mayMove), whether to move it there (moveDialog). page is the issue's issueContext.
 export function issueFacts(page) {
   const { org, issue, can, choices, save } = page;
   const write = can("issues.write");
@@ -107,8 +108,8 @@ export function issueFacts(page) {
   const listMenu = (label, property) => menu(label, propertyValue(property, issue), (choose) => choiceItems(property, propertyChoices[property], issue[property], choose));
   const { members, agents, repositories, labels, epics } = choices;
   const labelIDs = issue.labels.map((l) => l.id);
-  const repositoryValue = [propertyIcon("repository", repositories.find((r) => r.id === issue.repository?.id)), issue.repository ? issue.repository.slug : "No repository"];
-  const targets = repositories.filter((r) => r.id === issue.repository?.id || can("issues.write", { repository: r }));
+  const repositoryValue = [propertyIcon("repository", repositories.find((r) => r.id === issue.repository?.id)), issue.repository?.slug ?? "One you can’t read"];
+  const targets = repositories.filter((r) => r.id === issue.repository?.id || mayMove(can, issue, r));
   const movable = targets.some((r) => r.id !== issue.repository?.id);
   const moveTo = (r) => { closeMenu(); if (r.id !== issue.repository?.id) moveDialog({ org, issue, repository: r, move: () => save({ repositoryID: r.id }) }); };
   const offered = agents.filter((a) => (can("agents.assign") && worksIn(a, issue.repository?.id)) || a.id === issue.assignee?.id);
@@ -301,6 +302,40 @@ export function branchesCard(org, issue, branches) {
   branches.length ? h("ul", { class: "list" }, branches.map(row))
     : h("p", { class: "card-body card-note" }, "No branch works on it yet" + (visiting(org) ? "." : ": push one whose name holds " + key.toLowerCase() +
       ", write “Part of " + key + "” in a branch’s description, or link one from its page.")));
+}
+
+// issueRoles are the roles someone may hold on one issue alone, each with its word.
+const issueRoles = { reader: "Reader", editor: "Editor" };
+
+// sharedCard is an issue's Shared with card: who holds a role on it alone (grants), each with that role. For a viewer
+// with issues.manage, Share opens shareDialog and each row's x takes the role back; with none, the card says who reads
+// it already. Anyone else sees no card while it is shared with nobody.
+export function sharedCard(page, grants) {
+  const { can, issue, path, fail, refresh } = page;
+  const manage = can("issues.manage");
+  if (!manage && !grants.length) return null;
+  const unshare = (g) => api("DELETE", path + "/access/" + g.principalID).then(() => refresh(), fail);
+  const row = (g) => {
+    const named = principalParts(g, { agent: g.kind === "agent", size: 24 }, "row-title");
+    return h("div", { class: "card-row" }, named.avatar, h("div", { class: "row-text" }, named.name), h("span", { class: "row-aside" }, issueRoles[g.role]),
+      manage ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Stop sharing with " + g.displayName, title: "Stop sharing",
+        onclick: () => unshare(g) }, icon("x")) : null);
+  };
+  return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Shared with"),
+    manage ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => shareDialog(page) }, icon("users"), "Share") : null),
+  grants.length ? grants.map(row) : h("p", { class: "card-body card-note" }, "Nobody by name. Whoever may read the issues of " + (issue.repository?.slug || "its repository") + " reads it."));
+}
+
+// shareDialog gives a member or an agent of the organization a role on the issue alone, in place of any they held on it.
+function shareDialog({ issue, choices, path, refresh }) {
+  const people = [...choices.members.map((m) => ({ id: m.userID, name: m.displayName })),
+    ...choices.agents.filter((a) => !a.retiredAt).map((a) => ({ id: a.id, name: a.name + " (agent)" }))].sort((a, b) => a.name.localeCompare(b.name));
+  const who = h("select", { name: "principalID", required: true }, h("option", { value: "" }, "Choose someone"), people.map((p) => h("option", { value: p.id }, p.name)));
+  const role = h("select", { name: "role" }, Object.entries(issueRoles).map(([r, word]) => h("option", { value: r }, word)));
+  openDialog({ title: "Share " + issue.identifier, action: "Share",
+    body: [field("Share with", selectBox(who), "They get " + issue.identifier + " alone: nothing of the repository, or of its other issues."),
+      field("As", selectBox(role), "A Reader only reads it. An Editor changes it and comments on it.")],
+    submit: () => api("POST", path + "/access", { principalID: who.value, role: role.value }).then(() => refresh()) });
 }
 
 // issueActivity is an issue's activity, newest first: each event a line of who did what, through which app if one

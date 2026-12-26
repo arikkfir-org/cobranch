@@ -16,7 +16,8 @@ sql:
           ip: IP
           content_oid: ContentOID
           readable_repo_ids: ReadableRepoIDs
-          issue_repo_ids: IssueRepoIDs
+          issue_ids: IssueIDs
+          issue_scope_ids: IssueScopeIDs
           label_ids: LabelIDs
           repo_ids: RepoIDs
           org_ids: OrgIDs

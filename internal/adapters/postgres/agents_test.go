@@ -218,7 +218,7 @@ func TestAgentStoreAssign(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			list, err := f.a.Tasks(ctx, f.acme.ID, tt.filter, agents.ReadableTasks{RepoIDs: tt.readable, IssueKinds: tt.issues, IssueRepoIDs: all}, 10)
+			list, err := f.a.Tasks(ctx, f.acme.ID, tt.filter, agents.ReadableTasks{RepoIDs: tt.readable, IssueKinds: tt.issues, IssueScopeIDs: all}, 10)
 			if err != nil {
 				t.Fatal(err)
 			}

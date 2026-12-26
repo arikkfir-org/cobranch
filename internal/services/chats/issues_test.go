@@ -241,3 +241,48 @@ func TestIssueFollow(t *testing.T) {
 		t.Errorf("Updates() of a deleted issue = %v, want %v", err, repos.ErrNotFound)
 	}
 }
+
+// share gives v role on the fixture's issue alone.
+func (f *issueFixture) share(v chats.Viewer, role uuid.UUID) {
+	f.grants.o.IssueAt = func(issueID uuid.UUID) (orgstest.IssueScope, bool) {
+		return orgstest.IssueScope{OrgID: f.org, RepoID: f.website}, issueID == f.issue.IssueID
+	}
+	f.grants.o.Grant(v.ID, role, auth.ScopeIssue, f.issue.IssueID)
+}
+
+// TestSharedIssue checks what a guest given ACME-7 alone does with its comments, and that ACME-8's stay hidden.
+func TestSharedIssue(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name              string
+		role              uuid.UUID
+		postErr, otherErr error
+	}{
+		{name: "as its reader", role: auth.RoleIssueReader, postErr: auth.ErrForbidden, otherErr: repos.ErrNotFound},
+		{name: "as its editor", role: auth.RoleIssueEditor, otherErr: repos.ErrNotFound},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			f := newIssueFixture(t)
+			thread := f.start(t, f.mem, "Seen in Safari too")
+			other := f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 8, IssueIdentifier: "ACME-8", IssueRepoID: f.website, OrgSlug: "acme"})
+			f.share(f.gus, tt.role)
+			if _, err := f.service.Issue(ctx, f.gus, f.org, 7); err != nil {
+				t.Errorf("Issue(7) = %v, want it", err)
+			}
+			if _, err := f.service.Thread(ctx, f.gus, f.issue, thread.ID); err != nil {
+				t.Errorf("Thread() = %v, want it", err)
+			}
+			if _, err := f.service.StartThread(ctx, f.gus, f.issue, chats.ThreadInput{Body: "Mine too"}); !errors.Is(err, tt.postErr) {
+				t.Errorf("StartThread() = %v, want %v", err, tt.postErr)
+			}
+			if err := f.service.Delete(ctx, f.gus, f.issue, thread.ID, thread.Messages[0].ID, chats.AnyVersion); !errors.Is(err, auth.ErrForbidden) {
+				t.Errorf("Delete() of another's = %v, want %v", err, auth.ErrForbidden)
+			}
+			if _, err := f.service.Threads(ctx, f.gus, other, uuid.Nil, 10); !errors.Is(err, tt.otherErr) {
+				t.Errorf("Threads() of ACME-8 = %v, want %v", err, tt.otherErr)
+			}
+		})
+	}
+}

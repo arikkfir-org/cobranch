@@ -13,6 +13,7 @@ import (
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/orgs/orgstest"
 )
 
 func TestAssign(t *testing.T) {
@@ -200,17 +201,30 @@ func TestCancelTask(t *testing.T) {
 
 // TestGuardedTasks guards the kind issue: Max and Gus, who read website, find the task about an issue of website, but
 // neither the one about an issue of vault, though it works in website, nor the one about an issue without a
-// repository. Olive, who reads every issue, finds them all, and Stu, a steward who reads none, finds none.
+// repository. Gil, who reads website's code alone, finds the one about vault's issue, which was shared with them. Olive, who reads every issue, finds them all, and Stu, a steward who reads none, finds none.
 func TestGuardedTasks(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.service.Guard("issue")
 	f.grants.Grant(f.gus.ID, auth.RoleReader, auth.ScopeRepository, f.website)
+	gil := f.nia
+	coder := orgs.Role{ID: uuid.New(), Name: "Coder", Permissions: []string{"repo.read"}}
+	f.grants.RepositoryRoles = append(f.grants.RepositoryRoles, coder)
+	f.grants.Grant(gil.ID, auth.RoleGuest, auth.ScopeOrganization, f.org)
+	f.grants.Grant(gil.ID, coder.ID, auth.ScopeRepository, f.website)
+	sharedIssueID := uuid.New()
+	f.grants.IssueAt = func(id uuid.UUID) (orgstest.IssueScope, bool) {
+		return orgstest.IssueScope{OrgID: f.org, RepoID: f.vault}, id == sharedIssueID
+	}
+	f.grants.Grant(gil.ID, auth.RoleIssueReader, auth.ScopeIssue, sharedIssueID)
 	scout := f.agent(t, f.olive, "Scout")
 	f.assign(t, f.mel, scout, "Plain", f.website)
 	for _, repo := range []struct{ task, issue uuid.UUID }{{task: f.website, issue: f.website}, {task: f.website, issue: f.vault}, {}} {
 		task := agents.Task{OrgID: f.org, Agent: agents.Principal{ID: scout.ID}, Kind: "issue", AssignedBy: &agents.Principal{ID: f.mel.ID},
 			Title: "ACME-1 What the issue says", Instructions: "Only issues.read reads this", RepoID: repo.task, IssueRepoID: repo.issue, State: agents.TaskQueued}
+		if repo.issue == f.vault {
+			task.SubjectIssueID = sharedIssueID
+		}
 		if _, err := f.store.Assign(context.Background(), f.mel.ID, task); err != nil {
 			t.Fatal(err)
 		}
@@ -223,6 +237,7 @@ func TestGuardedTasks(t *testing.T) {
 		{name: "an owner", viewer: f.olive, want: []int64{4, 3, 2, 1}},
 		{name: "a member who reads the repository", viewer: f.max, want: []int64{2, 1}},
 		{name: "a guest who reads the repository", viewer: f.gus, want: []int64{2, 1}},
+		{name: "a guest who reads the code and one issue", viewer: gil, want: []int64{3, 1}},
 		{name: "a steward who reads no issues", viewer: f.stu},
 	}
 	for _, tt := range tests {

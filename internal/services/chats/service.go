@@ -153,11 +153,11 @@ var (
 	branchRules = rules{scope: auth.ScopeRepository, view: repos.PermRead, read: repos.PermRead, post: PermPost, moderate: PermModerate,
 		where: "on the repository"}
 	// issueRules are an issue's chat's: on its repository, as the issues service takes them, where whoever holds them
-	// at the organization holds them too.
+	// at the organization holds them too, or on the issue itself (permissions).
 	issueRules = rules{scope: auth.ScopeRepository, view: permIssueRead, read: permIssueRead, post: permIssuePost, moderate: permIssueModerate,
-		where: "on the issue's repository"}
+		where: "on the issue's repository or on the issue"}
 	// issuesRules refuse a viewer who sees the organization but none of its issues (readsIssues).
-	issuesRules = rules{scope: auth.ScopeOrganization, view: orgs.PermView, read: permIssueRead, where: "at the organization or on one of its repositories"}
+	issuesRules = rules{scope: auth.ScopeOrganization, view: orgs.PermView, read: permIssueRead, where: "at the organization, on one of its repositories or on one of its issues"}
 	// orgConversationRules are the rules of a conversation about the organization or with one of its agents, and
 	// repoConversationRules of one about a repository: its owner, who alone reads it, posts and moderates there while
 	// they read what it is about.
@@ -201,22 +201,43 @@ func (s *Service) holds(ctx context.Context, v Viewer, subj Subject) (access, er
 		}
 	}
 	r, scopeID := rulesOf(subj)
-	return s.holdsBy(ctx, v, r, scopeID)
+	permissions, err := s.permissions(ctx, v.ID, r, scopeID, subj)
+	if err != nil {
+		return access{}, err
+	}
+	return accessBy(r, permissions)
 }
 
-// readsIssues answers nil when v reads some of the organization's issues: every one, by issues.read there, or those of
-// the repositories where v holds it, such as a public repository's. An organization v doesn't see is
+// permissions lists what principalID holds in the subject's chat, whose rules r hold at scopeID: what it holds there,
+// and in an issue's chat, unless it posts by that, what it holds on the issue itself, which may be all it was given.
+func (s *Service) permissions(ctx context.Context, principalID uuid.UUID, r rules, scopeID uuid.UUID, subj Subject) ([]string, error) {
+	permissions, err := s.authz.Holds(ctx, principalID, r.scope, scopeID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the permissions of %s at the %s: %w", principalID, r.scope, err)
+	}
+	if !subj.OfIssue() || slices.Contains(permissions, r.post) {
+		return permissions, nil
+	}
+	issuePermissions, err := s.authz.Holds(ctx, principalID, auth.ScopeIssue, subj.IssueID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the permissions of %s on the issue: %w", principalID, err)
+	}
+	return append(permissions, issuePermissions...), nil
+}
+
+// readsIssues answers nil when v reads some of the organization's issues: every one, by issues.read there, those of
+// the repositories where v holds it, such as a public repository's, or single ones shared with v. An organization v doesn't see is
 // repos.ErrNotFound, and one whose issues v reads none of is auth.ErrForbidden.
 func (s *Service) readsIssues(ctx context.Context, v Viewer, orgID uuid.UUID) error {
 	_, err := s.holdsBy(ctx, v, issuesRules, orgID)
 	if !errors.Is(err, auth.ErrForbidden) {
 		return err
 	}
-	repoIDs, listErr := s.authz.Repositories(ctx, v.ID, orgID, permIssueRead)
+	scopeIDs, listErr := s.authz.IssueScopes(ctx, v.ID, orgID, permIssueRead)
 	switch {
 	case listErr != nil:
-		return fmt.Errorf("listing the repositories whose issues the viewer reads: %w", listErr)
-	case len(repoIDs) == 0:
+		return fmt.Errorf("listing the scopes whose issues the viewer reads: %w", listErr)
+	case len(scopeIDs) == 0:
 		return err
 	}
 	return nil
@@ -241,6 +262,11 @@ func (s *Service) holdsBy(ctx context.Context, v Viewer, r rules, scopeID uuid.U
 	if err != nil {
 		return access{}, fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
+	return accessBy(r, permissions)
+}
+
+// accessBy is what a viewer who holds permissions may do in a chat of r's rules, as holds answers it.
+func accessBy(r rules, permissions []string) (access, error) {
 	viewerAccess := access{post: slices.Contains(permissions, r.post), moderate: slices.Contains(permissions, r.moderate), rules: r}
 	switch {
 	case !slices.Contains(permissions, r.view):
@@ -304,8 +330,8 @@ func (s *Service) ArchivedBranch(ctx context.Context, v Viewer, repoID, branchID
 }
 
 // Issue finds the chat of one of the organization's issues by number, its comments; it takes issues.read, at the
-// organization or on the issue's repository. A number no issue has is repos.ErrNotFound, as is an organization the
-// viewer may not see, and an issue of another repository for a viewer who reads only some repositories' issues; one
+// organization, on the issue's repository or on the issue. A number no issue has is repos.ErrNotFound, as is an organization the
+// viewer may not see, and an issue the viewer doesn't read for one who reads only some; one
 // the viewer sees without reading any of its issues is auth.ErrForbidden.
 func (s *Service) Issue(ctx context.Context, v Viewer, orgID uuid.UUID, number int) (Subject, error) {
 	ctx, span := tracer.Start(ctx, "chats.Service.Issue")

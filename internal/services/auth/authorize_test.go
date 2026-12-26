@@ -16,6 +16,7 @@ import (
 type grants struct {
 	held            []string
 	repos           []uuid.UUID
+	issues          []uuid.UUID
 	public          []string
 	publicRepos     []uuid.UUID
 	publicArtifacts []uuid.UUID
@@ -32,6 +33,13 @@ func (g grants) Repositories(_ context.Context, _, _ uuid.UUID, permission strin
 		return nil, nil
 	}
 	return g.repos, nil
+}
+
+func (g grants) Issues(_ context.Context, _ []uuid.UUID, _ uuid.UUID, permission string) ([]uuid.UUID, error) {
+	if !slices.Contains(g.held, permission) {
+		return nil, nil
+	}
+	return g.issues, nil
 }
 
 func (g grants) Public(context.Context, auth.Scope, uuid.UUID) ([]string, error) {
@@ -136,6 +144,10 @@ func (g scoped) Repositories(_ context.Context, _, _ uuid.UUID, permission strin
 	return nil, nil
 }
 
+func (scoped) Issues(context.Context, []uuid.UUID, uuid.UUID, string) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
 func (scoped) Public(context.Context, auth.Scope, uuid.UUID) ([]string, error) { return nil, nil }
 
 func (scoped) PublicRepositories(context.Context, uuid.UUID, string) ([]uuid.UUID, error) {
@@ -225,6 +237,21 @@ func (g byPrincipal) Permissions(ctx context.Context, principalID uuid.UUID, sco
 
 func (g byPrincipal) Repositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
 	return g[principalID].Repositories(ctx, principalID, orgID, permission)
+}
+
+func (g byPrincipal) Issues(ctx context.Context, principalIDs []uuid.UUID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for _, id := range principalIDs {
+		if !slices.Contains(g[id].held, permission) {
+			return nil, nil
+		}
+		ids, err := g[id].Issues(ctx, principalIDs, orgID, permission)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ids...)
+	}
+	return out, nil
 }
 
 func (byPrincipal) Public(context.Context, auth.Scope, uuid.UUID) ([]string, error) { return nil, nil }
@@ -689,5 +716,52 @@ func TestAuthorizerUnderAGitCredential(t *testing.T) {
 				t.Errorf("Repositories() = %v, %v; want %d", repos, err, tt.wantRepoCount)
 			}
 		})
+	}
+}
+
+// TestIssues lists the single issues Dana holds issues.read on, whatever her request comes with. Scout is an agent, given
+// one issue, whose tasks Dana or Lee, who reads none, assigned.
+func TestIssues(t *testing.T) {
+	t.Parallel()
+	dana, lee, scout, org, repo := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	danaIssue, scoutIssue := uuid.New(), uuid.New()
+	a := auth.NewAuthorizer(byPrincipal{
+		dana:             {held: []string{"issues.read"}, issues: []uuid.UUID{danaIssue}, repos: []uuid.UUID{repo}},
+		scout:            {held: []string{"issues.read"}, issues: []uuid.UUID{scoutIssue}, repos: []uuid.UUID{repo}},
+		auth.AnonymousID: {held: []string{"issues.read"}, issues: []uuid.UUID{danaIssue}},
+	})
+	with := func(id uuid.UUID, c auth.Credential) context.Context {
+		return auth.WithViewer(context.Background(), auth.Authentication{User: auth.User{Principal: auth.Principal{ID: id}}, Credential: c})
+	}
+	task := func(assignerID uuid.UUID) context.Context {
+		return with(scout, auth.Credential{Kind: auth.CredentialTaskToken, Task: auth.TaskGrant{ID: uuid.New(), OrgID: org, AssignerID: assignerID}})
+	}
+	for _, tc := range []struct {
+		name      string
+		ctx       context.Context
+		principal uuid.UUID
+		want      []uuid.UUID
+	}{
+		{"by her session", context.Background(), dana, []uuid.UUID{danaIssue}},
+		{"previewing as a visitor", auth.AsVisitor(context.Background()), dana, nil},
+		{"Anonymous", context.Background(), auth.AnonymousID, nil},
+		{"by a token that reads issues", with(dana, auth.Credential{Kind: auth.CredentialPersonalToken, Permissions: []string{"issues.read"}}), dana, []uuid.UUID{danaIssue}},
+		{"by a token that doesn't", with(dana, auth.Credential{Kind: auth.CredentialPersonalToken, Permissions: []string{"repo.read"}}), dana, nil},
+		{"by an app in this organization", with(dana, auth.Credential{Kind: auth.CredentialOAuth, OAuth: auth.OAuthGrant{Access: auth.OAuthRead, OrgIDs: []uuid.UUID{org}}}), dana,
+			[]uuid.UUID{danaIssue}},
+		{"by an app in another", with(dana, auth.Credential{Kind: auth.CredentialOAuth, OAuth: auth.OAuthGrant{Access: auth.OAuthRead, OrgIDs: []uuid.UUID{uuid.New()}}}), dana, nil},
+		{"an agent on a task of hers", task(dana), scout, []uuid.UUID{scoutIssue, danaIssue}},
+		{"an agent on a task of Lee's", task(lee), scout, nil},
+		{"an agent on a task whose assigner is gone", task(uuid.Nil), scout, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := a.Issues(tc.ctx, tc.principal, org, "issues.read")
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Errorf("Issues() = %v, %v, want %v", got, err, tc.want)
+			}
+		})
+	}
+	if got, err := a.IssueScopes(context.Background(), dana, org, "issues.read"); err != nil || !slices.Equal(got, []uuid.UUID{repo, danaIssue}) {
+		t.Errorf("IssueScopes() = %v, %v, want her repository and her issue", got, err)
 	}
 }

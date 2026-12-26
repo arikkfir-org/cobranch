@@ -13,9 +13,12 @@ import (
 func TestVisitorsReadIssues(t *testing.T) {
 	t.Parallel()
 	s := newLeakStack(t)
-	for _, caller := range []string{"anyone", "nia"} {
+	for caller, wantCode := range map[string]string{"anyone": unauthenticated, "nia": notFound} {
 		t.Run(caller, func(t *testing.T) {
 			s.checkReads(t, caller, issuesReads(s))
+			if got := s.query(t, caller, acme(`issue(number: 1) { access { displayName } }`)); !slices.Equal(got.codes(), []string{wantCode}) {
+				t.Errorf("whom an issue is shared with: %+v, want %s alone", got, wantCode)
+			}
 			s.checkChanges(t, caller, []string{
 				`createIssue(organizationID: ` + acmeID + `, input: {title: "Spam", repositoryID: ` + websiteID + `}) { number }`,
 				`updateIssue(organizationID: ` + acmeID + `, number: 1, input: {title: "Spam"}) { number }`,
@@ -26,6 +29,8 @@ func TestVisitorsReadIssues(t *testing.T) {
 				`addIssueRelation(organizationID: ` + acmeID + `, number: 1, kind: RELATED, other: 2) { kind }`,
 				`removeIssueRelation(organizationID: ` + acmeID + `, number: 1, kind: RELATED, other: 2)`,
 				`placeIssueInEpic(organizationID: ` + acmeID + `, epicNumber: 7, number: 8, beforeNumber: 1)`,
+				`shareIssue(organizationID: ` + acmeID + `, number: 1, principalID: "` + openArtifactID + `", role: READER)`,
+				`unshareIssue(organizationID: ` + acmeID + `, number: 1, principalID: "` + openArtifactID + `")`,
 				`createIssueView(organizationID: ` + acmeID + `, input: {name: "spam"}) { id }`,
 				`pinIssueView(organizationID: ` + acmeID + `, id: "all") { id }`,
 			})

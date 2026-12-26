@@ -73,11 +73,11 @@ func (s *Service) Import(ctx context.Context, v Viewer, orgID uuid.UUID, in Impo
 	if err := s.checkWriters(ctx, orgID, in); err != nil {
 		return Issue{}, recordFailure(span, "importing the issue", err)
 	}
-	r, err := s.reachOrNone(ctx, v, orgID)
+	g, err := s.sees(ctx, v, orgID)
 	if err != nil {
 		return Issue{}, recordFailure(span, "importing the issue", err)
 	}
-	issue, err := s.issueFrom(ctx, v, orgID, in.Input, repos.PermRead, r)
+	issue, err := s.issueFrom(ctx, v, orgID, in.Input, repos.PermRead, g.readable)
 	if err != nil {
 		return Issue{}, recordFailure(span, "importing the issue", err)
 	}
@@ -91,14 +91,10 @@ func (s *Service) Import(ctx context.Context, v Viewer, orgID uuid.UUID, in Impo
 	if err != nil {
 		return Issue{}, recordFailure(span, "importing the issue", err)
 	}
-	readable, err := s.readable(ctx, v, orgID)
-	if err != nil {
-		return Issue{}, recordFailure(span, "importing the issue", err)
-	}
 	if storedIssue, err = s.current(ctx, storedIssue); err != nil {
 		return Issue{}, recordFailure(span, "importing the issue", err)
 	}
-	return s.rendered(ctx, shown(marked(storedIssue, r), readable))
+	return s.rendered(ctx, g.of(storedIssue))
 }
 
 // validateImported normalizes in, or refuses it: its fields as Validate does, a number an issue can have, dates in

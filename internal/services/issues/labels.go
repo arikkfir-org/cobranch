@@ -74,11 +74,11 @@ type LabelPatch struct {
 // LabelStore is what the database keeps of an organization's labels. Each write is one transaction that acts for
 // actor.
 type LabelStore interface {
-	// Labels lists the organization's labels by name, each counting the issues of the repositories of issueRepoIDs that
-	// carry it, or every one that does for nil.
-	Labels(ctx context.Context, orgID uuid.UUID, issueRepoIDs []uuid.UUID) ([]Label, error)
+	// Labels lists the organization's labels by name, each counting the issues in issueScopeIDs, repositories and
+	// single issues, that carry it, or every one that does for nil.
+	Labels(ctx context.Context, orgID uuid.UUID, issueScopeIDs []uuid.UUID) ([]Label, error)
 	// Label finds one of the organization's labels, counted as Labels counts it, or ErrLabelNotFound.
-	Label(ctx context.Context, orgID, labelID uuid.UUID, issueRepoIDs []uuid.UUID) (Label, error)
+	Label(ctx context.Context, orgID, labelID uuid.UUID, issueScopeIDs []uuid.UUID) (Label, error)
 	// LabelsOf finds those of ids that are the organization's labels, by name.
 	LabelsOf(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) ([]IssueLabel, error)
 	// CreateLabel records the label and answers it as kept, or ErrLabelTaken when the organization has one of its name.
@@ -133,8 +133,8 @@ func ValidateLabelDescription(d string) error {
 	return nil
 }
 
-// Labels lists the organization's labels by name; it takes issues.read, at the organization or on one of its
-// repositories, and each label counts the issues v reads. A visitor lists none: they see the labels of the issues they
+// Labels lists the organization's labels by name; it takes issues.read, at the organization, on one of its
+// repositories or on one of its issues, and each label counts the issues v reads. A visitor lists none: they see the labels of the issues they
 // read.
 func (s *Service) Labels(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Label, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Labels")
@@ -144,7 +144,7 @@ func (s *Service) Labels(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Labe
 	if err != nil {
 		return nil, recordFailure(span, "listing the labels", err)
 	}
-	labels, err := s.labels.Labels(ctx, orgID, r.repoIDs)
+	labels, err := s.labels.Labels(ctx, orgID, r.scopeIDs())
 	if err != nil {
 		return nil, recordFailure(span, "listing the labels", err)
 	}
@@ -160,7 +160,7 @@ func (s *Service) Label(ctx context.Context, v Viewer, orgID, labelID uuid.UUID)
 	if err != nil {
 		return Label{}, recordFailure(span, "reading the label", err)
 	}
-	label, err := s.labels.Label(ctx, orgID, labelID, r.repoIDs)
+	label, err := s.labels.Label(ctx, orgID, labelID, r.scopeIDs())
 	if err != nil {
 		return Label{}, recordFailure(span, "reading the label", err)
 	}
@@ -224,11 +224,11 @@ func (s *Service) UpdateLabel(ctx context.Context, v Viewer, orgID, labelID uuid
 	}
 	r, err := s.reaches(ctx, v, orgID)
 	if errors.Is(err, auth.ErrForbidden) {
-		r = reach{repoIDs: []uuid.UUID{}}
+		r = reach{}
 	} else if err != nil {
 		return Label{}, recordFailure(span, "changing the label", err)
 	}
-	cur, err := s.labels.Label(ctx, orgID, labelID, r.repoIDs)
+	cur, err := s.labels.Label(ctx, orgID, labelID, r.scopeIDs())
 	if err != nil {
 		return Label{}, recordFailure(span, "changing the label", err)
 	}

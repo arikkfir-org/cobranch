@@ -15,7 +15,7 @@ import { icon, principalAvatar } from "./icons.js";
 import { handOrdered, placeIn, placeItem, savePlace, takeDrags } from "./issuedrag.js";
 import { changeIssue, clickedIssue, createGroups, issueAPIPath, issueOf, keyedIssue, leafOf, markSelection, moveItem, placeLeaves, putChildren, selectIssue, selectNone,
   showGroups, stopGroups } from "./issuegroups.js";
-import { blockedByMark, branchHref, duplicateDialog, epicIcon, issueKeyLink, issuePath, labelTag, moveDialog, progressMeter, progressWords, propertyIcon } from "./issues.js";
+import { blockedByMark, branchHref, duplicateDialog, epicIcon, issueKeyLink, issuePath, labelTag, mayMove, moveDialog, progressMeter, progressWords, propertyIcon } from "./issues.js";
 import { groupLeading } from "./issuetable.js";
 import { alikeProperties, boardOf, groupWord, issueEstimates, issuePriorities, movedCounts, movedIssue, movedPlace, propertyWords } from "./issueviews.js";
 import { go } from "./router.js";
@@ -126,13 +126,13 @@ const cardBranch = (t, b) => h("div", { class: "issue-card-branch" }, branchIcon
     : h("a", { href: branchHref(t.org, b.repository.slug, b.name), "data-nav": "", draggable: "false", title: b.name }, b.name), h("span", {}, branchStages[b.stage]));
 
 // droppedIn is what dropping the card on the cell leaf changes: the issue (movedIssue), its place in the epic (placeIn), or
-// both, or null when the drop would change nothing, or an issue that the viewer doesn't hold issues.write on, where it is
-// and where it would go.
+// both, or null when the drop would change nothing, or an issue that the viewer doesn't hold issues.write on, or
+// may not move to the repository where it would go (mayMove).
 function droppedIn(t, leaf, e) {
   const { issue, leaf: from } = t.drag;
   const move = movedIssue(issue, t.shown.groupBy, from.place, leaf.place);
   if (leaf !== from && !move) return null;
-  if (move && ![issue, move.issue].every((i) => t.can("issues.write", i))) return null;
+  if (move && !(t.can("issues.write", issue) && (!move.patch.repositoryID || mayMove(t.can, issue, move.issue.repository)))) return null;
   const place = placeIn(t, leaf, issue.number, e.clientY);
   return move || place ? { move, place } : null;
 }

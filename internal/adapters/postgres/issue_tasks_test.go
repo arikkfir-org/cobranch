@@ -129,7 +129,7 @@ func TestIssueTaskRepository(t *testing.T) {
 		}
 		for repoID, want := range map[uuid.UUID]int{readRepoID: 1, otherRepoID: 0} {
 			list, err := f.a.Tasks(ctx, f.acme.ID, agents.TaskFilter{}, agents.ReadableTasks{RepoIDs: []uuid.UUID{f.website.ID},
-				IssueKinds: []string{issues.KindTask}, IssueRepoIDs: []uuid.UUID{repoID}}, 10)
+				IssueKinds: []string{issues.KindTask}, IssueScopeIDs: []uuid.UUID{repoID}}, 10)
 			if err != nil || len(list) != want {
 				t.Errorf("%s, Tasks() for a reader of the issues of %s = %+v, %v; want %d", when, repoID, list, err, want)
 			}

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"cobranch.dev/internal/adapters/stacktest"
+
+	"github.com/google/uuid"
 )
 
 // TestVisitorsReadIssues checks what a visitor, and someone signed in who belongs to neither organization, read of
@@ -30,7 +32,8 @@ func TestVisitorsReadIssues(t *testing.T) {
 		closed(http.MethodPatch, acme+"/issues/1"), closed(http.MethodDelete, acme+"/issues/1"), closed(http.MethodPost, acme+"/labels"),
 		read(websitePath+"/branches/feature/issues"), closed(http.MethodPut, websitePath+"/branches/feature/issues/2"),
 		closed(http.MethodDelete, websitePath+"/branches/feature/issues/2"),
-		closed(http.MethodPut, acme+"/issues/7/order/8"), closed(http.MethodPut, acme+"/issues/1/relations/related/2"), closed(http.MethodDelete, acme+"/issues/1/relations/related/2"))
+		closed(http.MethodPut, acme+"/issues/7/order/8"), closed(http.MethodGet, acme+"/issues/1/access"), closed(http.MethodPost, acme+"/issues/1/access"),
+		closed(http.MethodDelete, acme+"/issues/1/access/"+uuid.NewString()), closed(http.MethodPut, acme+"/issues/1/relations/related/2"), closed(http.MethodDelete, acme+"/issues/1/relations/related/2"))
 	s.check(t, cases)
 	t.Run("a visitor reads a relation only to an issue they read", func(t *testing.T) { visitorsReadRelations(t, s) })
 	t.Run("a visitor lists website's issues alone", func(t *testing.T) { checkVisitorsList(t, s, acme) })

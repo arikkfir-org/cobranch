@@ -106,8 +106,8 @@ SELECT DISTINCT unnest(r.permissions)::text AS permission FROM grants g JOIN rol
 WHERE g.principal_id = @principal_id AND g.scope = @scope AND g.scope_id IS NOT DISTINCT FROM sqlc.narg(scope_id)::uuid
 ORDER BY 1;
 
--- RepositoryOrganization, SecretOrganization and ArtifactOrganization name the organization a repository, a secret or
--- an artifact is in, for a credential held to some organizations.
+-- RepositoryOrganization, SecretOrganization, ArtifactOrganization and IssueOrganization name the organization a
+-- repository, a secret, an artifact or an issue is in, for a credential held to some organizations.
 -- name: RepositoryOrganization :one
 SELECT org_id FROM repositories WHERE id = @id;
 
@@ -116,6 +116,9 @@ SELECT org_id FROM secrets WHERE id = @id;
 
 -- name: ArtifactOrganization :one
 SELECT org_id FROM artifacts WHERE id = @id;
+
+-- name: IssueOrganization :one
+SELECT org_id FROM issues WHERE id = @id;
 
 -- PublicOrganizationPermissions lists what Anonymous's grants give at the organization, which everyone holds there:
 -- none while the installation forbids public access. Anonymous's grants are anonymous_grants(): in a preview, the one
@@ -181,7 +184,7 @@ WITH slugs AS (
 DELETE FROM join_requests j WHERE j.org_id = @org_id::uuid;
 
 -- DeleteOrganizationGrants deletes every grant there of whoever isn't one of the organization's own principals: at the
--- organization, at its repositories, secrets and artifacts, and of its roles. Its own principals keep theirs until the
+-- organization, at its repositories, secrets, artifacts and issues, and of its roles. Its own principals keep theirs until the
 -- purge deletes them: its jobs, agents and API keys act no more, and its targets tear its environments down.
 -- name: DeleteOrganizationGrants :exec
 DELETE FROM grants g USING principals p
@@ -190,6 +193,7 @@ WHERE p.id = g.principal_id AND p.org_id IS DISTINCT FROM @org_id::uuid
     OR (g.scope = 'repository' AND g.scope_id IN (SELECT r.id FROM repositories r WHERE r.org_id = @org_id::uuid))
     OR (g.scope = 'secret' AND g.scope_id IN (SELECT s.id FROM secrets s WHERE s.org_id = @org_id::uuid))
     OR (g.scope = 'artifact' AND g.scope_id IN (SELECT a.id FROM artifacts a WHERE a.org_id = @org_id::uuid))
+    OR (g.scope = 'issue' AND g.scope_id IN (SELECT i.id FROM issues i WHERE i.org_id = @org_id::uuid))
     OR g.role_id IN (SELECT r.id FROM roles r WHERE r.org_id = @org_id::uuid));
 
 -- DeleteOrganizationCredentials deletes the secrets of the organization's API keys.

@@ -168,11 +168,15 @@ export async function issueChoices(org) {
   return { members, agents, repositories, labels, epics, agentIDs: new Set(agents.map((a) => a.id)) };
 }
 // holdsIssues is whether the viewer holds p, issues.read, issues.write or issues.manage, at org or on at least one of its
-// repositories: enough to be offered its issues, a new one, or a shared view.
+// repositories, or issues.read on an issue alone: enough to be offered its issues, a new one, or a shared view.
 export const holdsIssues = (org, p) => (org.viewerIssuePermissions || []).includes(p);
 // issueCan is what the viewer may do with an issue, as can(permission, issue): what they hold at the organization, as
-// can answers it, or on the issue's repository, one of repositories as the API lists them.
-export const issueCan = (can, repositories) => (p, issue) => can(p) || (issue?.repository ? repositories : []).some((r) => r.id === issue.repository.id && r.viewerPermissions.includes(p));
+// can answers it, on the issue itself, as the API lists it, or on the issue's repository, one of repositories as the API lists them.
+export const issueCan = (can, repositories) => (p, issue) => can(p) || !!issue?.viewerPermissions?.includes(p)
+  || (issue?.repository ? repositories : []).some((r) => r.id === issue.repository.id && r.viewerPermissions.includes(p));
+// mayMove is whether the viewer, who may do what can (issueCan) answers, may move issue to repository: with issues.write
+// on both repositories, since a role on the issue alone moves it nowhere.
+export const mayMove = (can, issue, repository) => [issue.repository, repository].every((r) => can("issues.write", { repository: r }));
 // A label's colour is one of the design system's tones, so it reads in both themes.
 export const labelTones = { gray: "neutral", blue: "info", green: "success", yellow: "warning", red: "danger" };
 // labelTag is a label as a Tag in its colour's tone.
@@ -226,7 +230,7 @@ export function moveDialog({ org, issue, repository, move }) {
       ? [banner("warning", repository.slug + " is public", warning),
         h("p", {}, (from ? "It leaves " + from + ", and stays " : "It stays ") + kept)]
       : [h("p", {}, "Whoever may read the issues of " + repository.slug + " reads it from then on. "
-        + (from ? "Whoever reads only those of " + from + " no longer does. " : "") + "It stays " + kept)] });
+        + (from ? "Whoever reads only those of " + from + " no longer does, unless it is shared with them. " : "") + "It stays " + kept)] });
 }
 
 // statusItems are the Status menu's items, one for each status, as the issue's page and the issues table offer them:

@@ -131,6 +131,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `place_issue_in_epic` | Moves an issue before or after another in the order of its epic's issues |
 | `list_issue_artifacts`, `attach_issue_artifact`, `update_issue_artifact`, `detach_issue_artifact` | An issue's artifacts; attaches one, saying whether the issue's readers may open it; opens or closes it; takes it off |
 | `create_issue_file_upload` | An address and a password that take one file for an issue, once, within the hour: send it there with `curl`, as the tool says. `openToReaders` says whether the issue's readers may open it |
+| `get_issue_access`, `share_issue`, `unshare_issue` | Whom an issue is shared with; gives a member, agent or API key the role reader or editor on that issue alone; takes it back |
 | `list_labels`, `get_label`, `create_label`, `update_label`, `delete_label` | An organization's labels |
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.

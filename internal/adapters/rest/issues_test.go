@@ -68,7 +68,7 @@ func TestCreateIssueAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a member creates one", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
 			bodyOf: onWebsite(`{"repositoryID":"$repo","title":"Show pushes","description":"**Now**","priority":"urgent","status":"todo","estimate":"s"}`), wantStatus: 201,
-			wantHeader: http.Header{"Location": {"/v1/orgs/acme/issues/1"}, "Etag": {`"1-ACME"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
+			wantHeader: http.Header{"Location": {"/v1/orgs/acme/issues/1"}, "Etag": {`"1-ACME-vrq6uzm"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
 				if i.Identifier != "ACME-1" || i.Number != 1 || i.Status != "todo" || i.Estimate != "s" || i.Priority != "urgent" || i.CreatedBy == nil ||
 					i.CreatedBy.Id != f.max.User.ID || i.DescriptionFormat != "markdown" || i.DescriptionHTML == nil || !strings.Contains(*i.DescriptionHTML, "<strong>Now</strong>") {
@@ -289,8 +289,8 @@ func TestEpicsAPI(t *testing.T) {
 	})
 }
 
-// TestIssueTagFollowsItsEpic checks that an issue's ETag changes with what it shows of its epic, and an epic's with its
-// progress, neither of which changes the issue's own version.
+// TestIssueTagFollowsItsEpic checks that an issue's ETag changes with what it shows of its epic and with what the viewer
+// may do, and an epic's with its progress, none of which changes the issue's own version.
 func TestIssueTagFollowsItsEpic(t *testing.T) {
 	t.Parallel()
 	epic := issues.RelatedIssue{ID: uuid.New(), Title: "Accounts", Status: issues.StatusTodo}
@@ -298,7 +298,11 @@ func TestIssueTagFollowsItsEpic(t *testing.T) {
 	retitled.Title, moved.Status = "Users", issues.StatusInProgress
 	seen := map[string]issues.Issue{}
 	for _, i := range []issues.Issue{{}, {Epic: &epic}, {Epic: &retitled}, {Epic: &moved}, {Progress: &issues.Progress{IssueCount: 2}},
-		{Progress: &issues.Progress{IssueCount: 2, DeliveredCount: 1}}, {Progress: &issues.Progress{IssueCount: 21}}} {
+		{Progress: &issues.Progress{IssueCount: 2, DeliveredCount: 1}}, {Progress: &issues.Progress{IssueCount: 21}},
+		{ViewerPermissions: []string{issues.PermRead}}, {ViewerPermissions: []string{issues.PermRead, issues.PermWrite}},
+		{ViewerPermissions: []string{issues.PermRead, issues.PermManage}},
+		{Repository: &issues.Repository{ID: uuid.New()}, ViewerPermissions: []string{issues.PermRead}},
+		{ViewerPermissions: []string{issues.PermRead, issues.PermWrite, issues.PermManage}}} {
 		tag := issueTag(i)
 		if other, taken := seen[tag]; taken {
 			t.Errorf("%+v and %+v have one ETag, %s", i, other, tag)
@@ -493,14 +497,14 @@ func TestGetIssueAPI(t *testing.T) {
 	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "one, rendered, its links beside it", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),
-			wantStatus: 200, wantHeader: http.Header{"Etag": {`"1-ACME"`}, "Cache-Control": {"private, no-cache"}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			wantStatus: 200, wantHeader: http.Header{"Etag": {`"1-ACME-vrq6uzm"`}, "Cache-Control": {"private, no-cache"}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); i.DescriptionHTML == nil || !strings.Contains(*i.DescriptionHTML, `href="/acme/issues/ACME-4"`) ||
 					i.StatusOrigin != IssueStatusOriginHand {
 					t.Errorf("issue = %s", body)
 				}
 			}},
 		{name: "one the caller holds", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),
-			header: http.Header{"If-None-Match": {`"1-ACME"`}}, wantStatus: 304},
+			header: http.Header{"If-None-Match": {`"1-ACME-vrq6uzm"`}}, wantStatus: 304},
 		{name: "one renamed since the caller read it", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),
 			header: http.Header{"If-None-Match": {`"1-ACM"`}}, wantStatus: 200},
 		{name: "one that isn't there", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/9"),
@@ -513,7 +517,7 @@ func TestUpdateIssueAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a merge patch", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
 			body: `{"status":"in_progress","estimate":"l","assigneeID":null}`, header: mergePatchAt(`"1-ACME"`), wantStatus: 200,
-			wantHeader: http.Header{"Etag": {`"2-ACME"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			wantHeader: http.Header{"Etag": {`"2-ACME-vrq6uzm"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
 				if i.Status != "in_progress" || i.StatusOrigin != IssueStatusOriginHand || i.Estimate != "l" || i.Assignee != nil || i.Repository == nil ||
 					i.Title != "Show pushes" || i.Priority != "high" || i.Version != 2 {
@@ -870,7 +874,7 @@ func TestIssueRelationsAPI(t *testing.T) {
 				}
 			}},
 		{name: "an issue names what blocks it", viewer: withRelations(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"), wantStatus: 200,
-			wantHeader: http.Header{"Etag": {`"1-ACME-x1ehorkx"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			wantHeader: http.Header{"Etag": {`"1-ACME-x1ehorkx-vrq6uzm"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); !slices.Equal(i.BlockedBy, []string{"ACME-1"}) {
 					t.Errorf("ACME-3 = %s, want it blocked by ACME-1", body)
 				}
@@ -1082,4 +1086,62 @@ func waitThrough(t *testing.T, f *orgFixture, viewer *auth.Authentication, path 
 		t.Fatal("no answer after the change")
 		return nil
 	}
+}
+
+// shared gives Nia, once a Guest of Acme, role on ACME-1 alone.
+func shared(role string) func(f *orgFixture) *auth.Authentication {
+	return withIssues(func(f *orgFixture) *auth.Authentication {
+		f.store.AddMember(f.acme.ID, f.nia.User.ID, auth.RoleGuest)
+		if err := f.issues.Share(context.Background(), f.olivia.User, f.acme.ID, 1, f.nia.User.ID, issues.Role(role)); err != nil {
+			panic(err)
+		}
+		return &f.nia
+	})
+}
+
+func TestIssueAccessAPI(t *testing.T) {
+	t.Parallel()
+	const access = "/v1/orgs/acme/issues/1/access"
+	grantTo := func(id func(f *orgFixture) uuid.UUID, role string) func(f *orgFixture) string {
+		return func(f *orgFixture) string { return `{"principalID":"` + id(f).String() + `","role":"` + role + `"}` }
+	}
+	maxID := func(f *orgFixture) uuid.UUID { return f.max.User.ID }
+	outsiderID := func(*orgFixture) uuid.UUID { return uuid.New() }
+	runOrgCases(t, []orgCase{
+		{name: "share one", viewer: withIssues(olivia), method: http.MethodPost, path: fixed(access), bodyOf: grantTo(maxID, "editor"), wantStatus: 204,
+			check: func(t *testing.T, f *orgFixture, _ []byte) {
+				rec := f.call(&f.max, http.MethodGet, access, "")
+				if again := f.callWith(&f.max, http.MethodGet, access, "", http.Header{"If-None-Match": {rec.Header().Get("ETag")}}); again.Code != http.StatusNotModified {
+					t.Errorf("access again = %d, want 304", again.Code)
+				}
+				if grants := decode[IssueAccess](t, rec.Body.Bytes()).Grants; len(grants) != 1 || grants[0].PrincipalID != f.max.User.ID ||
+					grants[0].Role != "editor" || grants[0].DisplayName != "Max" || grants[0].Kind != "user" {
+					t.Errorf("access = %d %s, want Max its editor", rec.Code, rec.Body)
+				}
+			}},
+		{name: "share one with nobody of the organization", viewer: withIssues(olivia), method: http.MethodPost, path: fixed(access),
+			bodyOf: grantTo(outsiderID, "reader"), wantStatus: 404, wantCode: "grant.not_found"},
+		{name: "share one as its manager", viewer: withIssues(olivia), method: http.MethodPost, path: fixed(access), bodyOf: grantTo(maxID, "manager"), wantStatus: 400},
+		{name: "a Developer shares one", viewer: withIssues(maxim), method: http.MethodPost, path: fixed(access), bodyOf: grantTo(maxID, "reader"),
+			wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "its reader reads it", viewer: shared("reader"), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1"), wantStatus: 200,
+			wantHeader: http.Header{"Etag": {`"1-ACME-r-v6nqesz"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if i := decode[Issue](t, body); i.Repository != nil || !slices.Equal(i.ViewerPermissions, []string{"issues.read"}) {
+					t.Errorf("issue = %s, want it without its repository, only to read", body)
+				}
+			}},
+		{name: "its reader lists it alone", viewer: shared("reader"), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues"), wantStatus: 200,
+			check: issuesListed("ACME-1")},
+		{name: "its reader changes it", viewer: shared("reader"), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"), body: `{"title":"x"}`,
+			header: mergePatchAt("*"), wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "its reader reads another", viewer: shared("reader"), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"), wantStatus: 404, wantCode: "issue.not_found"},
+		{name: "its editor changes it", viewer: shared("editor"), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"), body: `{"title":"x"}`,
+			header: mergePatchAt("*"), wantStatus: 200, check: bodyHolds(`"viewerPermissions":["issues.read","issues.write"]`)},
+		{name: "its editor shares it", viewer: shared("editor"), method: http.MethodPost, path: fixed(access), bodyOf: grantTo(maxID, "reader"),
+			wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "unshare one", viewer: func(f *orgFixture) *auth.Authentication { shared("reader")(f); return &f.olivia }, method: http.MethodDelete,
+			path: func(f *orgFixture) string { return access + "/" + f.nia.User.ID.String() }, wantStatus: 204},
+		{name: "unshare what nobody holds", viewer: withIssues(olivia), method: http.MethodDelete,
+			path: func(f *orgFixture) string { return access + "/" + f.max.User.ID.String() }, wantStatus: 404, wantCode: "grant.not_found"},
+	})
 }

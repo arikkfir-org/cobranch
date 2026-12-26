@@ -54,13 +54,22 @@ type Tally struct {
 	Progress
 }
 
-// progressOf adds up the tallies of the issues that r reaches; nil when there is none to count.
-func progressOf(tallies []Tally, r reach) *Progress {
+// progressOf adds up the tallies of the epic's issues that r reaches: of the repositories it covers, and of the single
+// issues in the others; nil when there is none to count.
+func progressOf(epic Issue, r reach) *Progress {
 	var p Progress
-	for _, t := range tallies {
+	add := func(t Tally) {
+		p.IssueCount += t.IssueCount
+		p.DeliveredCount += t.DeliveredCount
+	}
+	for _, t := range epic.Tallies {
 		if r.coversRepository(t.RepositoryID) {
-			p.IssueCount += t.IssueCount
-			p.DeliveredCount += t.DeliveredCount
+			add(t)
+		}
+	}
+	for _, t := range r.tallies[epic.ID] {
+		if !r.coversRepository(t.RepositoryID) {
+			add(t)
 		}
 	}
 	if p.IssueCount == 0 {
@@ -168,7 +177,7 @@ func hideIssues(events []Event, key string, r reach) []Event {
 	for _, e := range events {
 		reached := func(id uuid.UUID) bool {
 			repoID, exists := e.IssueRepositoryIDs[id]
-			return r.everyIssue || (exists && r.coversRepository(repoID))
+			return r.everyIssue || (exists && r.coversIssue(id, repoID))
 		}
 		changes := shownChanges(e.Changes, key, reached)
 		if len(changes) == 0 && len(e.Changes) > 0 {

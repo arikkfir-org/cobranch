@@ -340,22 +340,22 @@ func (e ArtifactReach) Valid() bool {
 
 // Defines values for ArtifactRole.
 const (
-	Editor ArtifactRole = "editor"
-	Lister ArtifactRole = "lister"
-	Owner  ArtifactRole = "owner"
-	Viewer ArtifactRole = "viewer"
+	ArtifactRoleEditor ArtifactRole = "editor"
+	ArtifactRoleLister ArtifactRole = "lister"
+	ArtifactRoleOwner  ArtifactRole = "owner"
+	ArtifactRoleViewer ArtifactRole = "viewer"
 )
 
 // Valid indicates whether the value is a known member of the ArtifactRole enum.
 func (e ArtifactRole) Valid() bool {
 	switch e {
-	case Editor:
+	case ArtifactRoleEditor:
 		return true
-	case Lister:
+	case ArtifactRoleLister:
 		return true
-	case Owner:
+	case ArtifactRoleOwner:
 		return true
-	case Viewer:
+	case ArtifactRoleViewer:
 		return true
 	default:
 		return false
@@ -1433,6 +1433,27 @@ func (e IssueFilterMatch) Valid() bool {
 	}
 }
 
+// Defines values for IssueGrantKind.
+const (
+	IssueGrantKindAgent  IssueGrantKind = "agent"
+	IssueGrantKindApiKey IssueGrantKind = "api_key"
+	IssueGrantKindUser   IssueGrantKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the IssueGrantKind enum.
+func (e IssueGrantKind) Valid() bool {
+	switch e {
+	case IssueGrantKindAgent:
+		return true
+	case IssueGrantKindApiKey:
+		return true
+	case IssueGrantKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueGroupProperty.
 const (
 	IssueGroupPropertyAssignee   IssueGroupProperty = "assignee"
@@ -1535,6 +1556,24 @@ func (e IssueRelationKind) Valid() bool {
 	case IssueRelationKindDuplicates:
 		return true
 	case IssueRelationKindRelated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueRole.
+const (
+	IssueRoleEditor IssueRole = "editor"
+	IssueRoleReader IssueRole = "reader"
+)
+
+// Valid indicates whether the value is a known member of the IssueRole enum.
+func (e IssueRole) Valid() bool {
+	switch e {
+	case IssueRoleEditor:
+		return true
+	case IssueRoleReader:
 		return true
 	default:
 		return false
@@ -5415,6 +5454,14 @@ type Issue struct {
 
 	// Version Counts its changes from 1; its ETag.
 	Version int64 `json:"version"`
+
+	// ViewerPermissions Which of issues.read, issues.write and issues.manage the viewer holds on it: on the issue itself, on its repository or at the organization.
+	ViewerPermissions []string `json:"viewerPermissions"`
+}
+
+// IssueAccess Whom an issue is shared with; whoever reads its repository's issues reads it too.
+type IssueAccess struct {
+	Grants []IssueGrant `json:"grants"`
 }
 
 // IssueArtifact An artifact on an issue, as whoever reads the issue sees it. Who may not open it sees its title and that it is there.
@@ -5704,6 +5751,22 @@ type IssueFilter struct {
 // IssueFilterMatch defines model for IssueFilter.Match.
 type IssueFilterMatch string
 
+// IssueGrant A role a principal holds on an issue itself.
+type IssueGrant struct {
+	DisplayName string             `json:"displayName"`
+	Kind        IssueGrantKind     `json:"kind"`
+	PrincipalID openapi_types.UUID `json:"principalID"`
+
+	// Role A role on one issue. A reader reads it, its comments and its open files, and an editor changes it and comments too.
+	Role IssueRole `json:"role"`
+
+	// Username The username that names them installation-wide, a person's or an agent's; absent for an API key and for one that holds none.
+	Username *string `json:"username,omitempty"`
+}
+
+// IssueGrantKind defines model for IssueGrant.Kind.
+type IssueGrantKind string
+
 // IssueGroup One group of a list: its value, how many issues it holds, and in a grouping by two properties its own groups by the second. A group of people, labels or repositories names what its ID is, and an epic's what its number is.
 type IssueGroup struct {
 	Count int `json:"count"`
@@ -5884,6 +5947,18 @@ type IssueRepository struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`
 	Slug string             `json:"slug"`
+}
+
+// IssueRole A role on one issue. A reader reads it, its comments and its open files, and an editor changes it and comments too.
+type IssueRole string
+
+// IssueShare Whom an issue is shared with, and as what.
+type IssueShare struct {
+	// PrincipalID The ID of one of the organization's members, agents or API keys.
+	PrincipalID openapi_types.UUID `json:"principalID"`
+
+	// Role A role on one issue. A reader reads it, its comments and its open files, and an editor changes it and comments too.
+	Role IssueRole `json:"role"`
 }
 
 // IssueStatus Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
@@ -6999,7 +7074,7 @@ type Organization struct {
 	// Version Counts its changes, those of its visibility too; its ETag, which changing or deleting it names in If-Match.
 	Version int64 `json:"version"`
 
-	// ViewerIssuePermissions Which of issues.read, issues.write and issues.manage the viewer holds at the organization or on at least one of its repositories, whose viewerPermissions say which; left out of a list of organizations.
+	// ViewerIssuePermissions Which of issues.read, issues.write and issues.manage the viewer holds at the organization or on at least one of its repositories, whose viewerPermissions say which, and issues.read also for one who reads single issues alone; left out of a list of organizations.
 	ViewerIssuePermissions *[]string `json:"viewerIssuePermissions,omitempty"`
 
 	// ViewerPermissions The permissions the viewer holds at the organization.
@@ -9636,6 +9711,15 @@ type UpdateIssueParams struct {
 	IfMatch *IfMatchIssue `json:"If-Match,omitempty"`
 }
 
+// GetIssueAccessParams defines parameters for GetIssueAccess.
+type GetIssueAccessParams struct {
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
 // ListIssueActivityParams defines parameters for ListIssueActivity.
 type ListIssueActivityParams struct {
 	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
@@ -11190,6 +11274,9 @@ type PreviewIssueDescriptionJSONRequestBody = IssueDescriptionDraft
 // UpdateIssueApplicationMergePatchPlusJSONRequestBody defines body for UpdateIssue for application/merge-patch+json ContentType.
 type UpdateIssueApplicationMergePatchPlusJSONRequestBody = IssuePatch
 
+// ShareIssueJSONRequestBody defines body for ShareIssue for application/json ContentType.
+type ShareIssueJSONRequestBody = IssueShare
+
 // AttachIssueArtifactJSONRequestBody defines body for AttachIssueArtifact for application/json ContentType.
 type AttachIssueArtifactJSONRequestBody = IssueArtifactInput
 
@@ -11663,7 +11750,7 @@ type ServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(w http.ResponseWriter, r *http.Request, org Org, id Id)
-	// ListIssueViews The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
+	// ListIssueViews The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned it. It takes issues.read, on any issue, any repository or the organization. A visitor reads the built-in views alone.
 	// (GET /orgs/{org}/issue-views)
 	ListIssueViews(w http.ResponseWriter, r *http.Request, org Org)
 	// CreateIssueView Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write, at the organization or on any of its repositories: everyone who reads any of its issues sees the view's name. One principal saves at most 100 views in an organization.
@@ -11684,7 +11771,7 @@ type ServerInterface interface {
 	// PinIssueView Pins one of the organization's saved views for the viewer, which the Console shows under Issues in the sidebar. It takes a saved view the viewer reads; a visitor pins none. A built-in view always shows there, so it has no pin. Pinning a view again changes nothing.
 	// (PUT /orgs/{org}/issue-views/{view}/pin)
 	PinIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath)
-	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on kind or on identifier. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues that belong to them. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on kind or on identifier. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories or issues alone, it lists only the issues in those. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(w http.ResponseWriter, r *http.Request, org Org, params ListIssuesParams)
 	// CreateIssue Creates an issue, or an epic, in one of the organization's repositories, numbered after its last, with the viewer its creator; takes issues.write, at the organization or on the repository it belongs to, and reading the epic it is in.
@@ -11699,58 +11786,67 @@ type ServerInterface interface {
 	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write, at the organization or on any of its repositories, as saving a description does.
 	// (POST /orgs/{org}/issues/preview)
 	PreviewIssueDescription(w http.ResponseWriter, r *http.Request, org Org)
-	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage, at the organization or on the issue's repository. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog. The issues of a deleted epic stay, in none.
+	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage, on the issue, its repository or the organization. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog. The issues of a deleted epic stay, in none.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params DeleteIssueParams)
-	// GetIssue One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+	// GetIssue One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, on the issue, its repository or the organization. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number})
 	GetIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params GetIssueParams)
-	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or taking it out of its epic; takes issues.write, at the organization or on the issue's repository, and reading an epic it puts it in. Moving it to another repository takes issues.write there too, and whoever reads that repository's issues reads it from then on. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
+	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or taking it out of its epic; takes issues.write, on the issue, its repository or the organization, and reading an epic it puts it in. Moving it to another repository takes issues.write on both, not on the issue alone, and whoever reads that repository's issues reads it from then on. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
 	// (PATCH /orgs/{org}/issues/{number})
 	UpdateIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params UpdateIssueParams)
-	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
+	// GetIssueAccess Whom one of the organization's issues is shared with: the roles principals hold on the issue itself, by name. Whoever reads its repository's issues reads it too, and isn't listed. Takes issues.read on it, and org.read at the organization. With If-None-Match and wait, it waits up to wait seconds for that to change before it answers 304, so a client follows it by asking again with the answer's ETag.
+	// (GET /orgs/{org}/issues/{number}/access)
+	GetIssueAccess(w http.ResponseWriter, r *http.Request, org Org, number Number, params GetIssueAccessParams)
+	// ShareIssue Gives one of the organization's members, agents or API keys a role on the issue alone, in place of any role it held on it. It gives nothing of the issue's repository, or of its other issues. Takes issues.manage on the issue, and every permission the role gives.
+	// (POST /orgs/{org}/issues/{number}/access)
+	ShareIssue(w http.ResponseWriter, r *http.Request, org Org, number Number)
+	// UnshareIssue Takes the role a principal holds on the issue itself; takes issues.manage on the issue, and every permission that role gives. What the principal holds on the issue's repository or at the organization still reaches it.
+	// (DELETE /orgs/{org}/issues/{number}/access/{principal})
+	UnshareIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, principalID PrincipalID)
+	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, on the issue, its repository or the organization. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/activity)
 	ListIssueActivity(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueActivityParams)
-	// ListIssueArtifacts The artifacts on one of the organization's issues, the first attached first, each with whether the issue's readers may open it and what the viewer may do with it. Takes issues.read, at the organization or on the issue's repository. A visitor gets only those they may open. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueArtifacts The artifacts on one of the organization's issues, the first attached first, each with whether the issue's readers may open it and what the viewer may do with it. Takes issues.read, on the issue, its repository or the organization. A visitor gets only those they may open. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/artifacts)
 	ListIssueArtifacts(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueArtifactsParams)
-	// AttachIssueArtifact Puts one of the organization's artifacts on one of its issues, for the viewer, who says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write, at the organization or on the issue's repository, and artifacts.read on the artifact, or artifacts.manage to attach it open. Each issue has its own answer, and one open issue is enough to open the artifact. An artifact on the issue already answers 409 artifact.already_attached.
+	// AttachIssueArtifact Puts one of the organization's artifacts on one of its issues, for the viewer, who says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write, on the issue, its repository or the organization, and artifacts.read on the artifact, or artifacts.manage to attach it open. Each issue has its own answer, and one open issue is enough to open the artifact. An artifact on the issue already answers 409 artifact.already_attached.
 	// (POST /orgs/{org}/issues/{number}/artifacts)
 	AttachIssueArtifact(w http.ResponseWriter, r *http.Request, org Org, number Number)
-	// DetachIssueArtifact Takes an artifact off one of the organization's issues, which ends the access the issue gave to it. The artifact stays its owner's. Takes issues.write, at the organization or on the issue's repository. The change names the ETag it was decided on in If-Match; without it, the answer is 428.
+	// DetachIssueArtifact Takes an artifact off one of the organization's issues, which ends the access the issue gave to it. The artifact stays its owner's. Takes issues.write, on the issue, its repository or the organization. The change names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/issues/{number}/artifacts/{artifactID})
 	DetachIssueArtifact(w http.ResponseWriter, r *http.Request, org Org, number Number, artifactID ArtifactID, params DetachIssueArtifactParams)
 	// UpdateIssueArtifact Opens an artifact on one of the organization's issues to everyone who can read the issue, or closes it, as a JSON merge patch (RFC 7386). Takes issues.read, and artifacts.manage on the artifact. The change names the ETag it was made from in If-Match; without it, the answer is 428. Closing it ends the access through this issue alone: another issue it is open on, its audiences and its roles stay as they are.
 	// (PATCH /orgs/{org}/issues/{number}/artifacts/{artifactID})
 	UpdateIssueArtifact(w http.ResponseWriter, r *http.Request, org Org, number Number, artifactID ArtifactID, params UpdateIssueArtifactParams)
-	// ListIssueBranches The branches linked to one of the organization's issues, the branches that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueBranches The branches linked to one of the organization's issues, the branches that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, on the issue, its repository or the organization, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/branches)
 	ListIssueBranches(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueBranchesParams)
-	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
+	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read, on the issue, its repository or the organization. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/issues/{number}/chat)
 	ListIssueChatThreads(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueChatThreadsParams)
-	// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, on the issue, its repository or the organization. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	// (POST /orgs/{org}/issues/{number}/chat/threads)
 	StartIssueChatThread(w http.ResponseWriter, r *http.Request, org Org, number Number)
-	// GetIssueChatThread One of the issue's chat threads, with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository.
+	// GetIssueChatThread One of the issue's chat threads, with its messages in the order they were posted; takes issues.read, on the issue, its repository or the organization.
 	// (GET /orgs/{org}/issues/{number}/chat/threads/{thread})
 	GetIssueChatThread(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID, params GetIssueChatThreadParams)
-	// UpdateIssueChatThread Resolves one of the issue's chat threads, or opens it again; takes issues.write for a thread the viewer started and issues.manage for another's, at the organization or on the issue's repository. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	// UpdateIssueChatThread Resolves one of the issue's chat threads, or opens it again; takes issues.write for a thread the viewer started and issues.manage for another's, on the issue, its repository or the organization. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
 	// (PATCH /orgs/{org}/issues/{number}/chat/threads/{thread})
 	UpdateIssueChatThread(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID, params UpdateIssueChatThreadParams)
-	// PostIssueChatMessage Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	// PostIssueChatMessage Posts a message to one of the issue's chat threads for the viewer; takes issues.write, on the issue, its repository or the organization. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	// (POST /orgs/{org}/issues/{number}/chat/threads/{thread}/messages)
 	PostIssueChatMessage(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID)
-	// DeleteIssueChatMessage Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it; takes issues.write for the viewer's own and issues.manage for another's, at the organization or on the issue's repository. The deletion names the message's ETag in If-Match; without it, the answer is 428.
+	// DeleteIssueChatMessage Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it; takes issues.write for the viewer's own and issues.manage for another's, on the issue, its repository or the organization. The deletion names the message's ETag in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	DeleteIssueChatMessage(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID, messageID MessageID, params DeleteIssueChatMessageParams)
-	// GetIssueChatMessage One of the messages of one of the issue's chat threads; takes issues.read, at the organization or on the issue's repository.
+	// GetIssueChatMessage One of the messages of one of the issue's chat threads; takes issues.read, on the issue, its repository or the organization.
 	// (GET /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	GetIssueChatMessage(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID, messageID MessageID, params GetIssueChatMessageParams)
-	// EditIssueChatMessage Changes the body of one of the viewer's messages; takes issues.write, at the organization or on the issue's repository, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
+	// EditIssueChatMessage Changes the body of one of the viewer's messages; takes issues.write, on the issue, its repository or the organization, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	EditIssueChatMessage(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID, messageID MessageID, params EditIssueChatMessageParams)
-	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, at the organization or on the issue's repository, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, on the issue, its repository or the organization, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	// (GET /orgs/{org}/issues/{number}/chat/updates)
 	ListIssueChatUpdates(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueChatUpdatesParams)
 	// CreateIssueFileUpload Makes an upload password, for a client that can't send a file with the credential it calls with, such as an agent whose tools carry only text: one use of it adds the file it names to the issue, with the answer it was made with, as addIssueFile adds one. It answers the address to send the file to, uploadIssueFile's, and the password, shown once. The upload acts as the caller, through the credential they called with, and checks again what the file takes. The password ends an hour after it was made, and sooner when that credential does. Takes issues.write. Without openToReaders, the answer is 400 artifact.open_to_readers_required, and one the organization has no room for 409 limit.artifacts.
@@ -11762,13 +11858,13 @@ type ServerInterface interface {
 	// PlaceIssueInEpic Places an issue in the order of the epic it is in, right before or right after another issue of the epic, for the viewer. number is the epic's, and other the issue's. Takes issues.write on the epic, and the viewer reads both issues. The order is the epic's, the same for everyone: listIssues lists the epic's issues in it when it is asked for no sort. Placing an issue where it stands changes nothing. An issue or a neighbour outside the epic answers 400 place.outside_epic, and a number that names an issue, not an epic, 400 epic.invalid. A number that names nothing the viewer reads answers 404 issue.not_found.
 	// (PUT /orgs/{org}/issues/{number}/order/{other})
 	PlaceIssueInEpic(w http.ResponseWriter, r *http.Request, org Org, number int, other int)
-	// ListIssueRelations The relations of one of the organization's issues to its other issues, each named as this issue shows it: by name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes issues.read, at the organization or on the issue's repository, and lists only the relations to issues the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueRelations The relations of one of the organization's issues to its other issues, each named as this issue shows it: by name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes issues.read, on the issue, its repository or the organization, and lists only the relations to issues the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/relations)
 	ListIssueRelations(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueRelationsParams)
-	// RemoveIssueRelation Removes the relation that one of the organization's issues has to another, named kind in this issue's words, for the viewer. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; removing duplicated_by takes issues.write on the other issue too. Removing a duplicates relation moves the duplicate to Backlog. Issues that don't relate so answer 204 too.
+	// RemoveIssueRelation Removes the relation that one of the organization's issues has to another, named kind in this issue's words, for the viewer. Takes issues.write, on the issue, its repository or the organization, and reading the other issue; removing duplicated_by takes issues.write on the other issue too. Removing a duplicates relation moves the duplicate to Backlog. Issues that don't relate so answer 204 too.
 	// (DELETE /orgs/{org}/issues/{number}/relations/{kind}/{other})
 	RemoveIssueRelation(w http.ResponseWriter, r *http.Request, org Org, number Number, kind RelationKind, other OtherIssue)
-	// AddIssueRelation Relates one of the organization's issues to another as kind says, in this issue's words, for the viewer. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; duplicated_by takes issues.write on the other issue too, whose status it changes. Two issues have one relation at most: the same relation again changes nothing, and another one answers 409 relation.exists. duplicates makes this issue a Duplicate, which closes it, and duplicated_by makes the other one. A duplicate points at the original: 409 relation.duplicate_of_duplicate when the original is itself a duplicate, relation.already_duplicate when the duplicate duplicates another issue already, and relation.has_duplicates when other issues duplicate it. An issue never relates to itself: 400 relation.self.
+	// AddIssueRelation Relates one of the organization's issues to another as kind says, in this issue's words, for the viewer. Takes issues.write, on the issue, its repository or the organization, and reading the other issue; duplicated_by takes issues.write on the other issue too, whose status it changes. Two issues have one relation at most: the same relation again changes nothing, and another one answers 409 relation.exists. duplicates makes this issue a Duplicate, which closes it, and duplicated_by makes the other one. A duplicate points at the original: 409 relation.duplicate_of_duplicate when the original is itself a duplicate, relation.already_duplicate when the duplicate duplicates another issue already, and relation.has_duplicates when other issues duplicate it. An issue never relates to itself: 400 relation.self.
 	// (PUT /orgs/{org}/issues/{number}/relations/{kind}/{other})
 	AddIssueRelation(w http.ResponseWriter, r *http.Request, org Org, number Number, kind RelationKind, other OtherIssue)
 	// ListJoinRequests The requests to join the organization that wait, oldest first; takes org.members.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -11783,7 +11879,7 @@ type ServerInterface interface {
 	// DeclineJoinRequest Declines a request that waits; takes org.members.manage.
 	// (POST /orgs/{org}/join-requests/{id}/decline)
 	DeclineJoinRequest(w http.ResponseWriter, r *http.Request, org Org, id Id)
-	// ListLabels The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403.
+	// ListLabels The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, on any issue, any repository or the organization. A visitor is refused with 403.
 	// (GET /orgs/{org}/labels)
 	ListLabels(w http.ResponseWriter, r *http.Request, org Org)
 	// CreateLabel Creates a label in the organization, named unlike its others whatever their case; takes issues.manage at the organization.
@@ -11792,7 +11888,7 @@ type ServerInterface interface {
 	// DeleteLabel Deletes one of the organization's labels, which takes it off every issue; takes issues.manage at the organization. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/labels/{label})
 	DeleteLabel(w http.ResponseWriter, r *http.Request, org Org, labelID LabelID, params DeleteLabelParams)
-	// GetLabel One of the organization's labels; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403.
+	// GetLabel One of the organization's labels; takes issues.read, on any issue, any repository or the organization. A visitor is refused with 403.
 	// (GET /orgs/{org}/labels/{label})
 	GetLabel(w http.ResponseWriter, r *http.Request, org Org, labelID LabelID, params GetLabelParams)
 	// UpdateLabel Changes the fields the merge patch (RFC 7396) names of one of the organization's labels, which its issues then show; takes issues.manage at the organization. The change names the ETag it was made from in If-Match; without it, the answer is 428.
@@ -11998,10 +12094,10 @@ type ServerInterface interface {
 	// ListBranchIssues The issues the branch works on: those it fixes first, then those it is part of, each by number. Takes repo.read and lists only the issues the viewer reads. main works on none. A branch only Cobranch writes isn't found (404, branch.not_found). With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/branches/{branch}/issues)
 	ListBranchIssues(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, params ListBranchIssuesParams)
-	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
+	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, on the issue, its repository or the organization, and repo.read on the branch's. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
 	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	UnlinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, number Number)
-	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid. An epic takes no branch: 400 issue.epic.
+	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, on the issue, its repository or the organization, and repo.read on the branch's. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid. An epic takes no branch: 400 issue.epic.
 	// (PUT /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	LinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, number Number)
 	// RunJob Starts a job that the branch's head declares with a manual trigger, at that head, for the viewer; takes jobs.run. A job without a manual trigger answers 409 job.not_manual, and one whose run at the head hasn't ended 409 run.active.
@@ -12354,7 +12450,7 @@ type ServerInterface interface {
 	// AssignTask Assigns a task to one of the organization's agents, queued until the controller runs it; whatever it does is capped by the assigner's permissions as they are when it acts. Takes agents.assign, and repo.read on the repository it names. An agent assigns no tasks. A repository's agent works in its repository alone (400 agent.elsewhere), and a retired one takes none (400 agent.retired).
 	// (POST /orgs/{org}/tasks)
 	AssignTask(w http.ResponseWriter, r *http.Request, org Org)
-	// GetTask One of the organization's tasks by its number; takes org.read, repo.read on the repository it names, and issues.read for an issue's task, at the organization or on the issue's repository.
+	// GetTask One of the organization's tasks by its number; takes org.read, repo.read on the repository it names, and issues.read for an issue's task, on the issue, its repository or the organization.
 	// (GET /orgs/{org}/tasks/{number})
 	GetTask(w http.ResponseWriter, r *http.Request, org Org, number TaskNumber, params GetTaskParams)
 	// CancelTask Cancels one of the organization's tasks that hasn't ended; takes being its assigner, or org.principals.manage. A task that has ended answers 409 task.ended; If-Match, when given, refuses with 412 a change made meanwhile.
@@ -17203,6 +17299,157 @@ func (siw *ServerInterfaceWrapper) UpdateIssue(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateIssue(w, r, org, number, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIssueAccess operation middleware
+func (siw *ServerInterfaceWrapper) GetIssueAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetIssueAccessParams
+
+	// ------------- Optional query parameter "waitSeconds" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIssueAccess(w, r, org, number, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ShareIssue operation middleware
+func (siw *ServerInterfaceWrapper) ShareIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ShareIssue(w, r, org, number)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnshareIssue operation middleware
+func (siw *ServerInterfaceWrapper) UnshareIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "principal" -------------
+	var principalID PrincipalID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "principal", r.PathValue("principal"), &principalID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "principal", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnshareIssue(w, r, org, number, principalID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -32449,6 +32696,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/file-uploads", wrapper.UploadIssueFile)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts/{artifactID}", wrapper.DetachIssueArtifact)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts/{artifactID}", wrapper.UpdateIssueArtifact)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/access", wrapper.GetIssueAccess)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/{number}/access", wrapper.ShareIssue)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/issues/{number}/access/{principal}", wrapper.UnshareIssue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/activity", wrapper.ListIssueActivity)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/chat", wrapper.ListIssueChatThreads)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/{number}/chat/threads", wrapper.StartIssueChatThread)
@@ -43293,6 +43543,299 @@ type UpdateIssuedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateIssuedefaultApplicationProblemPlusJSONResponse) VisitUpdateIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueAccessRequestObject struct {
+	Org    Org    `json:"org"`
+	Number Number `json:"number"`
+	Params GetIssueAccessParams
+}
+
+type GetIssueAccessResponseObject interface {
+	VisitGetIssueAccessResponse(w http.ResponseWriter) error
+}
+
+type GetIssueAccess200ResponseHeaders struct {
+	ETag string
+}
+
+type GetIssueAccess200JSONResponse struct {
+	Body    IssueAccess
+	Headers GetIssueAccess200ResponseHeaders
+}
+
+func (response GetIssueAccess200JSONResponse) VisitGetIssueAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueAccess304ResponseHeaders struct {
+	ETag string
+}
+
+type GetIssueAccess304Response struct {
+	Headers GetIssueAccess304ResponseHeaders
+}
+
+func (response GetIssueAccess304Response) VisitGetIssueAccessResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetIssueAccess401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetIssueAccess401ApplicationProblemPlusJSONResponse) VisitGetIssueAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueAccess403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIssueAccess403ApplicationProblemPlusJSONResponse) VisitGetIssueAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueAccess404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIssueAccess404ApplicationProblemPlusJSONResponse) VisitGetIssueAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueAccessdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetIssueAccessdefaultApplicationProblemPlusJSONResponse) VisitGetIssueAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ShareIssueRequestObject struct {
+	Org    Org    `json:"org"`
+	Number Number `json:"number"`
+	Body   *ShareIssueJSONRequestBody
+}
+
+type ShareIssueResponseObject interface {
+	VisitShareIssueResponse(w http.ResponseWriter) error
+}
+
+type ShareIssue204Response struct {
+}
+
+func (response ShareIssue204Response) VisitShareIssueResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ShareIssue400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ShareIssue400ApplicationProblemPlusJSONResponse) VisitShareIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ShareIssue401ApplicationProblemPlusJSONResponse Problem
+
+func (response ShareIssue401ApplicationProblemPlusJSONResponse) VisitShareIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ShareIssue403ApplicationProblemPlusJSONResponse Problem
+
+func (response ShareIssue403ApplicationProblemPlusJSONResponse) VisitShareIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ShareIssue404ApplicationProblemPlusJSONResponse Problem
+
+func (response ShareIssue404ApplicationProblemPlusJSONResponse) VisitShareIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ShareIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ShareIssuedefaultApplicationProblemPlusJSONResponse) VisitShareIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnshareIssueRequestObject struct {
+	Org         Org         `json:"org"`
+	Number      Number      `json:"number"`
+	PrincipalID PrincipalID `json:"principal"`
+}
+
+type UnshareIssueResponseObject interface {
+	VisitUnshareIssueResponse(w http.ResponseWriter) error
+}
+
+type UnshareIssue204Response struct {
+}
+
+func (response UnshareIssue204Response) VisitUnshareIssueResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnshareIssue400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UnshareIssue400ApplicationProblemPlusJSONResponse) VisitUnshareIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnshareIssue401ApplicationProblemPlusJSONResponse Problem
+
+func (response UnshareIssue401ApplicationProblemPlusJSONResponse) VisitUnshareIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnshareIssue403ApplicationProblemPlusJSONResponse Problem
+
+func (response UnshareIssue403ApplicationProblemPlusJSONResponse) VisitUnshareIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnshareIssue404ApplicationProblemPlusJSONResponse Problem
+
+func (response UnshareIssue404ApplicationProblemPlusJSONResponse) VisitUnshareIssueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnshareIssuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnshareIssuedefaultApplicationProblemPlusJSONResponse) VisitUnshareIssueResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -70145,7 +70688,7 @@ type StrictServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(ctx context.Context, request CancelInvitationRequestObject) (CancelInvitationResponseObject, error)
-	// ListIssueViews The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
+	// ListIssueViews The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned it. It takes issues.read, on any issue, any repository or the organization. A visitor reads the built-in views alone.
 	// (GET /orgs/{org}/issue-views)
 	ListIssueViews(ctx context.Context, request ListIssueViewsRequestObject) (ListIssueViewsResponseObject, error)
 	// CreateIssueView Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write, at the organization or on any of its repositories: everyone who reads any of its issues sees the view's name. One principal saves at most 100 views in an organization.
@@ -70166,7 +70709,7 @@ type StrictServerInterface interface {
 	// PinIssueView Pins one of the organization's saved views for the viewer, which the Console shows under Issues in the sidebar. It takes a saved view the viewer reads; a visitor pins none. A built-in view always shows there, so it has no pin. Pinning a view again changes nothing.
 	// (PUT /orgs/{org}/issue-views/{view}/pin)
 	PinIssueView(ctx context.Context, request PinIssueViewRequestObject) (PinIssueViewResponseObject, error)
-	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on kind or on identifier. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues that belong to them. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on kind or on identifier. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories or issues alone, it lists only the issues in those. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(ctx context.Context, request ListIssuesRequestObject) (ListIssuesResponseObject, error)
 	// CreateIssue Creates an issue, or an epic, in one of the organization's repositories, numbered after its last, with the viewer its creator; takes issues.write, at the organization or on the repository it belongs to, and reading the epic it is in.
@@ -70181,58 +70724,67 @@ type StrictServerInterface interface {
 	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write, at the organization or on any of its repositories, as saving a description does.
 	// (POST /orgs/{org}/issues/preview)
 	PreviewIssueDescription(ctx context.Context, request PreviewIssueDescriptionRequestObject) (PreviewIssueDescriptionResponseObject, error)
-	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage, at the organization or on the issue's repository. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog. The issues of a deleted epic stay, in none.
+	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage, on the issue, its repository or the organization. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog. The issues of a deleted epic stay, in none.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(ctx context.Context, request DeleteIssueRequestObject) (DeleteIssueResponseObject, error)
-	// GetIssue One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+	// GetIssue One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, on the issue, its repository or the organization. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number})
 	GetIssue(ctx context.Context, request GetIssueRequestObject) (GetIssueResponseObject, error)
-	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or taking it out of its epic; takes issues.write, at the organization or on the issue's repository, and reading an epic it puts it in. Moving it to another repository takes issues.write there too, and whoever reads that repository's issues reads it from then on. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
+	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or taking it out of its epic; takes issues.write, on the issue, its repository or the organization, and reading an epic it puts it in. Moving it to another repository takes issues.write on both, not on the issue alone, and whoever reads that repository's issues reads it from then on. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
 	// (PATCH /orgs/{org}/issues/{number})
 	UpdateIssue(ctx context.Context, request UpdateIssueRequestObject) (UpdateIssueResponseObject, error)
-	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
+	// GetIssueAccess Whom one of the organization's issues is shared with: the roles principals hold on the issue itself, by name. Whoever reads its repository's issues reads it too, and isn't listed. Takes issues.read on it, and org.read at the organization. With If-None-Match and wait, it waits up to wait seconds for that to change before it answers 304, so a client follows it by asking again with the answer's ETag.
+	// (GET /orgs/{org}/issues/{number}/access)
+	GetIssueAccess(ctx context.Context, request GetIssueAccessRequestObject) (GetIssueAccessResponseObject, error)
+	// ShareIssue Gives one of the organization's members, agents or API keys a role on the issue alone, in place of any role it held on it. It gives nothing of the issue's repository, or of its other issues. Takes issues.manage on the issue, and every permission the role gives.
+	// (POST /orgs/{org}/issues/{number}/access)
+	ShareIssue(ctx context.Context, request ShareIssueRequestObject) (ShareIssueResponseObject, error)
+	// UnshareIssue Takes the role a principal holds on the issue itself; takes issues.manage on the issue, and every permission that role gives. What the principal holds on the issue's repository or at the organization still reaches it.
+	// (DELETE /orgs/{org}/issues/{number}/access/{principal})
+	UnshareIssue(ctx context.Context, request UnshareIssueRequestObject) (UnshareIssueResponseObject, error)
+	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, on the issue, its repository or the organization. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/activity)
 	ListIssueActivity(ctx context.Context, request ListIssueActivityRequestObject) (ListIssueActivityResponseObject, error)
-	// ListIssueArtifacts The artifacts on one of the organization's issues, the first attached first, each with whether the issue's readers may open it and what the viewer may do with it. Takes issues.read, at the organization or on the issue's repository. A visitor gets only those they may open. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueArtifacts The artifacts on one of the organization's issues, the first attached first, each with whether the issue's readers may open it and what the viewer may do with it. Takes issues.read, on the issue, its repository or the organization. A visitor gets only those they may open. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/artifacts)
 	ListIssueArtifacts(ctx context.Context, request ListIssueArtifactsRequestObject) (ListIssueArtifactsResponseObject, error)
-	// AttachIssueArtifact Puts one of the organization's artifacts on one of its issues, for the viewer, who says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write, at the organization or on the issue's repository, and artifacts.read on the artifact, or artifacts.manage to attach it open. Each issue has its own answer, and one open issue is enough to open the artifact. An artifact on the issue already answers 409 artifact.already_attached.
+	// AttachIssueArtifact Puts one of the organization's artifacts on one of its issues, for the viewer, who says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write, on the issue, its repository or the organization, and artifacts.read on the artifact, or artifacts.manage to attach it open. Each issue has its own answer, and one open issue is enough to open the artifact. An artifact on the issue already answers 409 artifact.already_attached.
 	// (POST /orgs/{org}/issues/{number}/artifacts)
 	AttachIssueArtifact(ctx context.Context, request AttachIssueArtifactRequestObject) (AttachIssueArtifactResponseObject, error)
-	// DetachIssueArtifact Takes an artifact off one of the organization's issues, which ends the access the issue gave to it. The artifact stays its owner's. Takes issues.write, at the organization or on the issue's repository. The change names the ETag it was decided on in If-Match; without it, the answer is 428.
+	// DetachIssueArtifact Takes an artifact off one of the organization's issues, which ends the access the issue gave to it. The artifact stays its owner's. Takes issues.write, on the issue, its repository or the organization. The change names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/issues/{number}/artifacts/{artifactID})
 	DetachIssueArtifact(ctx context.Context, request DetachIssueArtifactRequestObject) (DetachIssueArtifactResponseObject, error)
 	// UpdateIssueArtifact Opens an artifact on one of the organization's issues to everyone who can read the issue, or closes it, as a JSON merge patch (RFC 7386). Takes issues.read, and artifacts.manage on the artifact. The change names the ETag it was made from in If-Match; without it, the answer is 428. Closing it ends the access through this issue alone: another issue it is open on, its audiences and its roles stay as they are.
 	// (PATCH /orgs/{org}/issues/{number}/artifacts/{artifactID})
 	UpdateIssueArtifact(ctx context.Context, request UpdateIssueArtifactRequestObject) (UpdateIssueArtifactResponseObject, error)
-	// ListIssueBranches The branches linked to one of the organization's issues, the branches that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueBranches The branches linked to one of the organization's issues, the branches that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, on the issue, its repository or the organization, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/branches)
 	ListIssueBranches(ctx context.Context, request ListIssueBranchesRequestObject) (ListIssueBranchesResponseObject, error)
-	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
+	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read, on the issue, its repository or the organization. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/issues/{number}/chat)
 	ListIssueChatThreads(ctx context.Context, request ListIssueChatThreadsRequestObject) (ListIssueChatThreadsResponseObject, error)
-	// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, on the issue, its repository or the organization. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	// (POST /orgs/{org}/issues/{number}/chat/threads)
 	StartIssueChatThread(ctx context.Context, request StartIssueChatThreadRequestObject) (StartIssueChatThreadResponseObject, error)
-	// GetIssueChatThread One of the issue's chat threads, with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository.
+	// GetIssueChatThread One of the issue's chat threads, with its messages in the order they were posted; takes issues.read, on the issue, its repository or the organization.
 	// (GET /orgs/{org}/issues/{number}/chat/threads/{thread})
 	GetIssueChatThread(ctx context.Context, request GetIssueChatThreadRequestObject) (GetIssueChatThreadResponseObject, error)
-	// UpdateIssueChatThread Resolves one of the issue's chat threads, or opens it again; takes issues.write for a thread the viewer started and issues.manage for another's, at the organization or on the issue's repository. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	// UpdateIssueChatThread Resolves one of the issue's chat threads, or opens it again; takes issues.write for a thread the viewer started and issues.manage for another's, on the issue, its repository or the organization. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
 	// (PATCH /orgs/{org}/issues/{number}/chat/threads/{thread})
 	UpdateIssueChatThread(ctx context.Context, request UpdateIssueChatThreadRequestObject) (UpdateIssueChatThreadResponseObject, error)
-	// PostIssueChatMessage Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	// PostIssueChatMessage Posts a message to one of the issue's chat threads for the viewer; takes issues.write, on the issue, its repository or the organization. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	// (POST /orgs/{org}/issues/{number}/chat/threads/{thread}/messages)
 	PostIssueChatMessage(ctx context.Context, request PostIssueChatMessageRequestObject) (PostIssueChatMessageResponseObject, error)
-	// DeleteIssueChatMessage Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it; takes issues.write for the viewer's own and issues.manage for another's, at the organization or on the issue's repository. The deletion names the message's ETag in If-Match; without it, the answer is 428.
+	// DeleteIssueChatMessage Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it; takes issues.write for the viewer's own and issues.manage for another's, on the issue, its repository or the organization. The deletion names the message's ETag in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	DeleteIssueChatMessage(ctx context.Context, request DeleteIssueChatMessageRequestObject) (DeleteIssueChatMessageResponseObject, error)
-	// GetIssueChatMessage One of the messages of one of the issue's chat threads; takes issues.read, at the organization or on the issue's repository.
+	// GetIssueChatMessage One of the messages of one of the issue's chat threads; takes issues.read, on the issue, its repository or the organization.
 	// (GET /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	GetIssueChatMessage(ctx context.Context, request GetIssueChatMessageRequestObject) (GetIssueChatMessageResponseObject, error)
-	// EditIssueChatMessage Changes the body of one of the viewer's messages; takes issues.write, at the organization or on the issue's repository, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
+	// EditIssueChatMessage Changes the body of one of the viewer's messages; takes issues.write, on the issue, its repository or the organization, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	EditIssueChatMessage(ctx context.Context, request EditIssueChatMessageRequestObject) (EditIssueChatMessageResponseObject, error)
-	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, at the organization or on the issue's repository, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, on the issue, its repository or the organization, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	// (GET /orgs/{org}/issues/{number}/chat/updates)
 	ListIssueChatUpdates(ctx context.Context, request ListIssueChatUpdatesRequestObject) (ListIssueChatUpdatesResponseObject, error)
 	// CreateIssueFileUpload Makes an upload password, for a client that can't send a file with the credential it calls with, such as an agent whose tools carry only text: one use of it adds the file it names to the issue, with the answer it was made with, as addIssueFile adds one. It answers the address to send the file to, uploadIssueFile's, and the password, shown once. The upload acts as the caller, through the credential they called with, and checks again what the file takes. The password ends an hour after it was made, and sooner when that credential does. Takes issues.write. Without openToReaders, the answer is 400 artifact.open_to_readers_required, and one the organization has no room for 409 limit.artifacts.
@@ -70244,13 +70796,13 @@ type StrictServerInterface interface {
 	// PlaceIssueInEpic Places an issue in the order of the epic it is in, right before or right after another issue of the epic, for the viewer. number is the epic's, and other the issue's. Takes issues.write on the epic, and the viewer reads both issues. The order is the epic's, the same for everyone: listIssues lists the epic's issues in it when it is asked for no sort. Placing an issue where it stands changes nothing. An issue or a neighbour outside the epic answers 400 place.outside_epic, and a number that names an issue, not an epic, 400 epic.invalid. A number that names nothing the viewer reads answers 404 issue.not_found.
 	// (PUT /orgs/{org}/issues/{number}/order/{other})
 	PlaceIssueInEpic(ctx context.Context, request PlaceIssueInEpicRequestObject) (PlaceIssueInEpicResponseObject, error)
-	// ListIssueRelations The relations of one of the organization's issues to its other issues, each named as this issue shows it: by name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes issues.read, at the organization or on the issue's repository, and lists only the relations to issues the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueRelations The relations of one of the organization's issues to its other issues, each named as this issue shows it: by name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes issues.read, on the issue, its repository or the organization, and lists only the relations to issues the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/relations)
 	ListIssueRelations(ctx context.Context, request ListIssueRelationsRequestObject) (ListIssueRelationsResponseObject, error)
-	// RemoveIssueRelation Removes the relation that one of the organization's issues has to another, named kind in this issue's words, for the viewer. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; removing duplicated_by takes issues.write on the other issue too. Removing a duplicates relation moves the duplicate to Backlog. Issues that don't relate so answer 204 too.
+	// RemoveIssueRelation Removes the relation that one of the organization's issues has to another, named kind in this issue's words, for the viewer. Takes issues.write, on the issue, its repository or the organization, and reading the other issue; removing duplicated_by takes issues.write on the other issue too. Removing a duplicates relation moves the duplicate to Backlog. Issues that don't relate so answer 204 too.
 	// (DELETE /orgs/{org}/issues/{number}/relations/{kind}/{other})
 	RemoveIssueRelation(ctx context.Context, request RemoveIssueRelationRequestObject) (RemoveIssueRelationResponseObject, error)
-	// AddIssueRelation Relates one of the organization's issues to another as kind says, in this issue's words, for the viewer. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; duplicated_by takes issues.write on the other issue too, whose status it changes. Two issues have one relation at most: the same relation again changes nothing, and another one answers 409 relation.exists. duplicates makes this issue a Duplicate, which closes it, and duplicated_by makes the other one. A duplicate points at the original: 409 relation.duplicate_of_duplicate when the original is itself a duplicate, relation.already_duplicate when the duplicate duplicates another issue already, and relation.has_duplicates when other issues duplicate it. An issue never relates to itself: 400 relation.self.
+	// AddIssueRelation Relates one of the organization's issues to another as kind says, in this issue's words, for the viewer. Takes issues.write, on the issue, its repository or the organization, and reading the other issue; duplicated_by takes issues.write on the other issue too, whose status it changes. Two issues have one relation at most: the same relation again changes nothing, and another one answers 409 relation.exists. duplicates makes this issue a Duplicate, which closes it, and duplicated_by makes the other one. A duplicate points at the original: 409 relation.duplicate_of_duplicate when the original is itself a duplicate, relation.already_duplicate when the duplicate duplicates another issue already, and relation.has_duplicates when other issues duplicate it. An issue never relates to itself: 400 relation.self.
 	// (PUT /orgs/{org}/issues/{number}/relations/{kind}/{other})
 	AddIssueRelation(ctx context.Context, request AddIssueRelationRequestObject) (AddIssueRelationResponseObject, error)
 	// ListJoinRequests The requests to join the organization that wait, oldest first; takes org.members.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -70265,7 +70817,7 @@ type StrictServerInterface interface {
 	// DeclineJoinRequest Declines a request that waits; takes org.members.manage.
 	// (POST /orgs/{org}/join-requests/{id}/decline)
 	DeclineJoinRequest(ctx context.Context, request DeclineJoinRequestRequestObject) (DeclineJoinRequestResponseObject, error)
-	// ListLabels The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403.
+	// ListLabels The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, on any issue, any repository or the organization. A visitor is refused with 403.
 	// (GET /orgs/{org}/labels)
 	ListLabels(ctx context.Context, request ListLabelsRequestObject) (ListLabelsResponseObject, error)
 	// CreateLabel Creates a label in the organization, named unlike its others whatever their case; takes issues.manage at the organization.
@@ -70274,7 +70826,7 @@ type StrictServerInterface interface {
 	// DeleteLabel Deletes one of the organization's labels, which takes it off every issue; takes issues.manage at the organization. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/labels/{label})
 	DeleteLabel(ctx context.Context, request DeleteLabelRequestObject) (DeleteLabelResponseObject, error)
-	// GetLabel One of the organization's labels; takes issues.read, at the organization or on one of its repositories. A visitor is refused with 403.
+	// GetLabel One of the organization's labels; takes issues.read, on any issue, any repository or the organization. A visitor is refused with 403.
 	// (GET /orgs/{org}/labels/{label})
 	GetLabel(ctx context.Context, request GetLabelRequestObject) (GetLabelResponseObject, error)
 	// UpdateLabel Changes the fields the merge patch (RFC 7396) names of one of the organization's labels, which its issues then show; takes issues.manage at the organization. The change names the ETag it was made from in If-Match; without it, the answer is 428.
@@ -70480,10 +71032,10 @@ type StrictServerInterface interface {
 	// ListBranchIssues The issues the branch works on: those it fixes first, then those it is part of, each by number. Takes repo.read and lists only the issues the viewer reads. main works on none. A branch only Cobranch writes isn't found (404, branch.not_found). With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/branches/{branch}/issues)
 	ListBranchIssues(ctx context.Context, request ListBranchIssuesRequestObject) (ListBranchIssuesResponseObject, error)
-	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
+	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, on the issue, its repository or the organization, and repo.read on the branch's. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
 	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	UnlinkBranch(ctx context.Context, request UnlinkBranchRequestObject) (UnlinkBranchResponseObject, error)
-	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid. An epic takes no branch: 400 issue.epic.
+	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, on the issue, its repository or the organization, and repo.read on the branch's. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid. An epic takes no branch: 400 issue.epic.
 	// (PUT /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	LinkBranch(ctx context.Context, request LinkBranchRequestObject) (LinkBranchResponseObject, error)
 	// RunJob Starts a job that the branch's head declares with a manual trigger, at that head, for the viewer; takes jobs.run. A job without a manual trigger answers 409 job.not_manual, and one whose run at the head hasn't ended 409 run.active.
@@ -70836,7 +71388,7 @@ type StrictServerInterface interface {
 	// AssignTask Assigns a task to one of the organization's agents, queued until the controller runs it; whatever it does is capped by the assigner's permissions as they are when it acts. Takes agents.assign, and repo.read on the repository it names. An agent assigns no tasks. A repository's agent works in its repository alone (400 agent.elsewhere), and a retired one takes none (400 agent.retired).
 	// (POST /orgs/{org}/tasks)
 	AssignTask(ctx context.Context, request AssignTaskRequestObject) (AssignTaskResponseObject, error)
-	// GetTask One of the organization's tasks by its number; takes org.read, repo.read on the repository it names, and issues.read for an issue's task, at the organization or on the issue's repository.
+	// GetTask One of the organization's tasks by its number; takes org.read, repo.read on the repository it names, and issues.read for an issue's task, on the issue, its repository or the organization.
 	// (GET /orgs/{org}/tasks/{number})
 	GetTask(ctx context.Context, request GetTaskRequestObject) (GetTaskResponseObject, error)
 	// CancelTask Cancels one of the organization's tasks that hasn't ended; takes being its assigner, or org.principals.manage. A task that has ended answers 409 task.ended; If-Match, when given, refuses with 412 a change made meanwhile.
@@ -73964,6 +74516,96 @@ func (sh *strictHandler) UpdateIssue(w http.ResponseWriter, r *http.Request, org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateIssueResponseObject); ok {
 		if err := validResponse.VisitUpdateIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIssueAccess operation middleware
+func (sh *strictHandler) GetIssueAccess(w http.ResponseWriter, r *http.Request, org Org, number Number, params GetIssueAccessParams) {
+	var request GetIssueAccessRequestObject
+
+	request.Org = org
+	request.Number = number
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetIssueAccess(ctx, request.(GetIssueAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIssueAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIssueAccessResponseObject); ok {
+		if err := validResponse.VisitGetIssueAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ShareIssue operation middleware
+func (sh *strictHandler) ShareIssue(w http.ResponseWriter, r *http.Request, org Org, number Number) {
+	var request ShareIssueRequestObject
+
+	request.Org = org
+	request.Number = number
+
+	var body ShareIssueJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ShareIssue(ctx, request.(ShareIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ShareIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ShareIssueResponseObject); ok {
+		if err := validResponse.VisitShareIssueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnshareIssue operation middleware
+func (sh *strictHandler) UnshareIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, principalID PrincipalID) {
+	var request UnshareIssueRequestObject
+
+	request.Org = org
+	request.Number = number
+	request.PrincipalID = principalID
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UnshareIssue(ctx, request.(UnshareIssueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnshareIssue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnshareIssueResponseObject); ok {
+		if err := validResponse.VisitUnshareIssueResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
