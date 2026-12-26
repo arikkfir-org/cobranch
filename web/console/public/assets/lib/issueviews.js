@@ -320,8 +320,8 @@ function rankOf(property, g) {
 }
 
 // knownGroups are every group a grouping by property may hold, each without issues: the statuses, priorities and
-// estimates, and the organization's members and agents, labels, open epics and repositories (only the one a repository's
-// tab is about), each with none.
+// estimates, and the organization's members and agents, labels, open epics, each with none, and repositories (only the one
+// a repository's tab is about), without none, since every issue belongs to one.
 function knownGroups(property, choices, repositoryID) {
   const none = { value: "none", count: 0 };
   const people = [...choices.members.map((m) => ({ value: m.userID, count: 0, principal: { id: m.userID, displayName: m.displayName } })),
@@ -333,8 +333,7 @@ function knownGroups(property, choices, repositoryID) {
     case "assignee": case "creator": return [...people, none];
     case "labels": return [...choices.labels.map((l) => ({ value: l.id, count: 0, label: l })), none];
     case "epic": return [...choices.epics.filter((e) => e.open).map((e) => ({ value: String(e.number), count: 0, epic: e })), none];
-    case "repository": return [...choices.repositories.filter((r) => !repositoryID || r.id === repositoryID).map((r) => ({ value: r.id, count: 0, repository: r })),
-      ...(repositoryID ? [] : [none])];
+    case "repository": return [...choices.repositories.filter((r) => !repositoryID || r.id === repositoryID).map((r) => ({ value: r.id, count: 0, repository: r }))];
   }
   return [];
 }
@@ -401,11 +400,12 @@ const patchesOf = {
 
 // movedIssue is what dropping issue's card changes, from the cell of groups from to the cell of groups to, the column's
 // and then the lane's on a board grouped by groupBy: the issue as it will be, and the merge patch that makes it so. It is
-// null for a drop that changes nothing, for one on another creator's lane, since nobody changes who created an issue, and for
-// an epic's on another epic, since an epic is in none.
+// null for a drop that changes nothing, for one on another creator's lane, since nobody changes who created an issue, for
+// an epic's on another epic, since an epic is in none, and for one on No repository, since every issue belongs to one.
 export function movedIssue(issue, groupBy, from, to) {
   const changed = groupBy.filter((p, n) => from[n].value !== to[n].value);
-  if (!changed.length || changed.includes("creator") || (issue.kind === "epic" && changed.includes("epic"))) return null;
+  if (!changed.length || changed.includes("creator") || (issue.kind === "epic" && changed.includes("epic")) ||
+    (changed.includes("repository") && to[groupBy.indexOf("repository")].value === "none")) return null;
   const moved = changed.reduce((i, p) => ({ ...i, ...valuesOfGroup[p](i, to[groupBy.indexOf(p)], from[groupBy.indexOf(p)]) }), issue);
   return { issue: moved, patch: Object.assign({}, ...changed.map((p) => patchesOf[p](moved))) };
 }

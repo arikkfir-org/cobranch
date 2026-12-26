@@ -37,7 +37,7 @@ func newAskFixture(t *testing.T) *askFixture {
 	f.o.Grant(f.reader, auth.RoleGuest, auth.ScopeOrganization, f.org)
 	f.o.Grant(f.reader, auth.RoleReader, auth.ScopeRepository, f.repo)
 	f.feature = f.store.SetBranch(chats.Subject{OrgID: f.org, RepoID: f.repo, Branch: "feature", Head: sha(2), OrgSlug: "acme", RepoSlug: "website"})
-	f.issue = f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 7, IssueIdentifier: "ACME-7", OrgSlug: "acme"})
+	f.issue = f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 7, IssueIdentifier: "ACME-7", IssueRepoID: f.repo, OrgSlug: "acme"})
 	f.tasks.Repos[f.repo] = agentstest.Repository{Org: f.org, Slug: "website"}
 	f.tasks.Branches[f.feature.BranchID] = agentstest.Branch{Repo: f.repo, Name: "feature"}
 	f.tasks.Names[f.mem.ID] = "Mem"
@@ -143,6 +143,8 @@ func TestAskRefused(t *testing.T) {
 			agent: func(f *askFixture) uuid.UUID { return f.scout }, wantErr: invalid("ask.unreadable")},
 		{name: "an agent that can't read the issues", kind: chats.KindIssue, viewer: func(f *askFixture) chats.Viewer { return f.mem },
 			agent: func(f *askFixture) uuid.UUID { return f.scout }, wantErr: invalid("ask.unreadable")},
+		{name: "an agent that reads the issue's chat but can't post there", kind: chats.KindIssue, viewer: func(f *askFixture) chats.Viewer { return f.mem },
+			agent: func(f *askFixture) uuid.UUID { return f.reader }, wantErr: invalid("ask.readonly")},
 		{name: "an agent that reads the branch's chat but can't post there", kind: chats.KindBranch, viewer: func(f *askFixture) chats.Viewer { return f.mem },
 			agent: func(f *askFixture) uuid.UUID { return f.reader }, wantErr: invalid("ask.readonly")},
 	}

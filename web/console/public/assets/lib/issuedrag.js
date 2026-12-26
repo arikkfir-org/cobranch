@@ -8,8 +8,8 @@ import { moveItem } from "./issuegroups.js";
 import { placeAmong } from "./issueviews.js";
 
 // handOrdered is whether the viewer may drag the issues layout t shows into an order: those of an epic, without a sort,
-// for a viewer with issues.write.
-export const handOrdered = (t) => Boolean(t.epic) && !t.shown.sort.length && t.can("issues.write");
+// for a viewer with issues.write on the epic.
+export const handOrdered = (t) => Boolean(t.epic) && !t.shown.sort.length && t.can("issues.write", t.epic);
 
 // placeIn is the place in a group that a drop at y gives the issue of number (placeAmong), null where layout t takes none.
 export const placeIn = (t, leaf, number, y) => (handOrdered(t) ? placeAmong([...leaf.items].map(([other, { el }]) => {

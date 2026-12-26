@@ -102,15 +102,17 @@ type Store interface {
 // Renderer renders an issue's description, as the code browsing design renders a repository's Markdown.
 type Renderer = code.Renderer
 
-// The permissions issues take, at the organization.
+// The permissions issues take. Reading, writing and managing are held at the organization, for every issue, or on a
+// repository, for its issues (https://cobranch.app/kfirs/cobranch/blob/main/docs/cobranch/designs/issue-access.mdx).
 const (
-	// PermRead reads the organization's issues and their activity.
+	// PermRead reads issues and their activity.
 	PermRead = "issues.read"
 	// PermWrite creates issues and changes any of their fields.
 	PermWrite = "issues.write"
-	// PermManage deletes issues, and manages the organization's labels.
+	// PermManage deletes issues. At the organization, it also manages the labels and other people's shared views.
 	PermManage = "issues.manage"
-	// PermImport brings in issues from elsewhere, whose creators and comments' authors it names.
+	// PermImport brings in issues from elsewhere, whose creators and comments' authors it names. It is held at the
+	// organization alone.
 	PermImport = "issues.import"
 )
 
@@ -157,9 +159,9 @@ func (s *Service) require(ctx context.Context, v Viewer, orgID uuid.UUID, permis
 	return nil
 }
 
-// reach is which of an organization's issues a viewer reads: every one, attached to a repository or not, when it
-// holds issues.read at the organization, and otherwise those attached to the repositories where it holds it, such as
-// a public repository's.
+// reach is the organization's issues that one of a viewer's permissions covers: every one, with a repository or
+// without, when it is held at the organization, and otherwise those of the repositories where it is held, such as a
+// public repository's. Which permission it is depends on who made it: reaches answers what a viewer reads.
 type reach struct {
 	everyIssue bool
 	repoIDs    []uuid.UUID
@@ -179,6 +181,14 @@ func (r reach) coversRepository(repoID uuid.UUID) bool {
 	return r.everyIssue || (repoID != uuid.Nil && slices.Contains(r.repoIDs, repoID))
 }
 
+// repositories are the repositories r is limited to; nil when it covers every issue.
+func (r reach) repositories() []uuid.UUID {
+	if r.everyIssue {
+		return nil
+	}
+	return r.repoIDs
+}
+
 // marked is issue with the open issues that block it, its epic and an epic's progress as a viewer who reaches r sees
 // them: by the issues in r.
 func marked(issue Issue, r reach) Issue {
@@ -195,6 +205,25 @@ func marked(issue Issue, r reach) Issue {
 	return issue
 }
 
+// ViewerPermissions lists which of issues.read, issues.write and issues.manage v holds at the organization or on at least
+// one of its repositories, so a client knows whether to offer the organization's issues, and a new one, before it asks
+// for either. It takes org.view.
+func (s *Service) ViewerPermissions(ctx context.Context, v Viewer, orgID uuid.UUID) ([]string, error) {
+	ctx, span := tracer.Start(ctx, "issues.Service.ViewerPermissions")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
+	permissions := []string{}
+	for _, permission := range []string{PermRead, PermWrite, PermManage} {
+		switch _, err := s.reachOf(ctx, v, orgID, permission); {
+		case err == nil:
+			permissions = append(permissions, permission)
+		case !errors.Is(err, auth.ErrForbidden):
+			return nil, recordFailure(span, "reading what the viewer may do with the issues", err)
+		}
+	}
+	return permissions, nil
+}
+
 // reachOrNone is reaches for a viewer who changed an issue: it answers no issues, instead of auth.ErrForbidden, for one
 // who reads none.
 func (s *Service) reachOrNone(ctx context.Context, v Viewer, orgID uuid.UUID) (reach, error) {
@@ -205,9 +234,14 @@ func (s *Service) reachOrNone(ctx context.Context, v Viewer, orgID uuid.UUID) (r
 	return r, err
 }
 
-// reaches is which of the organization's issues v reads: orgs.ErrNotFound without org.view, as require answers, and
-// auth.ErrForbidden when v holds issues.read neither at the organization nor on any of its repositories.
+// reaches is which of the organization's issues v reads, as reachOf answers it for issues.read.
 func (s *Service) reaches(ctx context.Context, v Viewer, orgID uuid.UUID) (reach, error) {
+	return s.reachOf(ctx, v, orgID, PermRead)
+}
+
+// reachOf is which of the organization's issues v's permission covers: orgs.ErrNotFound without org.view, as require
+// answers, and auth.ErrForbidden when v holds it neither at the organization nor on any of its repositories.
+func (s *Service) reachOf(ctx context.Context, v Viewer, orgID uuid.UUID, permission string) (reach, error) {
 	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
 	if err != nil {
 		return reach{}, fmt.Errorf("reading the viewer's permissions: %w", err)
@@ -215,17 +249,48 @@ func (s *Service) reaches(ctx context.Context, v Viewer, orgID uuid.UUID) (reach
 	switch {
 	case !slices.Contains(permissions, orgs.PermView):
 		return reach{}, orgs.ErrNotFound
-	case slices.Contains(permissions, PermRead):
+	case slices.Contains(permissions, permission):
 		return reach{everyIssue: true}, nil
 	}
-	ids, err := s.authz.Repositories(ctx, v.ID, orgID, PermRead)
+	ids, err := s.authz.Repositories(ctx, v.ID, orgID, permission)
 	if err != nil {
-		return reach{}, fmt.Errorf("listing the repositories whose issues the viewer reads: %w", err)
+		return reach{}, fmt.Errorf("listing the repositories where the viewer holds %s: %w", permission, err)
 	}
 	if len(ids) == 0 {
-		return reach{}, fmt.Errorf("%w: %s at the organization or on one of its repositories", auth.ErrForbidden, PermRead)
+		return reach{}, fmt.Errorf("%w: %s at the organization or on one of its repositories", auth.ErrForbidden, permission)
 	}
 	return reach{repoIDs: ids}, nil
+}
+
+// allowed finds the organization's issue of number for a change that takes permission on it, with what v reads. It
+// answers ErrNotFound for an issue v neither may change so nor reads, as for one that isn't there, and
+// auth.ErrForbidden for one v only reads, and for any at all when v holds permission nowhere in the organization.
+func (s *Service) allowed(ctx context.Context, v Viewer, orgID uuid.UUID, number int, permission string) (Issue, reach, error) {
+	permitted, err := s.reachOf(ctx, v, orgID, permission)
+	if err != nil {
+		return Issue{}, reach{}, err
+	}
+	r, err := s.reachOrNone(ctx, v, orgID)
+	if err != nil {
+		return Issue{}, reach{}, err
+	}
+	issue, err := s.store.Get(ctx, orgID, number)
+	if err != nil {
+		return Issue{}, reach{}, wrap("finding the issue", err)
+	}
+	return issue, r, refusal(issue, permission, permitted, r)
+}
+
+// refusal is why a viewer whose permission covers permitted, and who reads r, may not use it on issue; nil when they
+// may.
+func refusal(issue Issue, permission string, permitted, r reach) error {
+	switch {
+	case permitted.covers(issue):
+		return nil
+	case r.covers(issue):
+		return fmt.Errorf("%w: %s on the repository of %s", auth.ErrForbidden, permission, issue.Identifier())
+	}
+	return ErrNotFound
 }
 
 // readable lists the organization's repositories v reads.
@@ -335,12 +400,13 @@ func (s *Service) descriptionHTML(ctx context.Context, orgID uuid.UUID, orgSlug,
 }
 
 // Create creates an issue in the organization, or an epic, numbered after its last, created by v; it takes
-// issues.write, repo.read on the repository it is about, and reading the epic it is in.
+// issues.write on the repository it belongs to, or at the organization, and reading the epic it is in. Whom it is
+// assigned to reads the repository's issues.
 func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Input) (Issue, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Create")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
-	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
+	if _, err := s.reachOf(ctx, v, orgID, PermWrite); err != nil {
 		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
 	in, err := Validate(in)
@@ -351,7 +417,7 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Inpu
 	if err != nil {
 		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
-	issue, err := s.issueFrom(ctx, v, orgID, in, r)
+	issue, err := s.issueFrom(ctx, v, orgID, in, PermWrite, r)
 	if err != nil {
 		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
@@ -371,9 +437,9 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Inpu
 	return s.rendered(ctx, shown(marked(storedIssue, r), readable))
 }
 
-// issueFrom is the issue in makes in the organization, created now by v, who reaches r: with a new ID and no number, and with whom and
-// what in names, each checked.
-func (s *Service) issueFrom(ctx context.Context, v Viewer, orgID uuid.UUID, in Input, r reach) (Issue, error) {
+// issueFrom is the issue in makes in the organization, created now by v, who reaches r and holds repoPermission on its
+// repository: with a new ID and no number, and with whom and what in names, each checked.
+func (s *Service) issueFrom(ctx context.Context, v Viewer, orgID uuid.UUID, in Input, repoPermission string, r reach) (Issue, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return Issue{}, fmt.Errorf("making an ID: %w", err)
@@ -384,10 +450,13 @@ func (s *Service) issueFrom(ctx context.Context, v Viewer, orgID uuid.UUID, in I
 	if in.Status.Closed() {
 		issue.ClosedAt = &now
 	}
+	if issue.Repository, err = s.repository(ctx, v, orgID, in.RepositoryID, repoPermission); err != nil {
+		return Issue{}, err
+	}
 	if issue.Assignee, err = s.assignee(ctx, orgID, in.AssigneeID); err != nil {
 		return Issue{}, err
 	}
-	if issue.Repository, err = s.repository(ctx, v, orgID, in.RepositoryID); err != nil {
+	if err := s.checkAssigneeReads(ctx, issue); err != nil {
 		return Issue{}, err
 	}
 	if issue.Labels, err = s.issueLabels(ctx, orgID, in.LabelIDs); err != nil {
@@ -415,13 +484,37 @@ func (s *Service) assignee(ctx context.Context, orgID, id uuid.UUID) (*Principal
 	return &p, nil
 }
 
-// repository is the organization's repository id names, which v reads, or nil for uuid.Nil; any other is a
-// *orgs.ValidationError.
-func (s *Service) repository(ctx context.Context, v Viewer, orgID, id uuid.UUID) (*Repository, error) {
-	if id == uuid.Nil {
-		return nil, nil
+// checkAssigneeReads refuses an issue whose assignee may not read it, with a *orgs.ValidationError.
+func (s *Service) checkAssigneeReads(ctx context.Context, issue Issue) error {
+	if issue.Assignee == nil {
+		return nil
 	}
-	invalid := &orgs.ValidationError{Field: "repositoryID", Code: "repository.invalid", Message: "not a repository of this organization that you read"}
+	scope, scopeID, where := auth.ScopeOrganization, issue.OrgID, "that belong to no repository"
+	if issue.Repository != nil {
+		scope, scopeID, where = auth.ScopeRepository, issue.Repository.ID, "of this repository"
+	}
+	reads, err := s.authz.Granted(ctx, issue.Assignee.ID, PermRead, scope, scopeID)
+	if err != nil {
+		return fmt.Errorf("reading whether the assignee reads the issue: %w", err)
+	}
+	if !reads {
+		return &orgs.ValidationError{Field: "assigneeID", Code: "assignee.unreadable",
+			Message: fmt.Sprintf("%s may not read the issues %s: give them a role that does, or assign someone else", issue.Assignee.DisplayName, where)}
+	}
+	return nil
+}
+
+// errRepositoryRequired refuses an issue without a repository: whoever may read issues there may read it.
+var errRepositoryRequired = &orgs.ValidationError{Field: "repositoryID", Code: "repository.required", Message: "an issue belongs to a repository: name one"}
+
+// repository is the organization's repository id names, on which v holds permission; none, or any other, is a
+// *orgs.ValidationError.
+func (s *Service) repository(ctx context.Context, v Viewer, orgID, id uuid.UUID, permission string) (*Repository, error) {
+	if id == uuid.Nil {
+		return nil, errRepositoryRequired
+	}
+	invalid := &orgs.ValidationError{Field: "repositoryID", Code: "repository.invalid",
+		Message: "not a repository of this organization on which you hold " + permission}
 	r, err := s.store.Repository(ctx, orgID, id)
 	if errors.Is(err, ErrNotFound) {
 		return nil, invalid
@@ -433,7 +526,7 @@ func (s *Service) repository(ctx context.Context, v Viewer, orgID, id uuid.UUID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the viewer's permissions on the repository: %w", err)
 	}
-	if !slices.Contains(permissions, repos.PermRead) {
+	if !slices.Contains(permissions, permission) {
 		return nil, invalid
 	}
 	return &r, nil

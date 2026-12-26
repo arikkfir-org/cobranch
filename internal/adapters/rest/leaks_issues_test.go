@@ -11,7 +11,7 @@ import (
 
 // TestVisitorsReadIssues checks what a visitor, and someone signed in who belongs to neither organization, read of
 // Acme's issues through the API: those attached to website, with their activity, branches and relations, but not
-// those attached to handbook or to no repository, nor Globex's, nor the organization's labels; and that they change
+// those attached to handbook, nor Globex's, nor the organization's labels; and that they change
 // none.
 func TestVisitorsReadIssues(t *testing.T) {
 	t.Parallel()
@@ -50,14 +50,15 @@ func TestVisitorsReadIssues(t *testing.T) {
 }
 
 // visitorsReadRelations relates Acme's ACME-1, website's, to ACME-2, website's too, and to ACME-4, handbook's, and
-// checks that a visitor and someone of neither organization read the first relation alone, and a member both.
+// checks that a visitor and someone of neither organization read the first relation alone, as website's Developer does, and the Owner
+// both.
 func visitorsReadRelations(t *testing.T, s *leakStack) {
 	for kind, other := range map[string]int{"blocks": 2, "related": 4} {
 		s.Exec(t, `INSERT INTO issue_relations (from_issue_id, to_issue_id, org_id, kind)
 			SELECT i.id, o.id, i.org_id, $1 FROM issues i JOIN issues o ON o.org_id = i.org_id JOIN organizations org ON org.id = i.org_id
 			WHERE org.slug = 'acme' AND i.number = 1 AND o.number = $2`, kind, other)
 	}
-	for caller, want := range map[string][]string{"anyone": {"ACME-2"}, "nia": {"ACME-2"}, "max": {"ACME-2", "ACME-4"}} {
+	for caller, want := range map[string][]string{"anyone": {"ACME-2"}, "nia": {"ACME-2"}, "max": {"ACME-2"}, "olivia": {"ACME-2", "ACME-4"}} {
 		var list struct{ Relations []IssueRelation }
 		decodeInto(t, s.call(caller, http.MethodGet, "/v1/orgs/acme/issues/1/relations"), &list)
 		var identifiers []string
@@ -70,10 +71,11 @@ func visitorsReadRelations(t *testing.T, s *leakStack) {
 	}
 }
 
-// checkVisitorsList checks that a visitor lists website's issues alone, and a member every issue.
+// checkVisitorsList checks that a visitor lists website's issues alone, as website's Developer does, and the Owner
+// every issue.
 func checkVisitorsList(t *testing.T, s *leakStack, acme string) {
 	t.Helper()
-	for _, caller := range []string{"anyone", "nia", "max"} {
+	for _, caller := range []string{"anyone", "nia", "max", "olivia"} {
 		var page struct{ Issues []Issue }
 		decodeInto(t, s.call(caller, http.MethodGet, acme+"/issues"), &page)
 		var numbers []int
@@ -81,7 +83,7 @@ func checkVisitorsList(t *testing.T, s *leakStack, acme string) {
 			numbers = append(numbers, i.Number)
 		}
 		want := []int{8, 7, 3, 2, 1}
-		if caller == "max" {
+		if caller == "olivia" {
 			want = []int{8, 7, 6, 5, 4, 3, 2, 1}
 		}
 		if !slices.Equal(numbers, want) {
@@ -94,7 +96,7 @@ func checkVisitorsList(t *testing.T, s *leakStack, acme string) {
 func checkHiddenRepositoryFilter(t *testing.T, s *leakStack, acme string) {
 	t.Helper()
 	filter := url.QueryEscape(`{"conditions":[{"property":"repository","operator":"is","values":["` + stacktest.Handbook.String() + `"]}]}`)
-	for caller, want := range map[string]int{"anyone": 0, "nia": 0, "max": 2} {
+	for caller, want := range map[string]int{"anyone": 0, "nia": 0, "max": 0, "olivia": 3} {
 		var page struct{ Issues []Issue }
 		decodeInto(t, s.call(caller, http.MethodGet, acme+"/issues?filter="+filter), &page)
 		if len(page.Issues) != want {
@@ -108,14 +110,14 @@ func checkHiddenRepositoryFilter(t *testing.T, s *leakStack, acme string) {
 func checkHiddenRelationFilter(t *testing.T, s *leakStack, acme string) {
 	t.Helper()
 	var hidden Issue
-	decodeInto(t, s.call("max", http.MethodGet, acme+"/issues/4"), &hidden)
+	decodeInto(t, s.call("olivia", http.MethodGet, acme+"/issues/4"), &hidden)
 	for _, tc := range []struct {
 		filter string
 		want   map[string][]int
 	}{
 		{`{"conditions":[{"property":"relations","operator":"is","values":["` + hidden.Id.String() + `"]}]}`,
-			map[string][]int{"anyone": nil, "nia": nil, "max": {1}}},
-		{`{"conditions":[{"property":"relations","operator":"is_set"}]}`, map[string][]int{"anyone": {2, 1}, "nia": {2, 1}, "max": {4, 2, 1}}},
+			map[string][]int{"anyone": nil, "nia": nil, "olivia": {1}}},
+		{`{"conditions":[{"property":"relations","operator":"is_set"}]}`, map[string][]int{"anyone": {2, 1}, "nia": {2, 1}, "olivia": {4, 2, 1}}},
 	} {
 		for caller, want := range tc.want {
 			var page struct{ Issues []Issue }

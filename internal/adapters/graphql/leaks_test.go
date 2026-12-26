@@ -31,8 +31,8 @@ func TestMain(m *testing.M) {
 type leakStack struct {
 	*stacktest.Stack
 	handler http.Handler
-	// tokens are the bearer tokens of the callers, by name: Nia, who belongs to no organization, and Max, a Member of
-	// Acme and Globex's Owner. A caller not named here has no credential.
+	// tokens are the bearer tokens of the callers, by name: Nia, who belongs to no organization, Max, a Member of
+	// Acme and Globex's Owner, and Olivia, Acme's Owner. A caller not named here has no credential.
 	tokens map[string]string
 	// archived are website's archived branches.
 	archived stacktest.Archived
@@ -43,7 +43,7 @@ func newLeakStack(t *testing.T) *leakStack {
 	t.Helper()
 	s := &leakStack{Stack: stacktest.New(t)}
 	s.archived = s.PushCode(t)
-	s.tokens = map[string]string{"nia": s.Token(t, stacktest.Nia), "max": s.Token(t, stacktest.Max)}
+	s.tokens = map[string]string{"nia": s.Token(t, stacktest.Nia), "max": s.Token(t, stacktest.Max), "olivia": s.Token(t, stacktest.Olivia)}
 	s.handler = server.Authenticate("cobranch-session", s.Sessions, "", NewHandler("v1", "", s.Sessions, s.Orgs, s.Repos, s.Code, s.Issues, s.Chats,
 		s.Agents, s.Secrets, s.Mirrors, s.Publication, s.Artifacts, s.Overview))
 	return s
@@ -108,8 +108,8 @@ func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 		})
 	}
 	t.Run("a visitor holds what everyone does", func(t *testing.T) {
-		got := s.query(t, "anyone", acme(`viewerPermissions membershipRoleID repositories { slug viewerPermissions }`))
-		want := map[string]any{"viewerPermissions": []any{"org.view"}, "membershipRoleID": nil,
+		got := s.query(t, "anyone", acme(`viewerPermissions viewerIssuePermissions membershipRoleID repositories { slug viewerPermissions }`))
+		want := map[string]any{"viewerPermissions": []any{"org.view"}, "viewerIssuePermissions": []any{"issues.read"}, "membershipRoleID": nil,
 			"repositories": []any{map[string]any{"slug": "website", "viewerPermissions": []any{"issues.read", "repo.read"}}}}
 		if len(got.Errors) > 0 || !reflect.DeepEqual(got.Data["organization"], want) {
 			t.Errorf("%+v, want %v alone", got, want)

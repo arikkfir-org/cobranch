@@ -1272,7 +1272,7 @@ type Issue struct {
 	Assignee *IssuePrincipal `json:"assignee,omitempty"`
 	// The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, for a viewer who doesn't read the repository the task works in, and for a visitor, who reads no agent's work.
 	Task *IssueTask `json:"task,omitempty"`
-	// The repository it is about; null for none, and for a viewer who doesn't read it.
+	// The repository it belongs to; null for an older issue that has none, and for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 	// The epic it is in; null for none, for an epic itself, and for a viewer who doesn't read the epic.
 	Epic *IssueEpic `json:"epic,omitempty"`
@@ -1518,10 +1518,10 @@ type IssueInput struct {
 	Priority *IssuePriority `json:"priority,omitempty"`
 	// NONE when left out.
 	Estimate *IssueEstimate `json:"estimate,omitempty"`
-	// One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads.
+	// One of the organization's members who reads the issues of its repository (BAD_USER_INPUT, assignee.unreadable), or one of its agents that does, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads.
 	AssigneeID *string `json:"assigneeID,omitempty"`
-	// One of the organization's repositories, which the viewer reads.
-	RepositoryID *string `json:"repositoryID,omitempty"`
+	// The repository it belongs to, one of the organization's where the viewer holds issues.write, or that they read for an import. Whoever reads the repository's issues reads it.
+	RepositoryID string `json:"repositoryID"`
 	// The number of the epic it is in, one of the organization's that the viewer reads (BAD_USER_INPUT, epic.invalid); refused for an EPIC (epic.nested).
 	EpicNumber *int `json:"epicNumber,omitempty"`
 	// The organization's labels it carries, at most 20.
@@ -1550,7 +1550,7 @@ type IssuePage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// What changes an issue: a field left out keeps its value, and null clears an assignee, a repository or an epic.
+// What changes an issue: a field left out keeps its value, and null clears an assignee or an epic.
 type IssuePatch struct {
 	// 1 to 200 characters on one line, of Markdown.
 	Title *string `json:"title,omitempty"`
@@ -1560,9 +1560,9 @@ type IssuePatch struct {
 	Status   *IssueStatus   `json:"status,omitempty"`
 	Priority *IssuePriority `json:"priority,omitempty"`
 	Estimate *IssueEstimate `json:"estimate,omitempty"`
-	// One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended.
+	// One of the organization's members who reads the issues of its repository (BAD_USER_INPUT, assignee.unreadable), or one of its agents that does, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended.
 	AssigneeID graphql.Omittable[*string] `json:"assigneeID,omitempty"`
-	// One of the organization's repositories, which the viewer reads, or null for none.
+	// The repository it moves to, one of the organization's where the viewer holds issues.write. null is refused (BAD_USER_INPUT, repository.required), since every issue belongs to one.
 	RepositoryID graphql.Omittable[*string] `json:"repositoryID,omitempty"`
 	// The number of the epic it is in from now on, one of the organization's that the viewer reads (BAD_USER_INPUT, epic.invalid), or null for none; refused for an EPIC (epic.nested).
 	EpicNumber graphql.Omittable[*int] `json:"epicNumber,omitempty"`
@@ -1792,7 +1792,7 @@ type Label struct {
 	Color LabelColor `json:"color"`
 	// What it is for, at most 200 characters on one line.
 	Description string `json:"description"`
-	// How many issues carry it.
+	// How many of the issues the viewer reads carry it.
 	Issues    int       `json:"issues"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
@@ -2304,6 +2304,8 @@ type Organization struct {
 	Version int `json:"version"`
 	// The permissions the viewer holds here.
 	ViewerPermissions []string `json:"viewerPermissions"`
+	// Which of issues.read, issues.write and issues.manage the viewer holds here or on at least one of the repositories.
+	ViewerIssuePermissions []string `json:"viewerIssuePermissions"`
 	// The members and the roles they hold; takes org.read.
 	Members []*Member `json:"members"`
 	// The pending invitations; takes org.members.manage.
@@ -2320,9 +2322,9 @@ type Organization struct {
 	Agents []*Agent `json:"agents"`
 	// One of the organization's agents by ID: null unless it is there; takes org.read.
 	Agent *Agent `json:"agent,omitempty"`
-	// A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read: only agent's, those in states, those in repositoryID and those on branchID, live or archived, when they are given (repositoryID and branchID leave out the private tasks of others), from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100.
+	// A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues the viewer doesn't read: only agent's, those in states, those in repositoryID and those on branchID, live or archived, when they are given (repositoryID and branchID leave out the private tasks of others), from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100.
 	Tasks *TaskPage `json:"tasks"`
-	// One of the organization's tasks by number: null unless it is there, the viewer reads the repository it names, and, for an issue's task, holds issues.read; takes org.read.
+	// One of the organization's tasks by number: null unless it is there, the viewer reads the repository it names, and, for an issue's task, holds issues.read at the organization or on the issue's repository; takes org.read.
 	Task *Task `json:"task,omitempty"`
 	// The model providers the organization added, by name; takes org.read. The names of their secrets show to a viewer holding secrets.manage at the organization.
 	ModelProviders []*ModelProvider `json:"modelProviders"`
@@ -2344,7 +2346,7 @@ type Organization struct {
 	Conversation *ChatPage `json:"conversation"`
 	// The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read.
 	IssueKey *string `json:"issueKey,omitempty"`
-	// A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. epicNumber keeps only the issues in one epic, which come in the epic's own order without a sort (placeIssueInEpic). first is 1 to 100.
+	// A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues that belong to them. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues of one repository. epicNumber keeps only the issues in one epic, which come in the epic's own order without a sort (placeIssueInEpic). first is 1 to 100.
 	Issues *IssuePage `json:"issues"`
 	// How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy, repositoryID and epicNumber, and counts only what issues lists. It takes no sort, which changes no count.
 	IssueGroups *IssueGroups `json:"issueGroups"`
@@ -2354,9 +2356,9 @@ type Organization struct {
 	IssueView *IssueView `json:"issueView,omitempty"`
 	// One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository.
 	Issue *Issue `json:"issue,omitempty"`
-	// A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write at the organization, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address.
+	// A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write, at the organization or on any of its repositories, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address.
 	IssueDescriptionPreview *IssueDescriptionPreview `json:"issueDescriptionPreview"`
-	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization.
+	// The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused.
 	Labels []*Label `json:"labels"`
 	// A page of the organization's checks of its own content, what it says of itself, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.manage. Its repositories' checks are theirs. first is 1 to 100.
 	PublicationChecks *PublicationCheckPage `json:"publicationChecks"`
@@ -2372,7 +2374,7 @@ type Organization struct {
 	Secrets []*Secret `json:"secrets"`
 	// What the organization takes of what its limits cap, with the Git data of each of its repositories the viewer reads; takes org.read. The totals count every repository, those the viewer doesn't read too.
 	Usage *OrganizationUsage `json:"usage"`
-	// How the organization's work stands, and what it did over the days from from to to, both included, written as 2026-11-01, in the IANA time zone zone: to is today there when absent, from the first day of to's month, and zone UTC. At most 92 days; takes org.read. Branches and repositories are those the viewer reads, issues show only to a viewer holding issues.read, and the days count every task and job run of the organization, as its usage counts every repository.
+	// How the organization's work stands, and what it did over the days from from to to, both included, written as 2026-11-01, in the IANA time zone zone: to is today there when absent, from the first day of to's month, and zone UTC. At most 92 days; takes org.read. Branches, repositories and issues are those the viewer reads, a viewer who reads no issues gets no count of them, and the days count every task and job run of the organization, as its usage counts every repository.
 	Overview *OrganizationOverview `json:"overview"`
 	// The organization's own webhooks, which get its repositories' events too, never with their headers' values or signing secrets; takes webhooks.manage at the organization.
 	Webhooks []*Webhook `json:"webhooks"`
@@ -2392,7 +2394,7 @@ type OrganizationOverview struct {
 	Repositories int64 `json:"repositories"`
 	// The organization's agents.
 	Agents int64 `json:"agents"`
-	// Its open issues, and those opened in the period, epics left out; null for a viewer who may not read its issues.
+	// Its open issues, and those opened in the period, of those the viewer reads and epics left out; null for a viewer who reads none of its issues.
 	Issues *OverviewIssues `json:"issues,omitempty"`
 	// The live branches, but main, of the repositories the viewer reads that are Ready.
 	ReadyBranches int64 `json:"readyBranches"`

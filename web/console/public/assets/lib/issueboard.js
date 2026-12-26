@@ -12,10 +12,10 @@ import { api } from "./api.js";
 import { h } from "./dom.js";
 import { since, whenExactly } from "./format.js";
 import { icon, principalAvatar } from "./icons.js";
-import { placeIn, placeItem, savePlace, takeDrags } from "./issuedrag.js";
+import { handOrdered, placeIn, placeItem, savePlace, takeDrags } from "./issuedrag.js";
 import { changeIssue, clickedIssue, createGroups, issueAPIPath, issueOf, keyedIssue, leafOf, markSelection, moveItem, placeLeaves, putChildren, selectIssue, selectNone,
   showGroups, stopGroups } from "./issuegroups.js";
-import { blockedByMark, branchHref, duplicateDialog, epicIcon, issueKeyLink, issuePath, labelTag, progressMeter, progressWords, propertyIcon } from "./issues.js";
+import { blockedByMark, branchHref, duplicateDialog, epicIcon, issueKeyLink, issuePath, labelTag, moveDialog, progressMeter, progressWords, propertyIcon } from "./issues.js";
 import { groupLeading } from "./issuetable.js";
 import { alikeProperties, boardOf, groupWord, issueEstimates, issuePriorities, movedCounts, movedIssue, movedPlace, propertyWords } from "./issueviews.js";
 import { go } from "./router.js";
@@ -90,7 +90,7 @@ export function issueCard(t, i, saving = false) {
     saving ? icon("loader-circle", "Saving") : null, shows("assignee") && i.assignee ? principalAvatar(i.assignee) : null].filter(Boolean);
   const properties = t.shown.properties.filter(shows).map((p) => cardProperty(t, i, p)).filter(Boolean);
   const branches = shows("branches") ? i.branches : [];
-  return h("article", { class: "issue-card", "data-number": String(i.number), tabindex: "-1", draggable: t.can("issues.write") && !saving ? "true" : null,
+  return h("article", { class: "issue-card", "data-number": String(i.number), tabindex: "-1", draggable: (t.can("issues.write", i) || handOrdered(t)) && !saving ? "true" : null,
     "aria-busy": saving ? "true" : null },
   head.length ? h("div", { class: "issue-card-head" }, head) : null,
   h("span", { class: "issue-card-title" }, subjectLine(i.title)),
@@ -126,11 +126,13 @@ const cardBranch = (t, b) => h("div", { class: "issue-card-branch" }, branchIcon
     : h("a", { href: branchHref(t.org, b.repository.slug, b.name), "data-nav": "", draggable: "false", title: b.name }, b.name), h("span", {}, branchStages[b.stage]));
 
 // droppedIn is what dropping the card on the cell leaf changes: the issue (movedIssue), its place in the epic (placeIn), or
-// both, or null when the drop would change nothing.
+// both, or null when the drop would change nothing, or an issue that the viewer doesn't hold issues.write on, where it is
+// and where it would go.
 function droppedIn(t, leaf, e) {
   const { issue, leaf: from } = t.drag;
   const move = movedIssue(issue, t.shown.groupBy, from.place, leaf.place);
   if (leaf !== from && !move) return null;
+  if (move && ![issue, move.issue].every((i) => t.can("issues.write", i))) return null;
   const place = placeIn(t, leaf, issue.number, e.clientY);
   return move || place ? { move, place } : null;
 }
@@ -145,11 +147,14 @@ function showOver(t, leaf) {
   t.over = box;
 }
 
-// drop moves the card to the cell it is dropped on, and to its place there.
+// drop moves the card to the cell it is dropped on, and to its place there, once the viewer agreed to move its issue to
+// another repository (moveDialog).
 function drop(t, { leaf, issue }, { leaf: to, move, place }) {
-  if (!move) placeItem(t, leaf, issue.number, place);
-  else if (move.patch.status === "duplicate") markDuplicate(t, issue, move.patch);
-  else moveCard(t, issue, leaf, to, move, place);
+  if (!move) return placeItem(t, leaf, issue.number, place);
+  const { patch } = move;
+  const save = () => { if (patch.status === "duplicate") markDuplicate(t, issue, patch); else moveCard(t, issue, leaf, to, move, place); };
+  if (!patch.repositoryID) return save();
+  moveDialog({ issue, repository: t.choices.repositories.find((r) => r.id === patch.repositoryID), move: save });
 }
 
 // markDuplicate asks which issue a card dropped on Duplicate duplicates, then gives its issue what else patch changes:

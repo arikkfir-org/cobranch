@@ -15,7 +15,8 @@ import (
 	"cobranch.dev/internal/services/repos"
 )
 
-// issueFixture is an organization's issue ACME-7, whose chat holds its comments, and a viewer per built-in
+// issueFixture is an organization's issue ACME-7, of its repository website, whose chat holds its comments, and a
+// viewer per built-in
 // organization role: Oz owns the organization, Mem is a member, Gus a guest; Nia holds nothing there.
 type issueFixture struct {
 	store             *chatstest.Store
@@ -23,6 +24,7 @@ type issueFixture struct {
 	grants            *grants
 	service           *chats.Service
 	org               uuid.UUID
+	website           uuid.UUID
 	issue             chats.Subject
 	oz, mem, gus, nia chats.Viewer
 }
@@ -33,16 +35,18 @@ func newIssueFixture(t *testing.T) *issueFixture {
 	viewer := func(name string) chats.Viewer {
 		return chats.Viewer{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name}}
 	}
-	f := &issueFixture{store: chatstest.NewStore(), notifier: &chatstest.Notifier{}, grants: &grants{o: o}, org: uuid.New(),
+	f := &issueFixture{store: chatstest.NewStore(), notifier: &chatstest.Notifier{}, grants: &grants{o: o}, org: uuid.New(), website: uuid.New(),
 		oz: viewer("Oz"), mem: viewer("Mem"), gus: viewer("Gus"), nia: viewer("Nia")}
 	o.Grant(f.oz.ID, auth.RoleOwner, auth.ScopeOrganization, f.org)
 	o.Grant(f.mem.ID, auth.RoleMember, auth.ScopeOrganization, f.org)
 	o.Grant(f.gus.ID, auth.RoleGuest, auth.ScopeOrganization, f.org)
+	o.Repos[f.website] = f.org
+	o.Grant(f.mem.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website)
 	for _, v := range []chats.Viewer{f.oz, f.mem, f.gus, f.nia} {
 		f.store.Names[v.ID] = v.DisplayName
 	}
 	f.store.Now = now
-	f.issue = f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 7, IssueIdentifier: "ACME-7", OrgSlug: "acme"})
+	f.issue = f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 7, IssueIdentifier: "ACME-7", IssueRepoID: f.website, OrgSlug: "acme"})
 	f.service = chats.NewService(f.store, f.notifier, renderer{}, auth.NewAuthorizer(f.grants))
 	return f
 }
@@ -141,6 +145,12 @@ func TestIssueChanges(t *testing.T) {
 	mem := func(f *issueFixture) chats.Viewer { return f.mem }
 	oz := func(f *issueFixture) chats.Viewer { return f.oz }
 	gus := func(f *issueFixture) chats.Viewer { return f.gus }
+	holding := func(role uuid.UUID) func(f *issueFixture) chats.Viewer {
+		return func(f *issueFixture) chats.Viewer {
+			f.grants.o.Grant(f.gus.ID, role, auth.ScopeRepository, f.website)
+			return f.gus
+		}
+	}
 	tests := []issueOp{
 		{name: "an owner replies", viewer: oz, do: post},
 		{name: "a guest replies", viewer: gus, do: post, wantErr: auth.ErrForbidden},
@@ -150,6 +160,14 @@ func TestIssueChanges(t *testing.T) {
 		{name: "an owner deletes", viewer: oz, do: remove},
 		{name: "its starter resolves", viewer: mem, do: resolve},
 		{name: "an owner resolves", viewer: oz, do: resolve},
+		{name: "a reader replies", viewer: holding(auth.RoleReader), do: post, wantErr: auth.ErrForbidden},
+		{name: "a maintainer deletes", viewer: holding(auth.RoleMaintainer), do: remove},
+		{name: "a maintainer of another repository deletes", viewer: func(f *issueFixture) chats.Viewer {
+			docs := uuid.New()
+			f.grants.o.Repos[docs] = f.org
+			f.grants.o.Grant(f.gus.ID, auth.RoleMaintainer, auth.ScopeRepository, docs)
+			return f.gus
+		}, do: remove, wantErr: repos.ErrNotFound},
 		{name: "an outsider resolves", viewer: func(f *issueFixture) chats.Viewer { return f.nia }, do: resolve, wantErr: repos.ErrNotFound},
 	}
 	for _, tt := range tests {
@@ -176,7 +194,7 @@ func TestIssueChatApart(t *testing.T) {
 	f := newIssueFixture(t)
 	ctx := context.Background()
 	th := f.start(t, f.mem, "On the issue")
-	other := f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 8, IssueIdentifier: "ACME-8", OrgSlug: "acme"})
+	other := f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 8, IssueIdentifier: "ACME-8", IssueRepoID: f.website, OrgSlug: "acme"})
 	if _, err := f.service.Thread(ctx, f.mem, other, th.ID); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("Thread() through another issue = %v, want %v", err, repos.ErrNotFound)
 	}

@@ -262,9 +262,9 @@ export function cellOf(t, i, p) {
 }
 
 // menuCell is a Table/Cell Kind=Menu: value as a small ghost button that opens the items build(choose) answers, for a
-// viewer with issues.write, and saves the one picked, showing it saving (showSaving); for anyone else, the value alone.
+// viewer with issues.write on the issue, and saves the one picked, showing it saving (showSaving); for anyone else, the value alone.
 function menuCell(t, i, label, value, build) {
-  const write = t.can("issues.write");
+  const write = t.can("issues.write", i);
   const button = h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-haspopup": "menu", "aria-label": label + " of " + i.identifier + ": change it",
     disabled: !write }, value);
   if (write) {
@@ -284,7 +284,7 @@ const agentsFor = (t, i) => t.choices.agents.filter((a) => (t.can("agents.assign
 // menu of the organization's labels; it saves them all once the menu closes.
 function labelsCell(t, i) {
   const tags = (labels) => (labels.length ? h("span", { class: "cell-tags" }, labels.map(labelTag)) : nothing());
-  const write = t.can("issues.write") && t.choices.labels.length > 0;
+  const write = t.can("issues.write", i) && t.choices.labels.length > 0;
   const button = h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-haspopup": "menu", "aria-label": "Labels of " + i.identifier + ": change them",
     disabled: !write }, tags(i.labels));
   if (write) {

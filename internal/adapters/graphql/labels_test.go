@@ -29,7 +29,7 @@ func withLabels(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixt
 	})
 }
 
-// withLabelIDs is onAcme's document with $Bug and $UI the IDs of Acme's labels.
+// withLabelIDs is onWebsite's document with $Bug and $UI the IDs of Acme's labels.
 func withLabelIDs(document string) func(*orgFixture) string {
 	return func(f *orgFixture) string {
 		labels, err := f.issues.Labels(context.Background(), f.olivia.User, f.acme.ID)
@@ -39,7 +39,7 @@ func withLabelIDs(document string) func(*orgFixture) string {
 		for _, l := range labels {
 			document = strings.ReplaceAll(document, "$"+l.Name, l.ID.String())
 		}
-		return onAcme(document)(f)
+		return onWebsite(document)(f)
 	}
 }
 
@@ -58,10 +58,10 @@ func TestLabels(t *testing.T) {
 			document: withLabelIDs(`mutation { updateIssue(organizationID: "$org", number: 3, input: {labelIDs: ["$UI", "$Bug"]}) { labels { name } } }`),
 			want:     []string{`"labels":[{"name":"Bug"},{"name":"UI"}]`}},
 		{name: "a member creates one labelled", viewer: withLabels(maxim),
-			document: withLabelIDs(`mutation { createIssue(organizationID: "$org", input: {title: "Fix it", labelIDs: ["$UI"]}) { labels { name } } }`),
+			document: withLabelIDs(`mutation { createIssue(organizationID: "$org", input: {repositoryID: "$repo", title: "Fix it", labelIDs: ["$UI"]}) { labels { name } } }`),
 			want:     []string{`"labels":[{"name":"UI"}]`}},
 		{name: "a label that isn't an ID", viewer: withLabels(maxim),
-			document: onAcme(`mutation { createIssue(organizationID: "$org", input: {title: "Fix it", labelIDs: ["bug"]}) { identifier } }`),
+			document: onWebsite(`mutation { createIssue(organizationID: "$org", input: {repositoryID: "$repo", title: "Fix it", labelIDs: ["bug"]}) { identifier } }`),
 			wantCode: badUserInput, wantReason: "labelIDs.invalid"},
 		{name: "an Owner creates one", viewer: olivia,
 			document: onAcme(`mutation { createLabel(organizationID: "$org", input: {name: "Docs", color: GREEN}) { name color version } }`),
@@ -69,7 +69,7 @@ func TestLabels(t *testing.T) {
 		{name: "a name another has", viewer: withLabels(olivia),
 			document: onAcme(`mutation { createLabel(organizationID: "$org", input: {name: "bug"}) { name } }`),
 			wantCode: conflict, wantReason: "label.taken"},
-		{name: "a member creates none", viewer: maxim,
+		{name: "a member creates none", viewer: developer,
 			document: onAcme(`mutation { createLabel(organizationID: "$org", input: {name: "Docs"}) { name } }`), wantCode: forbidden},
 		{name: "an Owner renames one", viewer: withLabels(olivia),
 			document: withLabelIDs(`mutation { updateLabel(organizationID: "$org", id: "$Bug", input: {name: "Defect", color: YELLOW}, expectedVersion: 1) { name color version } }`),

@@ -125,12 +125,13 @@ stateDiagram-v2
 | # | Question                        | Proposed                                                                                                  | The other way                                                                                                 |
 | - | ------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | 1 | Whose order is it?              | The epic's. One order, the same for everyone and in every view                                            | One for each person, or for each saved view. Two people then talk about "the third issue" and mean two issues |
-| 2 | Who may change it?              | Whoever holds `issues.write` for the epic, as for its other properties                                    | A permission of its own, which nobody asked for                                                               |
+| 2 | Who may change it?              | Whoever holds `issues.write` on the epic, as for its other properties                                    | A permission of its own, which nobody asked for                                                               |
 | 3 | Where does a new issue go?      | Last. An epic nobody ordered lists its issues by number, as today                                         | First, as the Issues page does. A plan reads from top to bottom, and what is added comes after it             |
 | 4 | What does the page show first?  | All issues without its grouping by status, so the whole order shows. Any other view is one click away     | All issues as it is. The order then shows only within each status                                             |
 | 5 | What does a drag in a group do? | It moves the issue next to the one it is dropped beside, in the one order. In the table it stays in group | An order of its own in each group. Another grouping would then show another order                             |
 
 - **On a board, a drag down a column changes the order.** A drag to another column changes the status, or whatever the columns are, as it does today. The issue then stands where it was dropped.
+- **The issues may belong to other repositories than the epic.** The order takes only the epic's `issues.write`, since it changes nothing of an issue. A drag to another column takes the issue's.
 - **In a table with groups, a drag stays in its group.** To change the group, a person changes the issue's cell, as on Issues.
 - **A line shows where the issue will land,** between two rows or two cards.
 - **An issue that nobody placed** comes after those somebody did, by its number.
@@ -235,10 +236,8 @@ The Console as built beside each Figma screen, at 1440 wide, light above dark. T
 
 ## Who sees what
 
-[Who may read an issue](./issue-access.mdx#epics) says what comes next: an epic belongs to one repository too. This section describes epics as they are built.
-
-- **`issues.write` creates an epic** and moves issues in and out of it. Moving one into an epic takes reading both, as relating two issues does. There is no new permission.
-- **An epic follows the rule of issues.** One about a public repository is public. One about no repository is read by members alone.
+- **An epic follows the rule of issues.** It belongs to one repository, and whoever may read issues there may read it ([who may read an issue](./issue-access.mdx#epics)). The issues in it may belong to others.
+- **`issues.write` creates an epic** in its repository. Moving an issue in or out takes `issues.write` on the issue and reading the epic. There is no new permission.
 - **An issue's epic shows only to those who read the epic.** To anyone else the issue is in none. This matters when a public issue is in a private epic.
 - **An epic lists and counts only the issues its viewer reads.** Its status can still come from one they can't see, as an issue's can come from a hidden branch. The activity log then doesn't name it.
 - **An issue's activity log leaves out an epic its viewer doesn't read,** when the issue joined it or left it. So does a webhook's event, which names the epic only when it is about the issue's own repository, or when the issue is about none.
@@ -312,8 +311,9 @@ The epic's page that works as Issues does was run on 2026-12-26, against the API
 | A sort never touches the order                | Sort by priority, try to drag, then remove the sort                                      | No row could be dragged while sorted. The order came back as it was left                               |
 | A drag works in groups and on a board         | A drag within a group and toward another one, down a column, and to another column       | It moved within the group and not out of it. On the board it moved, and took the other column's status |
 | A change by someone else doesn't break a drag | The list changed while a row was held                                                    | The drag, its line and the text in the search box stayed                                               |
+| Who may only read can't change the order      | A person with role Reader on the epic's repository, who drags and calls the API          | No row or card could be dragged, and the API answered 403. They saw another person's drag live         |
 
-Not tested in a browser: an epic of hundreds of issues, a touch screen, and someone without `issues.write`, whose rows a test of the code checks can't be dragged.
+Not tested in a browser: an epic of hundreds of issues, and a touch screen.
 
 ## Decisions
 

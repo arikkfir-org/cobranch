@@ -207,7 +207,7 @@ func (f *orgFixture) addChats() {
 		f.chatStore.AddCommit(f.website.ID, shaOf(letter))
 	}
 	f.chatStore.SetBranch(chats.Subject{OrgID: f.acme.ID, RepoID: f.website.ID, Branch: "feature/login", Head: shaOf("c"), OrgSlug: "acme", RepoSlug: "website"})
-	f.chatStore.SetIssue(chats.Subject{OrgID: f.acme.ID, Number: 1, IssueIdentifier: "ACME-1", OrgSlug: "acme"})
+	f.chatStore.SetIssue(chats.Subject{OrgID: f.acme.ID, Number: 1, IssueIdentifier: "ACME-1", IssueRepoID: f.website.ID, OrgSlug: "acme"})
 	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store)).
 		WithLines(&chatstest.Lines{Head: shaOf("c")}).WithConsoleURL("https://cobranch.test")
 }
@@ -300,6 +300,12 @@ func (tt orgCase) wanted() []string {
 func olivia(f *orgFixture) *auth.Authentication { return &f.olivia }
 func maxim(f *orgFixture) *auth.Authentication  { return &f.max }
 func nia(f *orgFixture) *auth.Authentication    { return &f.nia }
+
+// developer is Max, who develops website and so reads and writes its issues.
+func developer(f *orgFixture) *auth.Authentication {
+	f.store.Grant(f.max.User.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
+	return &f.max
+}
 func fixed(document string) func(*orgFixture) string {
 	return func(*orgFixture) string { return document }
 }
@@ -399,7 +405,7 @@ func TestMembershipMutations(t *testing.T) {
 		}, wantCode: conflict, wantReason: "invitation.exists"},
 		{name: "accept", viewer: nia, document: func(f *orgFixture) string {
 			return `mutation { acceptInvitation(id: "` + f.invitation.ID.String() + `") { slug viewerPermissions } }`
-		}, want: []string{`"slug":"acme","viewerPermissions":["agents.assign","agents.create","issues.read","issues.write","org.read","org.view","repos.create"]`}},
+		}, want: []string{`"slug":"acme","viewerPermissions":["agents.assign","agents.create","org.read","org.view","repos.create"]`}},
 		{name: "accept another's invitation", viewer: maxim, document: func(f *orgFixture) string {
 			return `mutation { acceptInvitation(id: "` + f.invitation.ID.String() + `") { slug } }`
 		}, wantCode: notFound, wantReason: "invitation.not_found"},

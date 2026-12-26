@@ -30,7 +30,8 @@ const (
 	PermModerate = "messages.moderate"
 )
 
-// The permissions an issue's chat takes, at the organization: the issues' own, issues.PermRead, issues.PermWrite and
+// The permissions an issue's chat takes, at the organization or on the issue's repository: the issues' own,
+// issues.PermRead, issues.PermWrite and
 // issues.PermManage, named here so that the issues service may use this one. Reading the issue reads its chat, writing
 // it posts there as messages.post does, and managing it moderates there.
 const (
@@ -82,8 +83,8 @@ type Subject struct {
 	Archived bool
 	// IssueID is the issue's; uuid.Nil for any other chat.
 	IssueID uuid.UUID
-	// IssueRepoID is the repository the issue is attached to, where issues.read reads its chat too; uuid.Nil for an
-	// issue attached to none, and for any other chat.
+	// IssueRepoID is the repository the issue belongs to, where its chat's permissions are held too; uuid.Nil for an
+	// issue without one, and for any other chat.
 	IssueRepoID uuid.UUID
 	// Number is the issue's number in its organization, and IssueIdentifier its identifier, such as ACME-42.
 	Number          int

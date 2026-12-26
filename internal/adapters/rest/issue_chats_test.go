@@ -49,6 +49,7 @@ func TestIssueChats(t *testing.T) {
 		{name: "a Guest may not read the comments", viewer: niaGuest, method: "GET", path: "", wantStatus: 403, wantCode: "auth.forbidden"},
 	}
 	f := newOrgFixture(t)
+	f.store.Grant(f.max.User.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
 	var ids chatIDs
 	for _, s := range steps {
 		s.run(t, f, chat, &ids)

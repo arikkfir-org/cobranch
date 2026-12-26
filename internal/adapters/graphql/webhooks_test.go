@@ -11,6 +11,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/auth/authtest"
+	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/webhooks"
 )
 
@@ -41,11 +42,13 @@ func onClaude(field, args, selection string) func(f *orgFixture) string {
 	}
 }
 
-// guestMaintainer makes Nia a Guest of Acme who maintains website: she manages its webhooks, but reads none of its
+// webhookKeeper makes Nia a Guest of Acme with a role on website that manages its webhooks, but reads none of its
 // issues.
-func guestMaintainer(f *orgFixture) *auth.Authentication {
+func webhookKeeper(f *orgFixture) *auth.Authentication {
 	f.store.AddMember(f.acme.ID, f.nia.User.ID, auth.RoleGuest)
-	f.store.Grant(f.nia.User.ID, auth.RoleMaintainer, auth.ScopeRepository, f.website.ID)
+	keeper := orgs.Role{ID: uuid.New(), Name: "Webhook keeper", Permissions: []string{"repo.read", "webhooks.manage"}}
+	f.store.RepositoryRoles = append(f.store.RepositoryRoles, keeper)
+	f.store.Grant(f.nia.User.ID, keeper.ID, auth.ScopeRepository, f.website.ID)
 	return &f.nia
 }
 
@@ -89,9 +92,9 @@ func TestCreateWebhooks(t *testing.T) {
 		{name: "add one as a Member", viewer: maxim, document: func(f *orgFixture) string {
 			return `mutation { createWebhook(organizationID: "` + f.acme.ID.String() + `", input: ` + routine + `) { signingSecret } }`
 		}, wantCode: forbidden},
-		{name: "add one that carries issues, as a Guest who maintains the repository", viewer: guestMaintainer,
+		{name: "add one that carries issues, as a Guest who keeps the repository's webhooks", viewer: webhookKeeper,
 			document: createWebhook(`{url: "https://ci.example.com/hook", events: [PUSH, ISSUE_CHANGED]}`), wantCode: forbidden, wantReason: "webhook.events_forbidden"},
-		{name: "add one of pushes, as a Guest who maintains the repository", viewer: guestMaintainer,
+		{name: "add one of pushes, as a Guest who keeps the repository's webhooks", viewer: webhookKeeper,
 			document: createWebhook(`{url: "https://ci.example.com/hook", events: [PUSH]}`), want: []string{`"events":["PUSH"]`}},
 		{name: "add one watching a branch, copying a header of the organization's", viewer: olivia, document: func(f *orgFixture) string {
 			claude, _ := f.withWebhooks()
@@ -151,7 +154,7 @@ func TestWebhookReadsAndChanges(t *testing.T) {
 		{name: "change one that changed", viewer: olivia,
 			document: onClaude("updateWebhook", `, input: {url: "https://example.com/hook", events: [PUSH], branches: [], issues: [], bodyFormat: EVENT, headers: []}, expectedVersion: 7`, ` { version }`),
 			wantCode: conflict, wantReason: "precondition.failed"},
-		{name: "change one to carry issues, as a Guest who maintains the repository", viewer: guestMaintainer, document: func(f *orgFixture) string {
+		{name: "change one to carry issues, as a Guest who keeps the repository's webhooks", viewer: webhookKeeper, document: func(f *orgFixture) string {
 			_, ci := f.withWebhooks()
 			return `mutation { updateWebhook(organizationID: "` + f.acme.ID.String() + `", id: "` + ci.ID.String() +
 				`", input: {url: "https://ci.example.com/hook", events: [MESSAGE_POSTED], branches: [], issues: [], bodyFormat: EVENT, headers: []}) { version } }`

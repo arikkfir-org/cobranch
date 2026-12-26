@@ -30,7 +30,7 @@ func (p Place) neighbour() (number int, field string, err error) {
 }
 
 // Place places one of an epic's issues in the epic's order, next to another of its issues, for v. It takes
-// issues.write, and v must read the epic and both issues. The order is the epic's: everyone who lists its issues
+// issues.write on the epic, and v must read both issues. The order is the epic's: everyone who lists its issues
 // without a sort sees it. Of two people who place issues at once, both get what they asked for.
 func (s *Service) Place(ctx context.Context, v Viewer, orgID uuid.UUID, epicNumber, number int, place Place) error {
 	ctx, span := tracer.Start(ctx, "issues.Service.Place")
@@ -55,22 +55,19 @@ func (s *Service) Place(ctx context.Context, v Viewer, orgID uuid.UUID, epicNumb
 	return recordFailure(span, "placing the issue", err)
 }
 
-// placing finds the epic, the issue and the neighbour that Place names, for v, who must hold issues.write and read
-// all three. An issue or a neighbour outside the epic is a *orgs.ValidationError.
+// placing finds the epic, the issue and the neighbour that Place names, for v, who must hold issues.write on
+// the epic and read both issues. An issue or a neighbour outside the epic is a *orgs.ValidationError.
 func (s *Service) placing(ctx context.Context, v Viewer, orgID uuid.UUID, epicNumber, number int, place Place) (epic, issue, neighbour Issue, err error) {
-	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
+	epic, r, err := s.allowed(ctx, v, orgID, epicNumber, PermWrite)
+	if err != nil {
 		return Issue{}, Issue{}, Issue{}, err
 	}
 	other, field, err := place.neighbour()
 	if err != nil {
 		return Issue{}, Issue{}, Issue{}, err
 	}
-	r, err := s.reaches(ctx, v, orgID)
-	if err != nil {
-		return Issue{}, Issue{}, Issue{}, err
-	}
-	found := make([]Issue, 0, 3)
-	for _, n := range []int{epicNumber, number, other} {
+	found := make([]Issue, 0, 2)
+	for _, n := range []int{number, other} {
 		i, err := s.store.Get(ctx, orgID, n)
 		if err != nil {
 			return Issue{}, Issue{}, Issue{}, wrap("finding the issue", err)
@@ -80,7 +77,7 @@ func (s *Service) placing(ctx context.Context, v Viewer, orgID uuid.UUID, epicNu
 		}
 		found = append(found, i)
 	}
-	epic, issue, neighbour = found[0], found[1], found[2]
+	issue, neighbour = found[0], found[1]
 	switch {
 	case epic.Kind != KindEpic:
 		return Issue{}, Issue{}, Issue{}, ErrInvalidEpic

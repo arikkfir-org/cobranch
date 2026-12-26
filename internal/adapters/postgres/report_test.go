@@ -36,14 +36,14 @@ func spendTasks(t *testing.T, f *taskPodFixture) (around, again, later agents.Ta
 	return around, again, later, f.created(t, "Finder")
 }
 
-// spendStep is a report TestSpendStore asks for: its span, the repositories the viewer reads, the kinds hidden from
-// them and whose private records they read, whether the calls and the task of moveBack move back, Scout's cap is
-// raised to $5.00 and Look again becomes private first, and what Scout and the models should have spent.
+// spendStep is a report TestSpendStore asks for: its span, the repositories the viewer reads, the kinds whose issues
+// they don't read and whose private records they read, whether the calls and the task of moveBack move back, Scout's
+// cap is raised to $5.00 and Look again becomes private first, and what Scout and the models should have spent.
 type spendStep struct {
 	name         string
 	since, until time.Time
 	readable     []uuid.UUID
-	hidden       []string
+	issues       []string
 	privateFor   uuid.UUID
 	moved        bool
 	raised       bool
@@ -58,8 +58,8 @@ func spendSteps(f *taskPodFixture, around, again, later agents.Task) []spendStep
 	hour, earlier := now.Add(-time.Hour), now.AddDate(0, 0, -40)
 	scout := agents.AgentSpend{Agent: agents.Principal{ID: f.scout.ID, DisplayName: "Scout", Username: "scout"}, Provider: "anthropic", Model: "test-model", Cap: 1_000_000,
 		TaskCount: 3, FailedOnCap: 1, ActiveTaskCount: 2, Spent: 1_800_000, Costliest: &agents.TaskCost{Number: again.Number, Title: "Look again", Spent: 1_200_000}}
-	unread, hidden := scout, scout
-	unread.Costliest, hidden.Costliest = &agents.TaskCost{Number: around.Number, Title: "Look around", Spent: 600_000}, nil
+	unread, unnamed := scout, scout
+	unread.Costliest, unnamed.Costliest = &agents.TaskCost{Number: around.Number, Title: "Look around", Spent: 600_000}, nil
 	models := []agents.ModelSpend{{Provider: "anthropic", Model: "other-model", TaskCount: 1, OutputTokens: 20_000, Spent: 300_000},
 		{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, CacheReadTokens: 300_000, CacheWriteTokens: 50_000,
 			Spent: 1_500_000}}
@@ -74,8 +74,8 @@ func spendSteps(f *taskPodFixture, around, again, later agents.Task) []spendStep
 	return []spendStep{
 		{name: "every task the viewer reads", since: hour, until: now.Add(time.Hour), readable: []uuid.UUID{f.website.ID}, wantScout: scout, wantModels: models},
 		{name: "the costliest on a repository the viewer doesn't read isn't named", since: hour, until: now.Add(time.Hour), wantScout: unread, wantModels: models},
-		{name: "nor one of a hidden kind", since: hour, until: now.Add(time.Hour), readable: []uuid.UUID{f.website.ID}, hidden: []string{agents.KindAssigned},
-			wantScout: hidden, wantModels: models},
+		{name: "nor one about an issue the viewer doesn't read", since: hour, until: now.Add(time.Hour), readable: []uuid.UUID{f.website.ID}, issues: []string{agents.KindAssigned},
+			wantScout: unnamed, wantModels: models},
 		{name: "a span before them", since: earlier.Add(-time.Hour), until: earlier.Add(time.Hour),
 			wantScout:  agents.AgentSpend{Agent: scout.Agent, Provider: "anthropic", Model: "test-model", Cap: 1_000_000},
 			wantModels: []agents.ModelSpend{{Provider: "anthropic", Model: "test-model"}}},
@@ -102,7 +102,7 @@ func TestSpendStore(t *testing.T) {
 	around, again, later, finder := spendTasks(t, f)
 	for _, s := range spendSteps(f, around, again, later) {
 		s.prepare(t, f, around, again, later)
-		got, err := f.a.Spend(ctx, f.acme.ID, s.since, s.until, agents.SpendVisibility{ReadableRepoIDs: s.readable, HiddenKinds: append([]string{}, s.hidden...), PrivateFor: s.privateFor})
+		got, err := f.a.Spend(ctx, f.acme.ID, s.since, s.until, agents.SpendVisibility{ReadableTasks: agents.ReadableTasks{RepoIDs: s.readable, IssueKinds: s.issues}, PrivateFor: s.privateFor})
 		if err != nil {
 			t.Fatalf("%s: Spend() = %v", s.name, err)
 		}

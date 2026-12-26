@@ -626,11 +626,11 @@ func TestRevoke(t *testing.T) {
 }
 
 func TestGrantRules(t *testing.T) {
-	// A custom role with org.grants.manage that reads repositories but holds nothing more grants Reader, and not
-	// Developer, whose permissions it lacks.
+	// A custom role with org.grants.manage that reads repositories and their issues but holds nothing more grants
+	// Reader, and not Developer, whose permissions it lacks.
 	f := newFixture(t)
 	ctx := t.Context()
-	granter := orgs.Role{ID: uuid.New(), Name: "Granter", OrgID: f.acme.ID, Permissions: []string{"org.view", "org.read", "org.grants.manage", "repo.read"}}
+	granter := orgs.Role{ID: uuid.New(), Name: "Granter", OrgID: f.acme.ID, Permissions: []string{"org.view", "org.read", "org.grants.manage", "repo.read", "issues.read"}}
 	f.orgs.RoleList = append(f.orgs.RoleList, granter)
 	f.orgs.Grant(f.gwen.ID, granter.ID, auth.ScopeOrganization, f.acme.ID)
 	if err := f.service.Grant(ctx, f.gwen, f.website.ID, f.rita.ID, auth.RoleReader); err != nil {

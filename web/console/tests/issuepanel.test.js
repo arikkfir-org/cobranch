@@ -119,7 +119,7 @@ const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
 async function shown(numbers, permissions = ["issues.read", "issues.write"]) {
   const names = [];
   const selection = { numbers: new Set(numbers.map(String)), anchor: null };
-  const panel = issuePanel({ org, can: (p) => permissions.includes(p), choices, selection, onName: (name) => names.push(name), onClose() { selection.numbers = new Set(); } });
+  const panel = issuePanel({ org: { ...org, viewerIssuePermissions: permissions }, can: (p) => permissions.includes(p), choices, selection, onName: (name) => names.push(name), onClose() { selection.numbers = new Set(); } });
   await panel.show();
   return { panel, selection, names, el: panel.el };
 }

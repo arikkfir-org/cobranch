@@ -5,11 +5,11 @@ description: Every issue belongs to one repository, and who may read or change i
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-26" variant="success" />. Nothing here is built yet · Changes [issues](./issues.mdx#who-may-do-what), [epics](./epics.mdx), the [scopes and permissions](./principals-and-permissions.mdx#scopes-and-grants) and what [deleting a repository](./git-hosting.mdx) does to its issues · Builds on [public access](./public-access.mdx) · [KFIRS-734](https://cobranch.app/kfirs/issues/KFIRS-734)
+<Badge text="Agreed 2026-12-26" variant="success" />. [Step 1](#rollout) is built · Changes [issues](./issues.mdx#who-may-do-what), [epics](./epics.mdx), the [scopes and permissions](./principals-and-permissions.mdx#scopes-and-grants) and what [deleting a repository](./git-hosting.mdx) does to its issues · Builds on [public access](./public-access.mdx) · [KFIRS-734](https://cobranch.app/kfirs/issues/KFIRS-734)
 
-Today every member of an organization reads all of its issues. That includes issues about repositories they can't open. An issue may also name no repository at all, and then no rule can say who should read it.
+Every member of an organization used to read all of its issues. That included issues about repositories they can't open. An issue could also name no repository at all, and then no rule could say who should read it.
 
-From now on an issue belongs to a repository. If you may read issues there, you may read this one.
+Now an issue belongs to a repository. If you may read issues there, you may read this one.
 
 ```mermaid
 flowchart LR
@@ -46,15 +46,15 @@ flowchart TB
 
 `issues.write` is asked the same way.
 
-| Role                       | Held at        | Issue permissions today | Issue permissions from now on              |
-| -------------------------- | -------------- | ----------------------- | ------------------------------------------ |
-| Owner                      | Organization   | All                     | All                                        |
-| Member                     | Organization   | Read, write             | None                                       |
-| Reader                     | Repository     | None                    | Read                                       |
-| Developer                  | Repository     | None                    | Read, write                                |
-| Maintainer                 | Repository     | None                    | Read, write, manage                        |
-| Public reader              | Repository     | Read                    | Read                                       |
-| Issue reader, Issue editor | One issue, new | Don't exist             | Read, or read and write, on that one issue |
+| Role                       | Held at        | Issue permissions before | Issue permissions now                      |
+| -------------------------- | -------------- | ------------------------ | ------------------------------------------ |
+| Owner                      | Organization   | All                      | All                                        |
+| Member                     | Organization   | Read, write              | None                                       |
+| Reader                     | Repository     | None                     | Read                                       |
+| Developer                  | Repository     | None                     | Read, write                                |
+| Maintainer                 | Repository     | None                     | Read, write, manage                        |
+| Public reader              | Repository     | Read                     | Read                                       |
+| Issue reader, Issue editor | One issue, new | Don't exist              | Read, or read and write, on that one issue |
 
 - **`issues.manage` on a repository** deletes its issues and shares them one by one. The organization's labels, and other people's shared views, still take it at the organization, which Owners hold.
 - **Whoever makes a repository is its Maintainer,** as today, so they get its issues too.
@@ -75,6 +75,22 @@ flowchart TB
 
 Once issues [hold files](./issue-files.mdx), the warning about a public repository will name them too. Whoever may read the issue may read its open files.
 
+### In the Console
+
+The Console as built beside each Figma screen, at 1440 wide, light above dark. The Console ran on demo data.
+
+New issue asks for the repository first, and says who will read the issue:
+
+[![New issue, its Repository field first with who reads the issue under it: the Console beside the Figma screen, light and dark](./issue-access/new-issue.webp)](./issue-access/new-issue.webp)
+
+Moving an issue asks first, and says who reads it from then on:
+
+[![The dialog that moves an issue to another repository, which says who reads it from then on and who no longer does: the Console beside the Figma screen, light and dark](./issue-access/move.webp)](./issue-access/move.webp)
+
+When the new repository is public, it warns:
+
+[![The dialog that moves an issue to a public repository, with a warning that anyone will read it: the Console beside the Figma screen, light and dark](./issue-access/move-public.webp)](./issue-access/move-public.webp)
+
 ## Epics
 
 An epic belongs to a repository too. The issues in it can belong to others.
@@ -92,9 +108,10 @@ flowchart LR
 ## What stays the organization's
 
 - **Numbers.** ACME-42 stays ACME-42 when it moves.
-- **Labels.** Whoever holds `issues.write` on any repository or issue reads the whole list, to pick from it. Anyone else reads the labels on the issues they may read. A label's count covers only the issues the viewer reads. Changing the list takes `issues.manage` at the organization.
-- **Views.** Everyone sees in a view only what they may read. Sharing one takes `issues.write` at the organization today, which Members lose here. So that Members can still share views, `issues.write` on any one repository will be enough. That is wider than today: a Developer of a single repository can then share a view, and everyone who may read an issue of the organization sees its name.
+- **Labels.** Whoever may read any issue reads the whole list, and each label counts the issues they may read. Visitors see only the labels on public issues, as today. Changing the list takes `issues.manage` at the organization.
+- **Views.** Everyone sees in a view only what they may read. Sharing one takes `issues.write` on any one repository. It used to take it at the organization, which Members lost here, and this way they can still share views. It is wider than before: a Developer of a single repository can share a view, and everyone who may read an issue of the organization sees its name.
 - **Imports.** `issues.import` stays with the Owner, and an import names each issue's repository.
+- **The Issues page.** Whoever may read issues in any repository has it. The API's organization says which issue permissions its viewer holds anywhere in it, as `viewerIssuePermissions`, and the Console shows Issues and New issue by that.
 
 ## Rollout
 
@@ -105,7 +122,8 @@ flowchart LR
   c --> d["4. Share<br/>one issue"]
 ```
 
-- **Between steps 1 and 3** an issue with no repository is read by the Owners alone.
+- **Step 1 is built.** Its migration changes the built-in roles, so it reaches everyone at once: a Member with no role on a repository reads none of its issues from then on. Rolling it back gives the roles their old permissions again.
+- **Between steps 1 and 3** an issue with no repository is read only by those who hold `issues.read` at the organization. Of the built-in roles, that is the Owner.
 - **Step 2 is each installation's own work.** Nothing can guess where an old issue belongs. On cobranch.app the owner checks the list first, because an issue that lands in a public repository is public at once.
 - **Step 3 stops** when an issue still has no repository, and says how many.
 
@@ -113,9 +131,9 @@ flowchart LR
 
 | Claim                                                                                     | How it was checked                                         |
 | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| A Member reads and changes every issue                                                    | Read the roles on cobranch.app                             |
+| A Member read and changed every issue before step 1                                       | Read the roles on cobranch.app                             |
 | Lists, filters, relations, epics and progress already narrow to some repositories' issues | Read the code. A public repository's visitors use it today |
-| Changing an issue asks the organization alone                                             | Read the code. This is the largest part to change          |
+| Changing an issue asked the organization alone                                            | Read the code. This was the largest part to change         |
 | One thing can carry grants of its own                                                     | Read the code. Artifacts do                                |
 | How fast the lists stay for someone with many single issues                               | **Not checked.** Step 4 measures it                        |
 

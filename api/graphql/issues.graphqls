@@ -5,7 +5,7 @@
 extend type Organization {
   "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
   issueKey: String
-  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. epicNumber keeps only the issues in one epic, which come in the epic's own order without a sort (placeIssueInEpic). first is 1 to 100."
+  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues that belong to them. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues of one repository. epicNumber keeps only the issues in one epic, which come in the epic's own order without a sort (placeIssueInEpic). first is 1 to 100."
   issues(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], sort: [IssueSortKey!], group: [String!], repositoryID: ID, epicNumber: Int, first: Int! = 50, after: String): IssuePage! @visitor
   "How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy, repositoryID and epicNumber, and counts only what issues lists. It takes no sort, which changes no count."
   issueGroups(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], repositoryID: ID, epicNumber: Int): IssueGroups! @visitor
@@ -15,9 +15,9 @@ extend type Organization {
   issueView(id: String!): IssueView @visitor
   "One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
   issue(number: Int!): Issue @visitor
-  "A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write at the organization, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address."
+  "A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write, at the organization or on any of its repositories, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address."
   issueDescriptionPreview(description: String!): IssueDescriptionPreview!
-  "The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization."
+  "The organization's labels by name, whatever its case, with how many of the issues the viewer reads carry each; takes issues.read, at the organization or on one of its repositories. A visitor is refused."
   labels: [Label!]!
 }
 
@@ -423,7 +423,7 @@ type Issue {
   assignee: IssuePrincipal
   "The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, for a viewer who doesn't read the repository the task works in, and for a visitor, who reads no agent's work."
   task: IssueTask
-  "The repository it is about; null for none, and for a viewer who doesn't read it."
+  "The repository it belongs to; null for an older issue that has none, and for a viewer who doesn't read it."
   repository: IssueRepository
   "The epic it is in; null for none, for an epic itself, and for a viewer who doesn't read the epic."
   epic: IssueEpic
@@ -580,7 +580,7 @@ type Label {
   color: LabelColor!
   "What it is for, at most 200 characters on one line."
   description: String!
-  "How many issues carry it."
+  "How many of the issues the viewer reads carry it."
   issues: Int!
   createdAt: Time!
   updatedAt: Time!
@@ -741,10 +741,10 @@ input IssueInput {
   priority: IssuePriority
   "NONE when left out."
   estimate: IssueEstimate
-  "One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads."
+  "One of the organization's members who reads the issues of its repository (BAD_USER_INPUT, assignee.unreadable), or one of its agents that does, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads."
   assigneeID: ID
-  "One of the organization's repositories, which the viewer reads."
-  repositoryID: ID
+  "The repository it belongs to, one of the organization's where the viewer holds issues.write, or that they read for an import. Whoever reads the repository's issues reads it."
+  repositoryID: ID!
   "The number of the epic it is in, one of the organization's that the viewer reads (BAD_USER_INPUT, epic.invalid); refused for an EPIC (epic.nested)."
   epicNumber: Int
   "The organization's labels it carries, at most 20."
@@ -787,7 +787,7 @@ input ImportedReply {
   body: String!
 }
 
-"What changes an issue: a field left out keeps its value, and null clears an assignee, a repository or an epic."
+"What changes an issue: a field left out keeps its value, and null clears an assignee or an epic."
 input IssuePatch {
   "1 to 200 characters on one line, of Markdown."
   title: String
@@ -797,9 +797,9 @@ input IssuePatch {
   status: IssueStatus
   priority: IssuePriority
   estimate: IssueEstimate
-  "One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended."
+  "One of the organization's members who reads the issues of its repository (BAD_USER_INPUT, assignee.unreadable), or one of its agents that does, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended."
   assigneeID: ID
-  "One of the organization's repositories, which the viewer reads, or null for none."
+  "The repository it moves to, one of the organization's where the viewer holds issues.write. null is refused (BAD_USER_INPUT, repository.required), since every issue belongs to one."
   repositoryID: ID
   "The number of the epic it is in from now on, one of the organization's that the viewer reads (BAD_USER_INPUT, epic.invalid), or null for none; refused for an EPIC (epic.nested)."
   epicNumber: Int
@@ -813,25 +813,25 @@ extend input OrganizationSettings {
 }
 
 extend type Mutation {
-  "Creates an issue in the organization, or an epic, numbered after its last, with the viewer its creator; takes issues.write, repo.read on the repository it is about, and reading the epic it is in."
+  "Creates an issue, or an epic, in one of the organization's repositories, numbered after its last, with the viewer its creator; takes issues.write, at the organization or on the repository it belongs to, and reading the epic it is in."
   createIssue(organizationID: ID!, input: IssueInput!): Issue!
-  "Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it is about, and reading the epic it is in. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. An agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has is refused (CONFLICT, issue.number_taken)."
+  "Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it belongs to, and reading the epic it is in. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. An agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has is refused (CONFLICT, issue.number_taken)."
   importIssue(organizationID: ID!, input: IssueImport!): Issue!
-  "Changes the fields input names of one of the organization's issues and answers it as it now is, null unassigning it, making it about no repository or taking it out of its epic; takes issues.write, repo.read on a repository it makes it about, and reading an epic it puts it in. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
+  "Changes the fields input names of one of the organization's issues and answers it as it now is, null unassigning it or taking it out of its epic; takes issues.write, at the organization or on the issue's repository, and reading an epic it puts it in. Moving it to another repository takes issues.write there too, and whoever reads that repository's issues reads it from then on. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
   updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
-  "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG. The issues of a deleted epic stay, in none."
+  "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage, at the organization or on the issue's repository. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG. The issues of a deleted epic stay, in none."
   deleteIssue(organizationID: ID!, number: Int!, expectedVersion: Int): Boolean!
-  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid). An epic takes no branch (issue.epic)."
+  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid). An epic takes no branch (issue.epic)."
   linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!, verb: LinkVerb): BranchIssue!
-  "Creates a label in the organization, named unlike its others whatever their case (CONFLICT, label.taken); takes issues.manage."
+  "Creates a label in the organization, named unlike its others whatever their case (CONFLICT, label.taken); takes issues.manage at the organization."
   createLabel(organizationID: ID!, input: LabelInput!): Label!
-  "Changes the fields input names of one of the organization's labels, which its issues then show, and answers it as it now is; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
+  "Changes the fields input names of one of the organization's labels, which its issues then show, and answers it as it now is; takes issues.manage at the organization. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
   updateLabel(organizationID: ID!, id: ID!, input: LabelPatch!, expectedVersion: Int): Label!
-  "Deletes one of the organization's labels, which takes it off every issue, and answers true; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
+  "Deletes one of the organization's labels, which takes it off every issue, and answers true; takes issues.manage at the organization. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
   deleteLabel(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
-  "Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write at the organization. One principal saves at most 100 views in an organization (CONFLICT, issue_view.too_many)."
+  "Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write, at the organization or on any of its repositories: everyone who reads any of its issues sees the view's name. One principal saves at most 100 views in an organization (CONFLICT, issue_view.too_many)."
   createIssueView(organizationID: ID!, input: IssueViewInput!): IssueView!
-  "Changes the fields input names of one of the organization's saved views and answers it as it now is. A personal view is its owner's alone to change. A shared view takes issues.write for its owner and issues.manage for anyone else. Sharing a personal view takes issues.write. A view made personal stays its owner's, and leaves everyone else's pins. A view whose owner was deleted stays shared. A built-in view can't be changed (CONFLICT, issue_view.built_in). With expectedVersion, a view at another version is refused (CONFLICT, precondition.failed)."
+  "Changes the fields input names of one of the organization's saved views and answers it as it now is. A personal view is its owner's alone to change. A shared view takes issues.write for its owner, at the organization or on any of its repositories, and issues.manage at the organization for anyone else. Sharing a personal view takes issues.write as createIssueView does. A view made personal stays its owner's, and leaves everyone else's pins. A view whose owner was deleted stays shared. A built-in view can't be changed (CONFLICT, issue_view.built_in). With expectedVersion, a view at another version is refused (CONFLICT, precondition.failed)."
   updateIssueView(organizationID: ID!, id: String!, input: IssueViewPatch!, expectedVersion: Int): IssueView!
   "Deletes one of the organization's saved views, with everyone's pins of it, and answers true; takes what updateIssueView takes."
   deleteIssueView(organizationID: ID!, id: String!, expectedVersion: Int): Boolean!
@@ -839,12 +839,12 @@ extend type Mutation {
   pinIssueView(organizationID: ID!, id: String!): IssueView!
   "Takes one of the organization's saved views off the viewer's pins and answers true; takes what pinIssueView takes."
   unpinIssueView(organizationID: ID!, id: String!): Boolean!
-  "Unlinks one of the organization's repository's live branches from one of its issues by hand, for the viewer, so its name and its description never link it again, and answers true; takes issues.write, and repo.read. A branch that doesn't work on the issue answers true too, and its text won't link it either."
+  "Unlinks one of the organization's repository's live branches from one of its issues by hand, for the viewer, so its name and its description never link it again, and answers true; takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A branch that doesn't work on the issue answers true too, and its text won't link it either."
   unlinkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!): Boolean!
-  "Relates one of the organization's issues to another as kind says, in its own words, for the viewer, and answers the relation as the issue shows it. Takes issues.write, and the viewer reads both issues. Two issues have one relation at most: the same one again changes nothing, and another is refused (CONFLICT, relation.exists). DUPLICATES makes the issue a DUPLICATE, and DUPLICATED_BY makes the other one. A duplicate points at the original: CONFLICT, relation.duplicate_of_duplicate, when the original is itself a duplicate; relation.already_duplicate when the duplicate duplicates another issue already; relation.has_duplicates when other issues duplicate it. An issue never relates to itself (BAD_USER_INPUT, relation.self)."
+  "Relates one of the organization's issues to another as kind says, in its own words, for the viewer, and answers the relation as the issue shows it. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; DUPLICATED_BY takes issues.write on the other issue too, whose status it changes. Two issues have one relation at most: the same one again changes nothing, and another is refused (CONFLICT, relation.exists). DUPLICATES makes the issue a DUPLICATE, and DUPLICATED_BY makes the other one. A duplicate points at the original: CONFLICT, relation.duplicate_of_duplicate, when the original is itself a duplicate; relation.already_duplicate when the duplicate duplicates another issue already; relation.has_duplicates when other issues duplicate it. An issue never relates to itself (BAD_USER_INPUT, relation.self)."
   addIssueRelation(organizationID: ID!, number: Int!, kind: IssueRelationKind!, other: Int!): IssueRelation!
-  "Removes the relation one of the organization's issues has to another, named kind in its own words, for the viewer, and answers true, also when the issues don't relate so. Takes issues.write, and the viewer reads both issues. Removing a DUPLICATES relation moves the duplicate to BACKLOG."
+  "Removes the relation one of the organization's issues has to another, named kind in its own words, for the viewer, and answers true, also when the issues don't relate so. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; removing DUPLICATED_BY takes issues.write on the other issue too. Removing a DUPLICATES relation moves the duplicate to BACKLOG."
   removeIssueRelation(organizationID: ID!, number: Int!, kind: IssueRelationKind!, other: Int!): Boolean!
-  "Places an issue in the order of the epic it is in, for the viewer, and answers true: right before the epic's issue beforeNumber, or right after its issue afterNumber, one of which is given (BAD_USER_INPUT, place.invalid). Takes issues.write, and the viewer reads the epic and both issues. The order is the epic's, the same for everyone, and issues lists the epic's issues in it without a sort. An issue outside the epic is refused (BAD_USER_INPUT, place.outside_epic), and so is a number that is no epic's (BAD_USER_INPUT, epic.invalid)."
+  "Places an issue in the order of the epic it is in, for the viewer, and answers true: right before the epic's issue beforeNumber, or right after its issue afterNumber, one of which is given (BAD_USER_INPUT, place.invalid). Takes issues.write on the epic, and the viewer reads both issues. The order is the epic's, the same for everyone, and issues lists the epic's issues in it without a sort. An issue outside the epic is refused (BAD_USER_INPUT, place.outside_epic), and so is a number that is no epic's (BAD_USER_INPUT, epic.invalid)."
   placeIssueInEpic(organizationID: ID!, epicNumber: Int!, number: Int!, beforeNumber: Int, afterNumber: Int): Boolean!
 }

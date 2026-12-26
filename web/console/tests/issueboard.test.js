@@ -49,6 +49,8 @@ class Element {
     this.parentElement?.childNodes.splice(this.parentElement.childNodes.indexOf(this), 1);
     this.parentElement = null;
   }
+  showModal() {}
+  close() { this.remove(); }
   contains(el) { return el === this || this.children.some((c) => c.contains(el)); }
   matches(selector) {
     if (selector.startsWith("[data-number]")) return "number" in this.dataset && !(selector.endsWith(":not([hidden])") && this.hidden);
@@ -59,7 +61,7 @@ class Element {
 }
 
 globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), createElementNS: (_, tag) => new Element(tag), addEventListener() {},
-  querySelector: () => null, hidden: false, activeElement: null };
+  querySelector: () => null, body: new Element("body"), hidden: false, activeElement: null };
 globalThis.window = globalThis;
 globalThis.location = new URL("https://cobranch.test/acme/issues");
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
@@ -76,6 +78,7 @@ globalThis.IntersectionObserver = class {
 };
 
 const { setConfig } = await import("../public/assets/lib/state.js");
+const { issueCan } = await import("../public/assets/lib/issues.js");
 const { issueBoard } = await import("../public/assets/lib/issueboard.js");
 const { issueTable } = await import("../public/assets/lib/issuetable.js");
 setConfig({ restURL: "https://api.cobranch.test" });
@@ -96,6 +99,7 @@ const issue = (number, more) => ({ number, version: 1, identifier: "ACME-" + num
 const groupsOfIssue = {
   status: (i) => [{ value: i.status }], priority: (i) => [{ value: i.priority }],
   assignee: (i) => [{ value: i.assignee?.id || "none", principal: i.assignee }],
+  repository: (i) => [{ value: i.repository.id, repository: i.repository }],
   labels: (i) => (i.labels.length ? i.labels.map((label) => ({ value: label.id, label })) : [{ value: "none" }]),
 };
 
@@ -202,7 +206,12 @@ test("an issue dropped beside another of its epic takes its place there", async 
     { name: "where it stands", drag: 2, to: "Todo", y: 12, want: {}, writes: [] },
     { name: "refused", drag: 3, to: "Todo", y: 2, statuses: { PUT: 422 }, want: {}, writes: [place(3, { beforeNumber: 1 })], failureCount: 1 },
     { name: "under a sort", drag: 3, to: "Todo", y: 2, shown: { sort: ["priority"] }, want: {}, writes: [] },
-    { name: "by a reader", drag: 3, to: "Todo", y: 2, permissions: ["issues.read"], want: {}, writes: [] },
+    { name: "by a reader", drag: 3, to: "Todo", y: 2, writable: [], want: {}, writes: [] },
+    { name: "by who may change the issue and not the epic", drag: 3, to: "Todo", y: 2, writable: [3], want: {}, writes: [] },
+    { name: "by who may change the epic and not the issue", drag: 3, to: "Todo", y: 2, writable: [70], want: { Todo: "3 1 2" }, writes: [place(3, { beforeNumber: 1 })] },
+    { name: "in another group, by who may not change the issue", layouts: ["board"], drag: 3, to: "Merged", y: 12, writable: [70], want: {}, writes: [] },
+    { name: "in another group, by who may not change the epic", layouts: ["board"], drag: 3, to: "Merged", y: 12, writable: [3], want: { Todo: "1 2", Merged: "3 8 9" },
+      writes: [["PATCH", "3", { status: "merged" }]] },
     { name: "in no epic", drag: 3, to: "Todo", y: 2, epic: null, want: {}, writes: [] },
     { name: "in another group", layouts: ["board"], drag: 3, to: "Merged", y: 12, want: { Todo: "1 2", Merged: "8 3 9" }, writes: [["PATCH", "3", { status: "merged" }], place(3, { beforeNumber: 9 })] },
     { name: "in another group, its place refused", layouts: ["board"], drag: 3, to: "Merged", y: 12, statuses: { PUT: 422 }, want: { Todo: "1 2", Merged: "8 3 9" },
@@ -215,7 +224,7 @@ test("an issue dropped beside another of its epic takes its place there", async 
         const writes = serveEpic(issues, c.statuses || {});
         const failures = [];
         const view = { table: issueTable, board: issueBoard }[layout]({ org: { id: "o1", slug: "acme" }, viewID: "all", epic: c.epic === undefined ? { number: 70 } : c.epic,
-          choices: { members: [], agents: [], labels: [], epics: [], repositories: [] }, can: (p) => (c.permissions || ["issues.read", "issues.write"]).includes(p), onCount() {},
+          choices: { members: [], agents: [], labels: [], epics: [], repositories: [] }, can: (p, i) => p === "issues.write" && (c.writable || [70, 1, 2, 3, 8, 9]).includes(i?.number), onCount() {},
           empty: () => new Element("p"), fail: (err) => failures.push(err) });
         await view.show({ filter: { match: "all", conditions: [] }, groupBy: ["status"], groupLayout: "grids", sort: [], properties: [], ...c.shown }, "");
         // The groups' boxes by their names, and the issues in each.
@@ -242,5 +251,32 @@ test("an issue dropped beside another of its epic takes its place there", async 
         view.stop();
       });
     }
+  }
+});
+
+test("a card dropped on another repository moves once the viewer agrees, and only where they write issues", async (t) => {
+  const repositories = ["web", "api", "docs"].map((slug) => ({ id: slug, slug, name: slug, visibility: "private", viewerPermissions: slug === "docs" ? [] : ["issues.write"] }));
+  const [web, shared, docs] = repositories;
+  for (const c of [{ to: "api", asks: true }, { to: "docs", asks: false }]) {
+    await t.test(c.to, async () => {
+      const answerChange = serveIssues([issue(1, { repository: web }), issue(2, { repository: shared }), issue(3, { repository: docs })], ["repository"]);
+      const board = issueBoard({ org: { slug: "acme" }, choices: { members: [], agents: [], labels: [], repositories }, can: issueCan(() => false, repositories), onCount() {},
+        empty: () => new Element("p"), fail: (err) => assert.fail(err) });
+      await board.show({ filter: { match: "all", conditions: [] }, groupBy: ["repository"], sort: [], properties: [] }, "");
+      const box = (name) => board.el.querySelectorAll(".board-cell").find((b) => b.attributes["aria-label"] === name);
+      await until(() => ["web", "api", "docs"].every((name) => box(name)?.children.length), "the cards show");
+      const event = (target) => ({ target, preventDefault() {}, dataTransfer: { setData() {} } });
+      const dialogs = () => document.body.children.filter((el) => el.tag === "dialog");
+      board.el.listeners.dragstart(event(box("web").children[0]));
+      board.el.listeners.drop(event(box(c.to)));
+      assert.deepEqual(cardsOf(board.el), { web: "1", api: "2", docs: "3" });
+      assert.equal(dialogs().length, c.asks ? 1 : 0);
+      if (!c.asks) return board.stop();
+      await dialogs()[0].querySelectorAll("form")[0].listeners.submit({ preventDefault() {} });
+      assert.deepEqual(cardsOf(board.el), { api: "1… 2", docs: "3" });
+      answerChange(200);
+      await until(() => cardsOf(board.el).api === "1 2", "the change is answered");
+      board.stop();
+    });
   }
 });

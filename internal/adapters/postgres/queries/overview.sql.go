@@ -17,21 +17,24 @@ const overviewCounts = `-- name: OverviewCounts :one
 SELECT
     (SELECT count(*) FROM memberships m WHERE m.org_id = $1)::bigint AS member_count,
     (SELECT count(*) FROM agents a WHERE a.org_id = $1)::bigint AS agent_count,
-    (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.kind = 'issue' AND i.closed_at IS NULL)::bigint AS open_issue_count,
-    (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.kind = 'issue' AND i.created_at >= $2 AND i.created_at < $3)::bigint AS opened_issue_count,
+    (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.kind = 'issue' AND i.closed_at IS NULL
+        AND ($2::uuid[] IS NULL OR i.repo_id = ANY ($2::uuid[])))::bigint AS open_issue_count,
+    (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.kind = 'issue' AND i.created_at >= $3 AND i.created_at < $4
+        AND ($2::uuid[] IS NULL OR i.repo_id = ANY ($2::uuid[])))::bigint AS opened_issue_count,
     (SELECT count(*) FROM branches b
-     WHERE b.repo_id = ANY ($4::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/') AND b.status = 'ready')::bigint AS ready_branch_count,
+     WHERE b.repo_id = ANY ($5::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/') AND b.status = 'ready')::bigint AS ready_branch_count,
     (SELECT count(*) FROM branches b
-     WHERE b.repo_id = ANY ($4::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/') AND b.status = 'blocked')::bigint AS blocked_branch_count,
+     WHERE b.repo_id = ANY ($5::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/') AND b.status = 'blocked')::bigint AS blocked_branch_count,
     (SELECT count(DISTINCT t.agent_id) FROM agent_tasks t WHERE t.org_id = $1 AND t.state = 'running')::bigint AS working_agent_count,
     (SELECT count(*) FROM agent_tasks t WHERE t.org_id = $1 AND t.state = 'queued')::bigint AS queued_task_count
 `
 
 type OverviewCountsParams struct {
-	OrgID   uuid.UUID
-	Since   time.Time
-	Until   time.Time
-	RepoIDs []uuid.UUID
+	OrgID        uuid.UUID
+	IssueRepoIDs []uuid.UUID
+	Since        time.Time
+	Until        time.Time
+	RepoIDs      []uuid.UUID
 }
 
 type OverviewCountsRow struct {
@@ -46,11 +49,13 @@ type OverviewCountsRow struct {
 }
 
 // OverviewCounts counts, as they stand, the organization's members and agents, its open issues and those opened from
-// since until until, the live branches but main of the repositories of repo_ids that are Ready and Blocked, the agents
-// with a task running, and the tasks queued.
+// since until until, among those of the repositories of issue_repo_ids or among all of them without it, the live
+// branches but main of the repositories of repo_ids that are Ready and Blocked, the agents with a task running, and
+// the tasks queued.
 func (q *Queries) OverviewCounts(ctx context.Context, arg OverviewCountsParams) (OverviewCountsRow, error) {
 	row := q.db.QueryRow(ctx, overviewCounts,
 		arg.OrgID,
+		arg.IssueRepoIDs,
 		arg.Since,
 		arg.Until,
 		arg.RepoIDs,

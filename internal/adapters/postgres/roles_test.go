@@ -12,9 +12,8 @@ import (
 )
 
 // TestBuiltInRoles holds migration 2's roles to the principals design: every permission is one of the catalog's, at
-// the role's scope, the Owner holds every organization and repository permission, the Maintainer every repository one
-// but issues.read, which on a repository Public reader alone holds, and the roles Anonymous holds only what a visitor
-// may.
+// the role's scope, the Owner holds every organization and repository permission, the Maintainer every repository one,
+// and the roles Anonymous holds only what a visitor may.
 func TestBuiltInRoles(t *testing.T) {
 	t.Parallel()
 	_, pool := authStore(t)
@@ -42,7 +41,7 @@ func TestBuiltInRoles(t *testing.T) {
 	}
 	everything := map[string][]string{
 		"Owner":         allowed["organization"],
-		"Maintainer":    slices.DeleteFunc(slices.Clone(auth.RepositoryPermissions), func(p string) bool { return p == "issues.read" }),
+		"Maintainer":    auth.RepositoryPermissions,
 		"Visitor":       {"org.view"},
 		"Public reader": {"issues.read", "repo.read"},
 	}

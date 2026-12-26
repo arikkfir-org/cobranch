@@ -20,7 +20,7 @@ var overviewDay = time.Date(2026, 6, 10, 0, 0, 0, 0, time.UTC)
 // 11:00; a pick of website's icon at 13:00 that cost $3,000, past what an int32 of micros holds; a job run on website
 // from 12:00 for 90 seconds; website's pushes, at 09:00, one of which merged a branch; an
 // issue opened at 08:00; feature Ready and stray Blocked. The evening before, at 23:30, it queued a task off any
-// repository, which spent $0.25 at 23:40, and two days before closed an issue.
+// repository, which spent $0.25 at 23:40, and two days before closed an issue. The open issue is website's.
 func seedOverview(t *testing.T, f *agentFixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -50,9 +50,9 @@ func seedOverview(t *testing.T, f *agentFixture) {
 	for name, status := range map[string]string{"feature": "ready", "stray": "blocked"} {
 		exec(ctx, t, f.pool, "UPDATE branches SET status = $1 WHERE repo_id = $2 AND name = $3 AND archived_at IS NULL", status, f.website.ID, name)
 	}
-	exec(ctx, t, f.pool, `INSERT INTO issues (id, org_id, number, title, status, created_at, updated_at, closed_at)
-		VALUES ($1, $2, 1, 'Opened', 'todo', $3, $3, NULL), ($4, $2, 2, 'Closed', 'delivered', $5, $5, $5)`,
-		uuid.New(), f.acme.ID, at(8), uuid.New(), at(-48))
+	exec(ctx, t, f.pool, `INSERT INTO issues (id, org_id, number, title, status, created_at, updated_at, closed_at, repo_id)
+		VALUES ($1, $2, 1, 'Opened', 'todo', $3, $3, NULL, $6), ($4, $2, 2, 'Closed', 'delivered', $5, $5, $5, NULL)`,
+		uuid.New(), f.acme.ID, at(8), uuid.New(), at(-48), f.website.ID)
 }
 
 // dayLine says what d is as "date: tasks, spent, minutes, jobs".
@@ -82,7 +82,7 @@ func TestOverviewStore(t *testing.T) {
 	}
 	tests := []struct {
 		name               string
-		repos              []uuid.UUID
+		repos, issueRepos  []uuid.UUID
 		period             overview.Period
 		wantDays, wantRepo []string
 		wantReady          [2]int64
@@ -98,6 +98,7 @@ func TestOverviewStore(t *testing.T) {
 			wantDays: []string{"2026-06-09 UTC: 1 tasks, 250000 spent, 0 min, 0 jobs"}, wantReady: [2]int64{1, 1}},
 		{name: "a repository nothing happened in", repos: []uuid.UUID{f.secret.ID}, period: period("2026-06-10", "2026-06-10", "UTC"),
 			wantDays: []string{"2026-06-10 UTC: 1 tasks, 3001500000 spent, 2 min, 1 jobs"}, wantOpened: 1},
+		{name: "the issues of the repository that holds them", issueRepos: []uuid.UUID{f.website.ID}, period: period("2026-06-08", "2026-06-08", "UTC"), wantReady: [2]int64{0, 0}},
 		{name: "a month before", repos: []uuid.UUID{f.website.ID}, period: period("", "2026-05-31", "UTC"), wantReady: [2]int64{1, 1}},
 	}
 	// Acme's built-in agents count beside Scout.
@@ -105,7 +106,7 @@ func TestOverviewStore(t *testing.T) {
 	agentCount := int64(count(t, f.pool, "SELECT count(*) FROM agents WHERE org_id = $1", f.acme.ID))
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := s.Overview(ctx, f.acme.ID, tt.repos, tt.period)
+			got, err := s.Overview(ctx, f.acme.ID, tt.repos, tt.issueRepos, tt.period)
 			if err != nil {
 				t.Fatalf("Overview() error = %v", err)
 			}

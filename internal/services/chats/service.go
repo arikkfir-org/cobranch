@@ -152,10 +152,14 @@ var (
 	// branchRules are a branch's chat's: on its repository, which isn't there for a viewer who doesn't read it.
 	branchRules = rules{scope: auth.ScopeRepository, view: repos.PermRead, read: repos.PermRead, post: PermPost, moderate: PermModerate,
 		where: "on the repository"}
-	// issueRules are an issue's chat's: at its organization, as the issues service takes them, which refuses a viewer
-	// who sees the organization but not its issues, unless it reads them on the issue's repository (issueAccess).
-	issueRules = rules{scope: auth.ScopeOrganization, view: orgs.PermView, read: permIssueRead, post: permIssuePost, moderate: permIssueModerate,
+	// issueRules are an issue's chat's: on its repository, as the issues service takes them, where whoever holds them
+	// at the organization holds them too. Those of an issue without a repository are held at the organization alone.
+	issueRules = rules{scope: auth.ScopeRepository, view: permIssueRead, read: permIssueRead, post: permIssuePost, moderate: permIssueModerate,
+		where: "on the issue's repository"}
+	unplacedIssueRules = rules{scope: auth.ScopeOrganization, view: permIssueRead, read: permIssueRead, post: permIssuePost, moderate: permIssueModerate,
 		where: "at the organization"}
+	// issuesRules refuse a viewer who sees the organization but none of its issues (readsIssues).
+	issuesRules = rules{scope: auth.ScopeOrganization, view: orgs.PermView, read: permIssueRead, where: "at the organization or on one of its repositories"}
 	// orgConversationRules are the rules of a conversation about the organization or with one of its agents, and
 	// repoConversationRules of one about a repository: its owner, who alone reads it, posts and moderates there while
 	// they read what it is about.
@@ -194,46 +198,40 @@ func (s *Service) holds(ctx context.Context, v Viewer, subj Subject) (access, er
 	case subj.Private() && subj.OwnerID != v.ID:
 		return s.holdsForTask(ctx, v, subj)
 	case subj.Kind() == KindIssue:
-		viewerAccess, repoIDs, err := s.issueAccess(ctx, v, subj.OrgID)
-		if err == nil && !reads(repoIDs, subj) {
-			return access{}, repos.ErrNotFound
+		if err := s.readsIssues(ctx, v, subj.OrgID); err != nil {
+			return access{}, err
 		}
-		return viewerAccess, err
 	}
 	r, scopeID := rulesOf(subj)
 	return s.holdsBy(ctx, v, r, scopeID)
 }
 
-// issueAccess returns what v may do in the chats of the organization's issues, as holdsBy does by issueRules there;
-// with issues.read on some of its repositories alone, such as a public repository's, v reads the chats of the issues
-// attached to those, repoIDs, as the issues service reads the issues, and posts in none. repoIDs is nil when v reads
-// every issue's chat.
-func (s *Service) issueAccess(ctx context.Context, v Viewer, orgID uuid.UUID) (access, []uuid.UUID, error) {
-	viewerAccess, err := s.holdsBy(ctx, v, issueRules, orgID)
+// readsIssues answers nil when v reads some of the organization's issues: every one, by issues.read there, or those of
+// the repositories where v holds it, such as a public repository's. An organization v doesn't see is
+// repos.ErrNotFound, and one whose issues v reads none of is auth.ErrForbidden.
+func (s *Service) readsIssues(ctx context.Context, v Viewer, orgID uuid.UUID) error {
+	_, err := s.holdsBy(ctx, v, issuesRules, orgID)
 	if !errors.Is(err, auth.ErrForbidden) {
-		return viewerAccess, nil, err
+		return err
 	}
 	repoIDs, listErr := s.authz.Repositories(ctx, v.ID, orgID, permIssueRead)
 	switch {
 	case listErr != nil:
-		return access{}, nil, fmt.Errorf("listing the repositories whose issues the viewer reads: %w", listErr)
+		return fmt.Errorf("listing the repositories whose issues the viewer reads: %w", listErr)
 	case len(repoIDs) == 0:
-		return access{}, nil, err
+		return err
 	}
-	return access{rules: issueRules}, repoIDs, nil
-}
-
-// reads reports whether a viewer who reads the chats of the issues attached to repoIDs, or of every issue for nil,
-// reads the issue's.
-func reads(repoIDs []uuid.UUID, subj Subject) bool {
-	return repoIDs == nil || (subj.IssueRepoID != uuid.Nil && slices.Contains(repoIDs, subj.IssueRepoID))
+	return nil
 }
 
 // rulesOf is the rules of the subject's chat, and the ID of the scope where they hold.
 func rulesOf(subj Subject) (rules, uuid.UUID) {
 	switch subj.Kind() {
 	case KindIssue:
-		return issueRules, subj.OrgID
+		if subj.IssueRepoID == uuid.Nil {
+			return unplacedIssueRules, subj.OrgID
+		}
+		return issueRules, subj.IssueRepoID
 	case KindOrganization, KindAgent:
 		return orgConversationRules, subj.OrgID
 	case KindRepository:
@@ -318,13 +316,12 @@ func (s *Service) Issue(ctx context.Context, v Viewer, orgID uuid.UUID, number i
 	ctx, span := tracer.Start(ctx, "chats.Service.Issue")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
-	_, repoIDs, err := s.issueAccess(ctx, v, orgID)
-	if err != nil {
+	if err := s.readsIssues(ctx, v, orgID); err != nil {
 		return Subject{}, recordFailure(span, "finding the chat", err)
 	}
 	subj, err := s.store.Issue(ctx, orgID, number)
-	if err == nil && !reads(repoIDs, subj) {
-		err = repos.ErrNotFound
+	if err == nil {
+		_, err = s.holds(ctx, v, subj)
 	}
 	if err != nil {
 		return Subject{}, recordFailure(span, "finding the chat", err)

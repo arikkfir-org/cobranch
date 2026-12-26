@@ -17,18 +17,18 @@ import (
 )
 
 // The kinds of the tasks a message asks an agent for: in a branch's chat or a private conversation, and in an issue's
-// chat, whose tasks carry its comments and so show only to viewers who read the organization's issues.
+// chat, whose tasks carry its comments and so show only to viewers who read the issue.
 const (
 	KindTask      = "chat"
 	KindIssueTask = "issue_chat"
 )
 
 // Agents is the agents service, as a chat asks one of its organization's agents: Prepare checks that the viewer may
-// assign the agent the task and answers it, to record, and Guard shows tasks of a kind only to viewers who hold a
-// permission.
+// assign the agent the task and answers it, to record, and Guard shows tasks of a kind only to viewers who read
+// the issue they are about.
 type Agents interface {
 	Prepare(ctx context.Context, v Viewer, orgID, agentID uuid.UUID, in agents.TaskInput) (agents.Task, error)
-	Guard(kind, permission string)
+	Guard(kind string)
 }
 
 // Tasks is the agents' store, as a chat records the tasks its messages ask for: called with the context of the chats
@@ -41,10 +41,10 @@ type Tasks interface {
 }
 
 // WithAgents has the service's chats ask agents through a and t, and answers it. Without them, a message that asks an
-// agent is refused. A task asked in an issue's chat carries its comments, so a shows it only to viewers who hold
-// issues.read, as the chat itself.
+// agent is refused. A task asked in an issue's chat carries its comments, so a shows it only to viewers who read
+// the issue, as the chat itself.
 func (s *Service) WithAgents(a Agents, t Tasks) *Service {
-	a.Guard(KindIssueTask, permIssueRead)
+	a.Guard(KindIssueTask)
 	s.agents, s.tasks = a, t
 	return s
 }

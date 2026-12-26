@@ -51,17 +51,17 @@ func TestPlace(t *testing.T) {
 		{"down, before another", asMax, 4, 6, before(10), []int{7, 9, 6, 10}, nil},
 		{"up, after another", asMax, 4, 10, after(6), []int{6, 10, 7, 9}, nil},
 		{"last", asMax, 4, 6, after(10), []int{7, 9, 10, 6}, nil},
-		{"where it stands", asMax, 4, 6, before(7), []int{6, 7, 9, 10}, nil},
+		{"where it stands", asMax, 4, 9, before(10), []int{6, 7, 9, 10}, nil},
 		{"beside itself", asMax, 4, 6, before(6), []int{6, 7, 9, 10}, nil},
 		{"by who doesn't read them all", wren, 4, 9, after(6), []int{6, 9, 7, 10}, nil},
 		{"beside one they don't read", wren, 4, 9, before(7), nil, issues.ErrNotFound},
 		{"one they don't read", wren, 4, 7, before(6), nil, issues.ErrNotFound},
-		{"in an epic they don't read", wren, 5, 8, before(8), nil, issues.ErrNotFound},
+		{"in an epic they don't read", asMax, 5, 8, before(8), nil, issues.ErrNotFound},
 		{"by who writes no issue", rae, 4, 9, before(6), nil, auth.ErrForbidden},
 		{"by an outsider", func(f *fixture, _, _ issues.Viewer) issues.Viewer { return f.nia }, 4, 9, before(6), nil, auth.ErrForbidden},
 		{"beside nothing", asMax, 4, 9, issues.Place{}, nil, refusal("place.invalid")},
 		{"between two", asMax, 4, 9, issues.Place{BeforeNumber: 6, AfterNumber: 7}, nil, refusal("place.invalid")},
-		{"in no epic", asMax, 6, 9, before(7), nil, refusal("epic.invalid")},
+		{"in no epic", asMax, 6, 9, before(10), nil, refusal("epic.invalid")},
 		{"an issue of another epic", asMax, 4, 8, before(6), nil, refusal("place.outside_epic")},
 		{"beside an issue of another epic", asMax, 4, 6, after(8), nil, refusal("place.outside_epic")},
 		{"beside the epic itself", asMax, 4, 6, after(4), nil, refusal("place.outside_epic")},
@@ -95,15 +95,15 @@ func TestListAnEpic(t *testing.T) {
 		req    issues.ListRequest
 		want   []int
 	}{
-		{"in the epic's order", f.max, issues.ListRequest{EpicNumber: ptr(4)}, []int{10, 6, 7, 9}},
-		{"within the groups", f.max, issues.ListRequest{EpicNumber: ptr(4), GroupBy: byStatus}, []int{10, 9, 7, 6}},
-		{"sorted", f.max, issues.ListRequest{EpicNumber: ptr(4), Sort: &[]issues.SortKey{{Property: issues.PropertyIdentifier}}}, []int{6, 7, 9, 10}},
-		{"in a view without a sort", f.max, issues.ListRequest{EpicNumber: ptr(4), View: "all"}, []int{10, 9, 7, 6}},
+		{"in the epic's order", f.olivia, issues.ListRequest{EpicNumber: ptr(4)}, []int{10, 6, 7, 9}},
+		{"within the groups", f.olivia, issues.ListRequest{EpicNumber: ptr(4), GroupBy: byStatus}, []int{10, 9, 7, 6}},
+		{"sorted", f.olivia, issues.ListRequest{EpicNumber: ptr(4), Sort: &[]issues.SortKey{{Property: issues.PropertyIdentifier}}}, []int{6, 7, 9, 10}},
+		{"in a view without a sort", f.olivia, issues.ListRequest{EpicNumber: ptr(4), View: "all"}, []int{10, 9, 7, 6}},
 		{"by who doesn't read them all", rae, issues.ListRequest{EpicNumber: ptr(4)}, []int{10, 6, 9}},
 		{"of an epic they don't read", rae, issues.ListRequest{EpicNumber: ptr(5)}, []int{}},
-		{"of an issue", f.max, issues.ListRequest{EpicNumber: ptr(6)}, []int{}},
-		{"of nothing", f.max, issues.ListRequest{EpicNumber: ptr(42)}, []int{}},
-		{"of number 0", f.max, issues.ListRequest{EpicNumber: ptr(0)}, []int{}},
+		{"of an issue", f.olivia, issues.ListRequest{EpicNumber: ptr(6)}, []int{}},
+		{"of nothing", f.olivia, issues.ListRequest{EpicNumber: ptr(42)}, []int{}},
+		{"of number 0", f.olivia, issues.ListRequest{EpicNumber: ptr(0)}, []int{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

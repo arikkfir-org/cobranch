@@ -9,7 +9,7 @@ import { plural } from "./format.js";
 import { field, input } from "./forms.js";
 import { icon } from "./icons.js";
 import { changeIssue, createGroups, leafOf, placeLeaves, showGroups, stopGroups } from "./issuegroups.js";
-import { exampleOf, issuePath, otherNumber, progressMeter, progressWords } from "./issues.js";
+import { exampleOf, holdsIssues, issuePath, otherNumber, progressMeter, progressWords } from "./issues.js";
 import { closeMenu, popover } from "./menu.js";
 import { base } from "./state.js";
 import { issueStatuses, statusIcon } from "./statusicons.js";
@@ -24,13 +24,13 @@ export const issueCardRow = (org, i) => h("div", { class: "card-row", "data-numb
   h("a", { class: "card-row-title", href: base + issuePath(org, i).slice(1), "data-nav": "" }, h("span", {}, i.identifier, " ", subjectLine(i.title)))));
 
 // epicHead is what stands over an epic's issues, those of page's issue: their heading, how many are delivered, or words
-// for an epic whose issues have no progress, Add issue for a viewer with issues.write, and the meter of the progress. An
+// for an epic whose issues have no progress, Add issue for a viewer with issues.write on any repository, and the meter of the progress. An
 // epic whose every issue is Canceled or Duplicate has none. kind is the header it draws: card or section.
 export function epicHead(page, kind, words = null) {
   const { progress } = page.issue;
   const meta = progress ? progressWords(progress) + " delivered" : words;
   const title = h("h2", { class: kind === "card" ? "card-title" : "section-header-title" }, "Issues");
-  return [h("header", { class: kind + "-header" }, title, meta ? h("span", { class: "card-meta" }, meta) : null, page.can("issues.write") ? addIssueButton(page) : null),
+  return [h("header", { class: kind + "-header" }, title, meta ? h("span", { class: "card-meta" }, meta) : null, holdsIssues(page.org, "issues.write") ? addIssueButton(page) : null),
     ...(progress ? [h("div", { class: "epic-meter" }, progressMeter(progress))] : [])];
 }
 
@@ -50,7 +50,7 @@ export function epicIssues({ org, can, choices, issue: { number } }, scroller) {
     const { count } = t.answer;
     const wanted = new Map();
     const box = count ? leafOf(t, wanted, [], count).box : null;
-    if (!box) t.root.replaceChildren(emptyNote(can));
+    if (!box) t.root.replaceChildren(emptyNote(org));
     else if (!t.root.contains(box)) t.root.replaceChildren(box);
     drawHead();
     await placeLeaves(t, wanted, first);
@@ -64,8 +64,8 @@ export function epicIssues({ org, can, choices, issue: { number } }, scroller) {
   } };
 }
 
-// emptyNote is what the panel says of an epic without issues, to a viewer who may do what can answers.
-const emptyNote = (can) => h("p", { class: "card-body card-note" }, can("issues.write")
+// emptyNote is what the panel says of an epic without issues, to a viewer who may write some of org's or not.
+const emptyNote = (org) => h("p", { class: "card-body card-note" }, holdsIssues(org, "issues.write")
   ? "No issue yet. Add a new one, or one that exists: the epic then takes its status from its issues, and shows how many are delivered." : "No issue yet.");
 
 // addIssueButton is Add issue, which opens a menu: a new issue in the epic of page, or one that exists.

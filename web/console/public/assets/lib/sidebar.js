@@ -278,7 +278,7 @@ function switcher(org) {
 export function sidebar(org, can, part) {
   drawn = org.slug;
   drawnCan = can;
-  const places = [...orgPages].filter(([, m]) => m.nav && !m.nav.under && (!m.allowed || m.allowed(can, ""))).sort(([, a], [, b]) => a.nav.order - b.nav.order);
+  const places = [...orgPages].filter(([, m]) => m.nav && !m.nav.under && (!m.allowed || m.allowed(can, "", org))).sort(([, a], [, b]) => a.nav.order - b.nav.order);
   const nav = h("nav", { class: "app-sidebar-nav", "aria-label": org.name });
   let divided = false;
   const reads = [];

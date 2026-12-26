@@ -15,14 +15,15 @@ type Preview struct {
 }
 
 // Preview renders description, a draft of the description of one of the organization's issues, as the issue shows it
-// once saved, and keeps nothing; it takes issues.write, as saving a description does. orgSlug is the organization's
-// slug, which the draft's links name. Every issue's page is beside the organization's other issues, so a draft's
-// relative links resolve the same whichever issue it is for, a new one included.
+// once saved, and keeps nothing; it takes issues.write, at the organization or on any of its repositories, as saving a
+// description does. orgSlug is the organization's slug, which the draft's links name. Every issue's page is beside the
+// organization's other issues, so a draft's relative links resolve the same whichever issue it is for, a new one
+// included.
 func (s *Service) Preview(ctx context.Context, v Viewer, orgID uuid.UUID, orgSlug, description string) (Preview, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Preview")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
-	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
+	if _, err := s.reachOf(ctx, v, orgID, PermWrite); err != nil {
 		return Preview{}, recordFailure(span, "previewing a description", err)
 	}
 	if err := ValidateDescription(description); err != nil {

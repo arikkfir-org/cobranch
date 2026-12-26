@@ -385,7 +385,7 @@ A grant is one principal, one role and one scope, and it applies at its scope an
       { points: [[104, 212], [104, 344], [607, 344], [607, 300]], dashed: true, label: 'Public reader here, with Visitor at the organization, makes it Public', label_at: [356, 336] },
     ]}
 >
-  There is no branch scope: merge requirements and `repo.bypass` decide who changes a branch. A secret, in an organization or a repository, is a scope for `secrets.manage` and `secrets.read` only; an artifact, attached to a repository or to none, for its artifact permissions only; and a person for `artifacts.list` and `artifacts.read` on the artifacts they own ([artifacts](./artifacts.mdx#access)). [Who may read an issue](./issue-access.mdx#three-places-to-hold-a-permission) says what comes next: an issue is a scope too, for issue permissions only.
+  There is no branch scope: merge requirements and `repo.bypass` decide who changes a branch. A secret, in an organization or a repository, is a scope for `secrets.manage` and `secrets.read` only; an artifact, attached to a repository or to none, for its artifact permissions only; and a person for `artifacts.list` and `artifacts.read` on the artifacts they own ([artifacts](./artifacts.mdx#access)). One issue will be a scope too, for issue permissions only ([who may read an issue](./issue-access.mdx#three-places-to-hold-a-permission)).
 </Flow>
 
 - **Who may receive one.** At the installation, users only. At an organization or repository, its members and its own principals, and [Anonymous](#visibility) too. Jobs receive only `secrets.read`; their declarations and the ceiling decide the rest.
@@ -486,7 +486,7 @@ A grant is one principal, one role and one scope, and it applies at its scope an
       { id: 'artifacts.manage', x: 24, y: 628, w: 232, h: 26, title: '`artifacts.manage`', tone: 'ai' },
     ]}
 >
-  Names are `<object>.<action>`. A release may add permissions but never renames one; later designs add theirs to the catalog, at the organization: issues add `issues.read`, `issues.write`, `issues.manage` and `issues.import` ([issues](./issues.mdx#who-may-do-what)), `issues.read` at a repository too, where it reads the issues attached to it ([public access](./public-access.mdx#how-a-read-is-answered)), and delivery and agents theirs in their own designs. [Who may read an issue](./issue-access.mdx) says what comes next: a repository holds `issues.read`, `issues.write` and `issues.manage` too, and one issue holds the first two. Artifacts add `artifacts.create` at the repository and the rest on an artifact, a person, a repository or the organization ([artifacts](./artifacts.mdx#access)). The API lists the permissions a role may hold with a label for people and the area each is about (Organization, Repositories, Reviews, Issues, Agents, Secrets, Webhooks, Artifacts), which the Console's role editor ticks; a test keeps every such permission labelled.
+  Names are `<object>.<action>`. A release may add permissions but never renames one; later designs add theirs to the catalog, at the organization: issues add `issues.read`, `issues.write`, `issues.manage` and `issues.import` ([issues](./issues.mdx#who-may-do-what)), the first three at a repository too, for the issues that belong to it ([who may read an issue](./issue-access.mdx)), and delivery and agents theirs in their own designs. Artifacts add `artifacts.create` at the repository and the rest on an artifact, a person, a repository or the organization ([artifacts](./artifacts.mdx#access)). The API lists the permissions a role may hold with a label for people and the area each is about (Organization, Repositories, Reviews, Issues, Agents, Secrets, Webhooks, Artifacts), which the Console's role editor ticks; a test keeps every such permission labelled.
 </Flow>
 
 | Permission                  | Allows                                                                                                                                                                |
@@ -543,7 +543,7 @@ A grant is one principal, one role and one scope, and it applies at its scope an
       { id: 'member', x: 24, y: 128, w: 244, h: 68, title: 'Member', lines: ['`org.read`, `org.view`, `agents.create`,', '`agents.assign`, `repos.create`'] },
       { id: 'guest', x: 24, y: 212, w: 244, h: 52, title: 'Guest', lines: ['`org.read`, `org.view`'] },
       { id: 'orgauto', x: 24, y: 280, w: 244, h: 84, title: 'Automation', lines: ['`org.read`, `org.view`, and Automation’s', 'permissions in every repository:', 'the AI reviewer’s role'], tone: 'muted' },
-      { id: 'reader', x: 348, y: 170, w: 356, h: 48, title: 'Reader', lines: ['`repo.read`'] },
+      { id: 'reader', x: 348, y: 170, w: 356, h: 48, title: 'Reader', lines: ['`repo.read`, `issues.read`'] },
       { id: 'auto', x: 316, y: 264, w: 420, h: 80, title: 'Automation', lines: ['`repo.read`, `annotations.write`, `reviews.submit`, `messages.post`', 'the default job ceiling'], tone: 'muted' },
       { id: 'secrets', x: 316, y: 356, w: 420, h: 56, title: 'Secret reader', lines: ['`secrets.read` alone, also on one secret: a job’s one grant'], tone: 'muted' },
       { id: 'artifacts', x: 316, y: 424, w: 420, h: 68, title: 'Artifact lister, viewer, editor and owner', lines: ['`artifacts.list`; `artifacts.read`, + `.write`, + `.manage`;', 'also on one artifact, or on a person: lister and viewer'], tone: 'ai' },
@@ -554,9 +554,9 @@ A grant is one principal, one role and one scope, and it applies at its scope an
     ]}
   texts={[
       { x: 332, y: 78, text: '+ `repo.manage`, `repo.bypass`, `messages.moderate`,' },
-      { x: 332, y: 93, text: '`annotations.delete_any`, the artifact permissions' },
+      { x: 332, y: 93, text: '`annotations.delete_any`, `issues.manage`, the artifact permissions' },
       { x: 348, y: 142, text: '+ `repo.push`, `repo.merge`, `annotations.write`, `reviews.submit`,' },
-      { x: 348, y: 157, text: '`messages.post`, `jobs.run`, `artifacts.create`' },
+      { x: 348, y: 157, text: '`messages.post`, `jobs.run`, `artifacts.create`, `issues.write`' },
     ]}
 >
   Whoever creates a repository becomes its Maintainer, with every repository permission; nobody else but the organization’s Owners can reach it until someone grants more. Built-in roles are fixed; an organization defines custom roles from the same permissions.

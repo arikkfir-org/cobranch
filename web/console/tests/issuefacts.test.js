@@ -1,5 +1,5 @@
 // Tests of an issue's properties as its page shows them (lib/issue.js issueFacts): each value beside its icon, for a
-// viewer who may change it and for a reader, and the icons of its menu's choices; of the same menus in the issues
+// viewer who may change it and for a reader, and the icons of its menu's choices; of moving an issue to another repository; of the same menus in the issues
 // table's cells (lib/issuetable.js cellOf); of the icons of the values a view's filter offers (lib/viewbar.js
 // valueChoices), and of the button that picks the view (viewsButton) with its menu; and of where a table's row and a board's card link to, and the branches a card names. Run with
 // `node --test web/console/tests/`.
@@ -22,6 +22,8 @@ class Element {
   remove() {}
   contains() { return false; }
   querySelectorAll() { return []; }
+  showModal() {}
+  close() {}
   getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0 }; }
 }
 // all are an element and every element under it, textOf what it says, in order.
@@ -42,6 +44,7 @@ globalThis.setInterval = () => 0;
 // The status icons of a card's branches read their statuses (lib/statusicons.js). Those reads aren't found here.
 globalThis.fetch = async () => ({ ok: false, status: 404, headers: { get: () => null }, json: async () => ({}) });
 const { issueFacts } = await import("../public/assets/lib/issue.js");
+const { issueCan } = await import("../public/assets/lib/issues.js");
 const { cellOf, issueRow } = await import("../public/assets/lib/issuetable.js");
 const { issueCard } = await import("../public/assets/lib/issueboard.js");
 const { valueChoices, viewsButton } = await import("../public/assets/lib/viewbar.js");
@@ -51,14 +54,16 @@ setMe({ id: "u1" });
 
 const choices = { members: [{ userID: "u1", displayName: "Alice" }], agents: [], labels: [],
   epics: [{ number: 7, identifier: "ACME-7", title: "Billing", open: true }, { number: 3, identifier: "ACME-3", title: "Dark mode", open: false }],
-  repositories: [{ id: "r1", slug: "website", summary: { icon: "app-window" } }, { id: "r2", slug: "infra", summary: {} }] };
+  repositories: [{ id: "r1", slug: "website", viewerPermissions: [], summary: { icon: "app-window" } }, { id: "r2", slug: "infra", viewerPermissions: [], summary: {} }] };
 const org = { id: "o1", slug: "acme" };
 const issue = { id: "i2", identifier: "ACME-2", number: 2, kind: "issue", title: "Fix the footer", status: "in_review", priority: "high", estimate: "m", assignee: null,
   repository: null, labels: [], createdAt: "2026-12-01T10:00:00Z", version: 1 };
 // factsOf are the issue's Fact rows by their label, for a viewer who holds permissions.
-const factsOf = (permissions, changes = {}) => {
+const factsOf = (permissions, changes = {}, { repositories = choices.repositories } = {}) => {
   const saved = [];
-  const page = { org, issue: { ...issue, ...changes }, can: (p) => permissions.includes(p), choices, save: async (patch) => { saved.push(patch); }, path: "/orgs/acme/issues/2", refresh() {} };
+  const shown = { ...issue, ...changes };
+  const can = issueCan((p) => permissions.includes(p), repositories);
+  const page = { org, issue: shown, can: (p, other = shown) => can(p, other), choices: { ...choices, repositories }, save: async (patch) => { saved.push(patch); }, path: "/orgs/acme/issues/2", refresh() {} };
   return { saved, rows: new Map(issueFacts(page).filter(Boolean).map((row) => [textOf(row.children[0]), row.children[1]])) };
 };
 // drawing is an icon's strokes, which tell it from the others.
@@ -100,7 +105,6 @@ test("a property's menu offers each choice with its icon, and shows the one pick
     { label: "Estimate", icons: ["ruler", "ruler", "ruler", "ruler", "ruler", "ruler"], pick: 5, patch: { estimate: "xl" } },
     { label: "Assignee", icons: ["user", "user"], pick: 1, patch: { assigneeID: "u1" } },
     { label: "Epic", icons: ["boxes", "boxes"], pick: 1, patch: { epicNumber: 7 } },
-    { label: "Repository", icons: ["folder-git-2", "app-window", "folder-git-2"], pick: 1, patch: { repositoryID: "r1" } },
   ];
   for (const c of cases) {
     await t.test(c.label, () => {
@@ -113,6 +117,41 @@ test("a property's menu offers each choice with its icon, and shows the one pick
       assert.deepEqual(saved, [c.patch]);
       assert.equal(leadOf(button), drawing(c.icons[c.pick]));
       assert.equal(button.ariaBusy, "true");
+    });
+  }
+});
+
+test("the Repository menu offers those where the viewer writes issues, and moves the issue once they agree", async (t) => {
+  const plain = "Whoever may read the issues of infra reads it from then on. ";
+  const open = "Anyone will read ACME-2 with its comments and activity, signed in or not.";
+  const cases = [
+    { name: "to a private repository", from: "r1", writes: ["r1", "r2"], offers: ["website", "infra"], pick: 1, title: "Move ACME-2 to infra", says: [plain + "Whoever reads only those of website no longer does. It stays ACME-2."],
+      action: "Move issue", patch: { repositoryID: "r2" } },
+    { name: "from none, which takes issues.write at the organization", permissions: ["issues.write"], writes: [], offers: ["website", "infra"], pick: 1, title: "Move ACME-2 to infra", says: [plain + "It stays ACME-2."], action: "Move issue", patch: { repositoryID: "r2" } },
+    { name: "to a public one", from: "r2", writes: ["r1", "r2"], offers: ["website", "infra"], pick: 0, title: "Move ACME-2 to website", says: ["website is public", open, "It leaves infra, and stays ACME-2."],
+      action: "Move issue", patch: { repositoryID: "r1" } },
+    { name: "an epic", kind: "epic", from: "r1", writes: ["r1", "r2"], offers: ["website", "infra"], pick: 1, title: "Move ACME-2 to infra", says: ["It stays ACME-2. Its issues stay in their own repositories."],
+      action: "Move epic", patch: { repositoryID: "r2" } },
+    { name: "with nowhere else to move it", from: "r1", writes: ["r1"] },
+    { name: "for who writes elsewhere alone", from: "r1", writes: ["r2"] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      const repositories = choices.repositories.map((r) => ({ ...r, visibility: r.id === "r1" ? "public" : "private", viewerPermissions: c.writes.includes(r.id) ? ["issues.read", "issues.write"] : ["issues.read"] }));
+      const { rows, saved } = factsOf(c.permissions || [], { kind: c.kind || "issue", repository: repositories.find((r) => r.id === c.from) || null }, { repositories });
+      const button = all(rows.get("Repository")).find((x) => x.tagName === "BUTTON");
+      assert.equal(Boolean(button), Boolean(c.offers));
+      if (!button) return;
+      button.listeners.click();
+      const items = body.children.at(-1).children;
+      assert.deepEqual(items.map(textOf), c.offers);
+      items[c.pick].listeners.click();
+      assert.deepEqual(saved, []);
+      const dialog = body.children.at(-1);
+      for (const words of [c.title, ...c.says, c.action]) assert.ok(textOf(dialog).includes(words), textOf(dialog));
+      assert.equal(textOf(dialog).includes("is public"), c.name === "to a public one");
+      await all(dialog).find((x) => x.tagName === "FORM").listeners.submit({ preventDefault() {} });
+      assert.deepEqual(saved, [c.patch]);
     });
   }
 });

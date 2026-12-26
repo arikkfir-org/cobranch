@@ -10,7 +10,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"cobranch.dev/internal/services/auth"
-	"cobranch.dev/internal/services/repos"
 )
 
 // MaxSpan is the longest span a spend report covers: a year and a day.
@@ -95,18 +94,17 @@ type ModelSpend struct {
 	Spent            USD
 }
 
-// SpendVisibility says which tasks a report may name to its viewer: those that name no repository or one of ReadableRepoIDs, are of none
-// of the kinds in HiddenKinds, whose guards the viewer lacks, and aren't private to another than PrivateFor, whose private
+// SpendVisibility says which tasks a report may name to its viewer: those ReadableTasks lets them read, that
+// aren't private to another than PrivateFor, whose private
 // records the request reads (auth.PrivateFor), as Task.HiddenFrom says.
 type SpendVisibility struct {
-	ReadableRepoIDs []uuid.UUID
-	HiddenKinds     []string
-	PrivateFor      uuid.UUID
+	ReadableTasks
+	PrivateFor uuid.UUID
 }
 
 // Spend reports what the organization's agents spent from since until until, as Report says; it takes org.read. An
-// agent's costliest task is one the viewer sees: it names no repository or one they read, its kind's guard passes, and
-// it isn't another's private task.
+// agent's costliest task is one the viewer sees: it names no repository or one they read, they read the issue it is
+// about, and it isn't another's private task.
 // A span that doesn't end after it starts, or that runs past MaxSpan, is refused.
 func (s *Service) Spend(ctx context.Context, v Viewer, orgID uuid.UUID, since, until time.Time) (Report, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.Spend", onOrg(orgID,
@@ -120,10 +118,10 @@ func (s *Service) Spend(ctx context.Context, v Viewer, orgID uuid.UUID, since, u
 	if err != nil {
 		return Report{}, recordFailure(span, "reporting the spend", err)
 	}
-	readable, err := s.authz.Repositories(ctx, v.ID, orgID, repos.PermRead)
+	readable, err := s.readableTasks(ctx, v, orgID, permissions)
 	if err != nil {
-		return Report{}, recordFailure(span, "listing the repositories the viewer reads", err)
+		return Report{}, recordFailure(span, "reporting the spend", err)
 	}
-	r, err := s.store.Spend(ctx, orgID, since, until, SpendVisibility{ReadableRepoIDs: readable, HiddenKinds: s.hidden(permissions), PrivateFor: auth.PrivateFor(ctx, v.ID)})
+	r, err := s.store.Spend(ctx, orgID, since, until, SpendVisibility{ReadableTasks: readable, PrivateFor: auth.PrivateFor(ctx, v.ID)})
 	return r, recordFailure(span, "reporting the spend", err)
 }
