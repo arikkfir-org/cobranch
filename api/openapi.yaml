@@ -5500,6 +5500,162 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/{number}/artifacts:
+    get:
+      operationId: listIssueArtifacts
+      x-visitor: true
+      summary: >-
+        The artifacts on one of the organization's issues, the first attached first, each with whether the issue's
+        readers may open it and what the viewer may do with it. Takes issues.read, at the organization or on the issue's
+        repository. A visitor gets only those they may open. With If-None-Match and wait, it waits up to wait seconds
+        for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The issue's artifacts.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [artifacts]
+                properties:
+                  artifacts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IssueArtifact"
+        "304":
+          description: The artifacts are still those If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: attachIssueArtifact
+      summary: >-
+        Puts one of the organization's artifacts on one of its issues, for the viewer, who says whether everyone who can
+        read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes
+        issues.write, and artifacts.read on the artifact, or artifacts.manage to attach it open. Each issue has its own
+        answer, and one open issue is enough to open the artifact. An artifact on the issue already answers 409
+        artifact.already_attached.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueArtifactInput"
+      responses:
+        "201":
+          description: The artifact on the issue.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              description: The artifact's URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueArtifact"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/{number}/artifacts/{artifactID}:
+    patch:
+      operationId: updateIssueArtifact
+      summary: >-
+        Opens an artifact on one of the organization's issues to everyone who can read the issue, or closes it, as a JSON
+        merge patch (RFC 7386). Takes issues.read, and artifacts.manage on the artifact. The change names the ETag it
+        was made from in If-Match; without it, the answer is 428. Closing it ends the access through this issue alone:
+        another issue it is open on, its audiences and its roles stay as they are.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+        - $ref: "#/components/parameters/artifactID"
+        - $ref: "#/components/parameters/ifMatchIssueArtifact"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/IssueArtifactPatch"
+      responses:
+        "200":
+          description: The artifact on the issue, as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueArtifact"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: detachIssueArtifact
+      summary: >-
+        Takes an artifact off one of the organization's issues, which ends the access the issue gave to it. The artifact
+        stays its owner's. Takes issues.write. The change names the ETag it was decided on in If-Match; without it, the
+        answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+        - $ref: "#/components/parameters/artifactID"
+        - $ref: "#/components/parameters/ifMatchIssueArtifact"
+      responses:
+        "204":
+          description: Taken off.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/issues/{number}/activity:
     get:
       operationId: listIssueActivity
@@ -12686,6 +12842,12 @@ components:
       description: The ETag of the finding the decision was made on, which refuses with 412 one decided meanwhile; * names whichever is there.
       schema:
         type: string
+    ifMatchIssueArtifact:
+      name: If-Match
+      in: header
+      description: The ETag of the artifact on the issue that the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+      schema:
+        type: string
     ifMatchArtifact:
       name: If-Match
       in: header
@@ -14770,6 +14932,70 @@ components:
         createdAt:
           type: string
           format: date-time
+    IssueArtifact:
+      type: object
+      description: >-
+        An artifact on an issue, as whoever reads the issue sees it. Who may not open it sees its title and that it is
+        there.
+      required: [id, title, kind, head, mediaType, size, openToReaders, readable, manageable, attachedAt, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The artifact's ID.
+        title:
+          type: string
+        kind:
+          $ref: "#/components/schemas/ArtifactKind"
+        head:
+          type: integer
+          format: int32
+          description: Its newest version's number.
+        mediaType:
+          type: string
+          description: Its newest version's format, such as text/markdown.
+        size:
+          type: integer
+          format: int64
+          description: Its newest version's length in bytes.
+        openToReaders:
+          type: boolean
+          description: Whether everyone who can read the issue may open it.
+        readable:
+          type: boolean
+          description: Whether the viewer may open it, through this issue or any other way.
+        manageable:
+          type: boolean
+          description: Whether the viewer holds artifacts.manage on it, which opens it to the issue's readers and closes it.
+        attachedBy:
+          $ref: "#/components/schemas/Principal"
+        attachedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+          description: Counts the changes of its place on the issue from 1; its ETag.
+    IssueArtifactInput:
+      type: object
+      description: An artifact to put on an issue.
+      required: [artifactID, openToReaders]
+      properties:
+        artifactID:
+          type: string
+          format: uuid
+          description: One of the organization's artifacts, by ID.
+        openToReaders:
+          type: boolean
+          x-go-type: "*bool"
+          description: Whether everyone who can read the issue may open it, now and later. It has no default.
+    IssueArtifactPatch:
+      type: object
+      description: The changes to an artifact on an issue; what is left out stays.
+      properties:
+        openToReaders:
+          type: boolean
+          description: Whether everyone who can read the issue may open it.
     RelatedIssue:
       type: object
       description: The other issue of a relation.
@@ -15397,7 +15623,8 @@ components:
           type: string
           description: >-
             issue.created, issue.imported, issue.changed, issue.branch_linked, issue.branch_unlinked,
-            issue.relation_added, issue.relation_removed or issue.task_started.
+            issue.relation_added, issue.relation_removed, issue.artifact_added, issue.artifact_opened,
+            issue.artifact_closed, issue.artifact_removed or issue.task_started.
         actor:
           $ref: "#/components/schemas/Principal"
         app:
@@ -15420,6 +15647,8 @@ components:
           $ref: "#/components/schemas/IssueEventTask"
         relation:
           $ref: "#/components/schemas/IssueEventRelation"
+        artifact:
+          $ref: "#/components/schemas/IssueEventArtifact"
     IssueEventCause:
       type: object
       description: >-
@@ -15463,6 +15692,20 @@ components:
         deleted:
           type: boolean
           description: Whether the other issue was deleted since.
+    IssueEventArtifact:
+      type: object
+      description: >-
+        The artifact an issue.artifact_added, issue.artifact_opened, issue.artifact_closed or issue.artifact_removed
+        names. The event is left out for a visitor who may not open the artifact through the issue now.
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The artifact's ID.
+        title:
+          type: string
+          description: Its title now; absent once it isn't on the issue.
     IssueEventTask:
       type: object
       description: >-

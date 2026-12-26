@@ -198,6 +198,21 @@ func (s *Service) listed(ctx context.Context, v Viewer, orgID uuid.UUID, f Filte
 			list[i] = list[i].Listed()
 		}
 	}
+	return s.hideRepositories(ctx, v, orgID, list)
+}
+
+// hideRepositories is list, some of the organization's artifacts, each without its repository and branch unless v reads
+// the repository: an audience, a grant or an issue it is open on may give v the artifact alone.
+func (s *Service) hideRepositories(ctx context.Context, v Viewer, orgID uuid.UUID, list []Artifact) ([]Artifact, error) {
+	readableIDs, err := s.authz.Repositories(ctx, v.ID, orgID, repos.PermRead)
+	if err != nil {
+		return nil, fmt.Errorf("listing the repositories the viewer reads: %w", err)
+	}
+	for i, a := range list {
+		if a.RepoID != uuid.Nil && !slices.Contains(readableIDs, a.RepoID) {
+			list[i].RepoID, list[i].RepoSlug, list[i].Branch = uuid.Nil, "", ""
+		}
+	}
 	return list, nil
 }
 
@@ -211,7 +226,11 @@ func (s *Service) Get(ctx context.Context, v Viewer, orgID, id uuid.UUID) (_ Art
 		return Artifact{}, err
 	}
 	a.Permissions = permissions
-	return a, nil
+	list, err := s.hideRepositories(ctx, v, orgID, []Artifact{a})
+	if err != nil {
+		return Artifact{}, err
+	}
+	return list[0], nil
 }
 
 // Create makes an artifact of the organization with its first version, attached to one of its repositories or, for

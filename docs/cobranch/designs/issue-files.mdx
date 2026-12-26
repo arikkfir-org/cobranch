@@ -68,6 +68,7 @@ flowchart LR
 - **It asks one thing: may they read the issue?** [Issues](./issues.mdx#who-may-do-what) decide that, and files follow whatever the answer is.
 - **It is worked out at each read, never copied.** When someone loses the issue, the issue moves to another repository, or the file leaves the issue, access ends at once.
 - **It gives reading alone.** Editing, sharing and deleting still take the file's own permissions.
+- **It doesn't name a repository its reader can't see.** An artifact attached to one shows no repository and no branch to someone who reads it through an issue alone.
 - **Adding and removing** a file takes `issues.write` on the issue. Attaching an existing artifact also takes `artifacts.read` on it, and attaching it open takes `artifacts.manage` on it too. Whoever adds a new file answers for it.
 - **Removing a file from an issue doesn't delete it.** It stays among its owner's artifacts. The same goes when the issue is deleted.
 
@@ -225,7 +226,9 @@ On 2026-12-26, against `main`, PostgreSQL 18 and Chromium.
 | A private picture shows in a description         | True for whoever can open it. Another member sees its alternative text                                                                     |
 | `Authorization` reaches Cobranch as sent         | Not everywhere. In one cloud environment a made-up token was replaced on the way. Another header passed                                    |
 
-Not tested: an upload through the MCP server from end to end, and files in a bucket. The visitors' rows weren't tried against the database role that visitors read as.
+Since then, tests on PostgreSQL 18 hold the first table under [Who can open a file](#who-can-open-a-file), the two issues that share an artifact, and what a visitor reads, as the database role that visitors read as.
+
+Not tested: an upload through the MCP server from end to end, and files in a bucket.
 
 ## Decisions
 
@@ -247,7 +250,9 @@ flowchart LR
   c --> d["4. Move our two pictures"]
 ```
 
-The first slice also widens what the [database lets visitors read](./public-access.mdx#three-layers), for open files and their links to issues. Today it shows a visitor only the artifacts that are public themselves. That slice corrects the designs it changes too: [artifacts](./artifacts.mdx), with its kinds and where a body is kept, [issues](./issues.mdx), [public access](./public-access.mdx) with what visitors read, [quotas](./quotas.mdx) with the two limits, and the [publication check](./publication-check.mdx).
+The first slice ships in three parts. The limit on an organization's artifacts is built, and so is attaching an artifact that already exists, with its access, its activity and the publication check of its text. The files themselves come last.
+
+The first slice also widens what the [database lets visitors read](./public-access.mdx#three-layers), for open files and their links to issues. Before it, a visitor read only the artifacts that are public themselves. That slice corrects the designs it changes too: [artifacts](./artifacts.mdx), with its kinds and where a body is kept, [issues](./issues.mdx), [public access](./public-access.mdx) with what visitors read, [quotas](./quotas.mdx) with the two limits, and the [publication check](./publication-check.mdx).
 
 The fourth is housekeeping on our own installation. Two issues there show a PNG wrapped by hand in an SVG artifact. Both PNGs were taken out whole, so they can be added as files without loss. The old artifacts are deleted once their owner agrees.
 

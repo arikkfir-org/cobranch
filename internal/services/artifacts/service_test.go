@@ -426,6 +426,30 @@ func TestRead(t *testing.T) {
 	})
 }
 
+// TestReadHidesRepository checks that an artifact names its repository to that repository's readers alone.
+func TestReadHidesRepository(t *testing.T) {
+	runCases(t, []serviceCase{
+		{name: "a Member who reads no repository isn't told whose it is", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			view := artifacts.ReachView
+			if _, err := f.service.Update(ctx, f.olivia, f.acme, f.plan.ID, artifacts.AnyVersion, artifacts.Patch{OrganizationAccess: &view}); err != nil {
+				return passed(err)
+			}
+			a, err := f.service.Get(ctx, f.rita, f.acme, f.plan.ID)
+			if err == nil && (a.RepoID != uuid.Nil || a.RepoSlug != "") {
+				t.Errorf("repository = %s %q, want none", a.RepoID, a.RepoSlug)
+			}
+			return passed(err)
+		}},
+		{name: "a reader of its repository is told whose it is", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			a, err := f.service.Get(ctx, f.gwen, f.acme, f.report.ID)
+			if err == nil && (a.RepoID != f.website || a.RepoSlug != "website") {
+				t.Errorf("repository = %s %q, want website", a.RepoID, a.RepoSlug)
+			}
+			return passed(err)
+		}},
+	})
+}
+
 func TestReadVersions(t *testing.T) {
 	runCases(t, []serviceCase{
 		{name: "the newest version, rendered", run: func(ctx context.Context, t *testing.T, f *fixture) error {

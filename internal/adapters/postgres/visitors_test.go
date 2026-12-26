@@ -192,9 +192,9 @@ func TestVisitorRoleOnlyReads(t *testing.T) {
 		{"uses a sequence", `SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace
 			AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege($1::name, c.oid, 'USAGE') ELSE false END`},
 		{"creates in the schema", `SELECT count(*) WHERE has_schema_privilege($1::name, 'public', 'CREATE')`},
-		{"calls a function that runs as the owner, other than member_of_current_org and the previewed scope's", `SELECT count(*) FROM pg_proc p
+		{"calls a function that runs as the owner, other than member_of_current_org, the previewed scope's and visitors_issue_artifacts", `SELECT count(*) FROM pg_proc p
 			WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef AND p.prorettype <> 'trigger'::regtype
-			AND p.proname NOT IN ('member_of_current_org', 'previewed_organization', 'previewed_repositories')
+			AND p.proname NOT IN ('member_of_current_org', 'previewed_organization', 'previewed_repositories', 'visitors_issue_artifacts')
 			AND has_function_privilege($1::name, p.oid, 'EXECUTE')`},
 		{"gets privileges on what later migrations create", `SELECT count(*) FROM pg_default_acl WHERE array_to_string(defaclacl, ',') LIKE '%' || $1::text || '=%'`},
 	}
@@ -307,15 +307,25 @@ var visitorReads = map[string]string{
 	"chat_threads":        "branch_id IN (SELECT id FROM branches WHERE repo_id = $2) OR issue_id IN (SELECT id FROM issues WHERE repo_id = $2)",
 	"chat_messages": `thread_id IN (SELECT id FROM chat_threads WHERE branch_id IN (SELECT id FROM branches WHERE repo_id = $2)
 		OR issue_id IN (SELECT id FROM issues WHERE repo_id = $2))`,
-	"artifacts":         "repo_id = $2 AND public_access = 'view'",
-	"artifact_versions": "artifact_id IN (SELECT id FROM artifacts WHERE repo_id = $2 AND public_access = 'view')",
-	"events": `org_id = $1 AND ((kind LIKE 'issue.%' AND subject_id IN (SELECT id FROM issues WHERE repo_id = $2))
+	"artifacts":         visitorArtifacts,
+	"artifact_versions": "artifact_id IN (SELECT id FROM artifacts WHERE " + visitorArtifacts + ")",
+	"issue_artifacts":   visitorIssueArtifacts,
+	"events": `org_id = $1 AND ((kind LIKE 'issue.%' AND subject_id IN (SELECT id FROM issues WHERE repo_id = $2) AND (NOT starts_with(kind, 'issue.artifact_')
+			OR EXISTS (SELECT 1 FROM issue_artifacts WHERE issue_id = subject_id AND artifact_id::text = details ->> 'artifactID' AND ` + visitorIssueArtifacts + `)))
 		OR (kind LIKE 'chat.%' AND subject_id IN (SELECT id FROM branches WHERE repo_id = $2 UNION SELECT id FROM issues WHERE repo_id = $2)))`,
 	"principals": `kind IN ('anonymous', 'installation', 'automation') OR (kind = 'user' AND id IN (SELECT user_id FROM memberships WHERE org_id = $1))
 		OR (org_id = $1 AND kind IN ('job', 'target', 'agent'))`,
 	"grants": anonymousGrants,
 	"roles":  "id IN (SELECT role_id FROM grants WHERE " + anonymousGrants + ")",
 }
+
+// visitorArtifacts is the condition on artifacts that a visitor of Globex reads them by: those of ledger marked public,
+// and those open on its issues. visitorIssueArtifacts is that on issue_artifacts: those artifacts, on its issues.
+const (
+	visitorArtifacts = `((repo_id = $2 AND public_access = 'view') OR id IN (SELECT o.artifact_id FROM issue_artifacts o JOIN issues i ON i.id = o.issue_id
+		WHERE i.repo_id = $2 AND o.open_to_readers))`
+	visitorIssueArtifacts = "issue_id IN (SELECT id FROM issues WHERE repo_id = $2) AND artifact_id IN (SELECT id FROM artifacts WHERE " + visitorArtifacts + ")"
+)
 
 // anonymousGrants is the condition on grants that a visitor of Globex reads them by: Anonymous's, at Globex and at
 // ledger, which say they are public.

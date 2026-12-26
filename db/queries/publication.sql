@@ -218,13 +218,18 @@ SELECT e.id, e.branch, e.namespace, coalesce(e.revision, '')::text AS revision,
         FROM environment_objects o WHERE o.environment_id = e.id), '')::text AS objects
 FROM environments e WHERE e.repo_id = @repo_id AND e.deleted_at IS NULL AND e.id > @after_id ORDER BY e.id LIMIT @row_limit;
 
--- PublishedArtifacts lists a page of the artifacts of the repository that its owners marked public, by ID.
+-- PublishedArtifacts lists a page of the artifacts that turning the repository public publishes, by ID: those of the
+-- repository that its owners marked public, and those open on its issues.
 -- name: PublishedArtifacts :many
 SELECT a.id, a.title, a.summary FROM artifacts a
-WHERE a.repo_id = @repo_id AND a.public_access = 'view' AND a.id > @after_id ORDER BY a.id LIMIT @row_limit;
+WHERE ((a.repo_id = @repo_id AND a.public_access = 'view')
+    OR a.id IN (SELECT ia.artifact_id FROM issue_artifacts ia JOIN issues i ON i.id = ia.issue_id WHERE i.repo_id = @repo_id AND ia.open_to_readers))
+  AND a.id > @after_id ORDER BY a.id LIMIT @row_limit;
 
--- PublishedArtifactVersions lists a page of the versions of the repository's artifacts marked public, every one of
--- which a visitor reads, by their IDs.
+-- PublishedArtifactVersions lists a page of the versions of those artifacts, every one of which a visitor reads, by
+-- their IDs.
 -- name: PublishedArtifactVersions :many
 SELECT v.id, v.artifact_id, v.number, v.body, v.note FROM artifact_versions v JOIN artifacts a ON a.id = v.artifact_id
-WHERE a.repo_id = @repo_id AND a.public_access = 'view' AND v.id > @after_id ORDER BY v.id LIMIT @row_limit;
+WHERE ((a.repo_id = @repo_id AND a.public_access = 'view')
+    OR a.id IN (SELECT ia.artifact_id FROM issue_artifacts ia JOIN issues i ON i.id = ia.issue_id WHERE i.repo_id = @repo_id AND ia.open_to_readers))
+  AND v.id > @after_id ORDER BY v.id LIMIT @row_limit;
