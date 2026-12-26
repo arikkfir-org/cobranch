@@ -167,9 +167,9 @@ function versions(org, a, list, n) {
     h("span", { class: "row-meta" }, updatedLabel(v.createdAt))))));
 }
 
-// shareDialog is Share: how far the artifact's repository's and organization's readers reach it, and everyone, who may
-// only view one attached to a repository; and a member, an API key or an agent to give a role on it; saving changes
-// what changed, from the version shown.
+// shareDialog is Share: how far the artifact's repository's and organization's readers reach it, whose Owners then manage
+// one of no repository, and everyone, who may only view one attached to a repository; and a member, an API key or an
+// agent to give a role on it; saving changes what changed, from the version shown.
 function shareDialog(org, a, who, people, refresh) {
   const reach = (name, value, words = reachWords) => h("select", { name }, Object.entries(words).map(([v, w]) => h("option", { value: v, selected: v === value }, w)));
   const repo = a.repository ? reach("repositoryAccess", who.repositoryAccess) : null;
@@ -181,7 +181,7 @@ function shareDialog(org, a, who, people, refresh) {
   openDialog({
     title: "Share " + a.title,
     body: [repo ? field("Readers of " + a.repository.slug, selectBox(repo), "Everyone who reads the repository.") : null,
-      field("Members of " + org.name, selectBox(orgReach), "Everyone who reads the organization."),
+      field("Members of " + org.name, selectBox(orgReach), "Everyone who reads the organization." + (a.repository ? "" : " Its Owners then manage it too.")),
       everyone ? field("Everyone", selectBox(everyone), "Anyone, signed in or not, while " + a.repository.slug + " is public.") : null,
       field("Share with", selectBox(principal), "A member or an agent, in place of any role they hold on it."), field("As", selectBox(role))],
     action: "Save",

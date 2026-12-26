@@ -372,10 +372,10 @@ A grant is one principal, one role and one scope, and it applies at its scope an
 <Flow
   id="fig-scopes"
   title="A grant reaches its scope and everything inside it"
-  label="Nested scopes: the installation, where only users receive grants; an organization, whose grants cover every repository, secret and attached artifact in it; a repository; and one secret, for secret permissions only, or one artifact, or a person’s artifacts, for artifact permissions only. Anonymous holding Public reader on a repository makes it Public"
+  label="Nested scopes: the installation, where only users receive grants; an organization, whose grants cover every repository, secret and attached or shared artifact in it; a repository; and one secret, for secret permissions only, or one artifact, or a person’s artifacts, for artifact permissions only. Anonymous holding Public reader on a repository makes it Public"
   groups={[
       { x: 8, y: 8, w: 744, h: 364, label: 'Installation: Installation admin and Installation user, to users only' },
-      { x: 236, y: 40, w: 500, h: 276, label: 'Organization: a role here covers every repository, secret and attached artifact in it', tone: 'surface' },
+      { x: 236, y: 40, w: 500, h: 276, label: 'Organization: a role covers every repository, secret, attached or shared artifact', tone: 'surface' },
       { x: 252, y: 148, w: 226, h: 152, label: 'Repository' },
       { x: 494, y: 148, w: 226, h: 152, label: 'Repository' },
     ]}
@@ -398,7 +398,7 @@ A grant is one principal, one role and one scope, and it applies at its scope an
 
 - **Who may receive one.** At the installation, users only. At an organization or repository, its members and its own principals, and [Anonymous](#visibility) too. Jobs receive only `secrets.read`; their declarations and the ceiling decide the rest.
 - **Permissions apply where they fit.** A role granted on a repository gives only its repository permissions.
-- **An artifact, and a person, are scopes too.** **Agreed** (2026-11-05, [ENG-259](https://linear.app/arikkfir/issue/ENG-259)): a grant on one artifact gives only its artifact permissions; a grant on a person gives `artifacts.list` or `artifacts.read` on every artifact they own, and everyone holds both on themselves; a grant on a repository or at an organization reaches only the artifacts attached to them. An artifact's audience lets its repository's or organization's readers view or edit it as a whole ([artifacts](./artifacts.mdx#access)).
+- **An artifact, and a person, are scopes too.** **Agreed** (2026-11-05, [ENG-259](https://linear.app/arikkfir/issue/ENG-259)): a grant on one artifact gives only its artifact permissions; a grant on a person gives `artifacts.list` or `artifacts.read` on every artifact they own, and everyone holds both on themselves; a grant on a repository reaches only the artifacts attached to it, and one at an organization those attached to its repositories or shared with the whole of it. An artifact's audience lets its repository's or organization's readers view or edit it as a whole ([artifacts](./artifacts.mdx#access)).
 - **Additive only.** **Agreed:** no deny rules. To give someone less on one repository, give less at the organization and more where needed.
 - **Nobody grants more than they hold.** Granting a role takes `org.grants.manage` and every permission of the role, at that scope; defining a custom role, the same.
 - **Administrators do not see content.** **Agreed:** an installation admin who must look inside an organization makes themselves its Owner from the Back-office, and that lands in the organization's audit trail.

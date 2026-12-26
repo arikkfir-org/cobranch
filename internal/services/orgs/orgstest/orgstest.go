@@ -251,8 +251,8 @@ func (s *Store) Permissions(ctx context.Context, principal uuid.UUID, scope auth
 }
 
 // artifactHeld lists what principal holds on an artifact at a besides its grants on it: those of its grants on the
-// repository it is attached to and at its organization, and what the audiences give a principal reading the repository
-// or the organization; and, for a principal reading the organization, artifacts.list and artifacts.read when it owns
+// repository it is attached to and at its organization, whose grants reach one of no repository only while it is
+// shared with the organization; what the audiences give a principal reading the repository or the organization; and, for a principal reading the organization, artifacts.list and artifacts.read when it owns
 // the artifact or holds them on its owner.
 func (s *Store) artifactHeld(principal uuid.UUID, at ArtifactScope) []string {
 	atOrg := s.heldPermissions(principal, auth.ScopeOrganization, at.OrgID)
@@ -262,6 +262,8 @@ func (s *Store) artifactHeld(principal uuid.UUID, at ArtifactScope) []string {
 		if slices.Contains(out, "repo.read") {
 			out = append(out, reaches(at.RepositoryAccess)...)
 		}
+	} else if len(reaches(at.OrganizationAccess)) > 0 {
+		out = slices.Clone(atOrg)
 	}
 	if !slices.Contains(atOrg, "org.read") {
 		return out
