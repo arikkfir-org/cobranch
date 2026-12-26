@@ -118,14 +118,15 @@ People and agents do the same thing and answer the same question. Only the way t
 flowchart TB
   s["A script<br/>with a token"] -->|"sends the file"| api["REST API"]
   h["An agent in a Cobranch task"] -->|"names a file of its workspace"| api
-  m["Claude Code, through<br/>the MCP server"] -->|"1. asks for an upload address:<br/>name, issue, open or closed"| api
-  api -->|"2. an address for one file,<br/>good for an hour"| m
+  m["Claude Code, through<br/>the MCP server"] -->|"1. asks to upload one file:<br/>name, issue, open or closed"| api
+  api -->|"2. an address and a password<br/>for that file, for an hour"| m
   m -->|"3. curl sends the file there"| api
 ```
 
 - **A call without the answer is refused** with 400, so no script opens or hides a file without saying so.
-- **An MCP tool can't carry a file.** Its arguments pass through the model, as text. So the tool answers an address, as `create_git_credential` answers a password for Git.
-- **The address itself is the credential.** It takes one upload, for the issue, name and answer it was made for. A header wouldn't do: some networks that agents run in replace the `Authorization` header on its way.
+- **An MCP tool can't carry a file.** Its arguments pass through the model, as text. So the tool answers an address and a password for one upload, as `create_git_credential` does for Git.
+- **The password is good once,** for the issue, name and answer it was made for. The upload checks again that whoever asked for it may still write the issue, and that there is room.
+- **It travels in a header of its own.** Some networks that agents run in replace the `Authorization` header on its way. In the address it would end up in the logs of servers and gateways.
 - **An agent that adds a file for someone** makes them its owner, as with artifacts today. The agent answers the question for the file it adds, and can't open one that exists.
 - **Agents in Cobranch's own tasks can't look at a picture yet.** They can add one and download one, but Cobranch sends models text alone. That is a piece of work of its own.
 
@@ -168,7 +169,7 @@ An artifact gets a fifth kind, `file`, whose version keeps its bytes in the obje
 | `GET /v1/orgs/{org}/issues/{number}/artifacts`                 | Lists them, closed ones too, and says which the caller can open    |
 | `POST /v1/orgs/{org}/issues/{number}/artifacts`                | Attaches an existing artifact, with the answer                     |
 | `POST /v1/orgs/{org}/issues/{number}/files`                    | Adds a file: the bytes as the body, its name and the answer beside |
-| `POST /v1/orgs/{org}/issues/{number}/file-uploads`             | Answers an address that takes one file                             |
+| `POST /v1/orgs/{org}/issues/{number}/file-uploads`             | Answers an address and a password that take one file               |
 | `PATCH /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}`  | Opens it to the issue's readers, or closes it                      |
 | `DELETE /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}` | Takes it off the issue. The artifact stays                         |
 
