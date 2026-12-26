@@ -18,8 +18,9 @@ import (
 	"cobranch.dev/internal/services/webhooks/webhookstest"
 )
 
-// fixture is Acme, with Olivia its Owner, Max a Member who maintains website and Gwen a Guest who reads it; Nia
-// belongs nowhere. Acme keeps one webhook, claude, with an Authorization header, and website one, ci.
+// fixture is Acme, with Olivia its Owner, Max a Member who maintains website and Gwen a Guest who reads its code but
+// none of its issues; Nia belongs nowhere. Acme keeps one webhook, claude, with an Authorization header, and website
+// one, ci.
 type fixture struct {
 	orgs                   *orgstest.Store
 	store                  *webhookstest.Store
@@ -64,7 +65,9 @@ func newFixture(t *testing.T) *fixture {
 	o.AddMember(f.acme, f.max.ID, auth.RoleMember)
 	o.AddMember(f.acme, f.gwen.ID, auth.RoleGuest)
 	o.Grant(f.max.ID, auth.RoleMaintainer, auth.ScopeRepository, f.website)
-	o.Grant(f.gwen.ID, auth.RoleReader, auth.ScopeRepository, f.website)
+	coder := orgs.Role{ID: uuid.New(), Name: "Coder", Permissions: []string{"repo.read"}}
+	o.RepositoryRoles = append(o.RepositoryRoles, coder)
+	o.Grant(f.gwen.ID, coder.ID, auth.ScopeRepository, f.website)
 	f.claude = webhooks.Webhook{ID: uuid.New(), OrgID: f.acme, URL: "https://api.anthropic.com/v1/claude_code/routines/trig_1/fire",
 		Events: []webhooks.Kind{webhooks.KindReviewSubmitted}, BodyFormat: webhooks.BodyText, HeaderNames: []string{"Authorization", "anthropic-version"}}
 	f.claudeHeaders = sealedHeaders(t, f.claude.ID, map[string]string{"Authorization": "Bearer sk-ant-oat01-x", "anthropic-version": "2023-06-01"})
@@ -87,10 +90,12 @@ func (f *fixture) hookKeeper() webhooks.Viewer {
 	return v
 }
 
-// guestMaintainer is Gwen once she maintains website too: she manages its webhooks and reads its code, but, a Guest
-// of Acme, none of its issues.
+// guestMaintainer is Gwen once a custom role lets her manage website's webhooks too: she reads its code, but none of
+// its issues.
 func (f *fixture) guestMaintainer() webhooks.Viewer {
-	f.orgs.Grant(f.gwen.ID, auth.RoleMaintainer, auth.ScopeRepository, f.website)
+	keeper := orgs.Role{ID: uuid.New(), Name: "Website keeper", Permissions: []string{"repo.read", "repo.manage", "webhooks.manage"}}
+	f.orgs.RepositoryRoles = append(f.orgs.RepositoryRoles, keeper)
+	f.orgs.Grant(f.gwen.ID, keeper.ID, auth.ScopeRepository, f.website)
 	return f.gwen
 }
 

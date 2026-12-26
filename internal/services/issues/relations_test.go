@@ -369,7 +369,7 @@ func TestBlockedBy(t *testing.T) {
 		viewer issues.Viewer
 		want   []string
 	}{
-		{"a member", f.max, []string{"ACME-2"}},
+		{"a triager of every issue", f.tom, []string{"ACME-2"}},
 		{"a triager of website alone", rae, nil},
 		{"someone from elsewhere", f.nia, nil},
 	} {
@@ -384,15 +384,15 @@ func TestBlockedBy(t *testing.T) {
 	if err != nil || slices.Contains(kinds(events), "issue.relation_added") {
 		t.Errorf("activity a triager of website reads = %v, %v; want no relation", kinds(events), err)
 	}
-	events, err = f.service.Activity(ctx, f.max, f.acme.ID, 1)
+	events, err = f.service.Activity(ctx, f.tom, f.acme.ID, 1)
 	if i := slices.IndexFunc(events, func(e issues.Event) bool { return e.Relation != nil }); err != nil || i < 0 ||
 		events[i].Relation.Kind != issues.RelationBlockedBy || events[i].Relation.Issue.Identifier() != "ACME-2" {
-		t.Errorf("activity a member reads = %+v, %v; want blocked_by ACME-2", events, err)
+		t.Errorf("activity a triager of every issue reads = %+v, %v; want blocked_by ACME-2", events, err)
 	}
 	if _, err := f.service.Update(ctx, f.olivia, f.acme.ID, 2, issues.Patch{Status: new(issues.StatusCanceled)}); err != nil {
 		t.Fatal(err)
 	}
-	if got, listed := blockedBy(f.max); len(got) != 0 || len(listed) != 0 {
+	if got, listed := blockedBy(f.tom); len(got) != 0 || len(listed) != 0 {
 		t.Errorf("BlockedBy once the blocker closed = %q, listed %q; want none", got, listed)
 	}
 }

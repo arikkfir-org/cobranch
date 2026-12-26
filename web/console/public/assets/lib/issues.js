@@ -1,7 +1,7 @@
 import { api } from "./api.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
-import { field, input } from "./forms.js";
+import { banner, field, input } from "./forms.js";
 import { avatar, icon } from "./icons.js";
 import { issueKinds, issueNumber, issuePriorities } from "./issueviews.js";
 import { closeMenu } from "./menu.js";
@@ -166,6 +166,12 @@ export async function issueChoices(org) {
     visitor ? [] : api("GET", epicsPath(org)).then((d) => epicChoices(d.issues))]);
   return { members, agents, repositories, labels, epics, agentIDs: new Set(agents.map((a) => a.id)) };
 }
+// holdsIssues is whether the viewer holds p, issues.read, issues.write or issues.manage, at org or on at least one of its
+// repositories: enough to be offered its issues, a new one, or a shared view.
+export const holdsIssues = (org, p) => (org.viewerIssuePermissions || []).includes(p);
+// issueCan is what the viewer may do with an issue, as can(permission, issue): what they hold at the organization, as
+// can answers it, or on the issue's repository, one of repositories as the API lists them.
+export const issueCan = (can, repositories) => (p, issue) => can(p) || (issue?.repository ? repositories : []).some((r) => r.id === issue.repository.id && r.viewerPermissions.includes(p));
 // A label's colour is one of the design system's tones, so it reads in both themes.
 export const labelTones = { gray: "neutral", blue: "info", green: "success", yellow: "warning", red: "danger" };
 // labelTag is a label as a Tag in its colour's tone.
@@ -199,6 +205,19 @@ export function duplicateDialog({ issue, path, refresh }) {
     body: [field("Duplicate of", other, issue.identifier + " closes as Duplicate. Removing the relation later moves it to Backlog.")],
     submit: () => api("PUT", path + "/relations/duplicates/" + otherNumber(other.value, exampleOf(issue))).then(() => refresh()) });
   other.focus();
+}
+
+// moveDialog asks before the issue moves to repository, which move then does: it says who reads the issue from then on,
+// and warns when that is everyone.
+export function moveDialog({ issue, repository, move }) {
+  const from = issue.repository?.slug;
+  const kept = issue.identifier + (issue.kind === "epic" ? ". Its issues stay in their own repositories." : ".");
+  openDialog({ title: "Move " + issue.identifier + " to " + repository.slug, action: "Move " + issue.kind, submit: move,
+    body: repository.visibility === "public"
+      ? [banner("warning", repository.slug + " is public", "Anyone will read " + issue.identifier + " with its comments and activity, signed in or not."),
+        h("p", {}, (from ? "It leaves " + from + ", and stays " : "It stays ") + kept)]
+      : [h("p", {}, "Whoever may read the issues of " + repository.slug + " reads it from then on. "
+        + (from ? "Whoever reads only those of " + from + " no longer does. " : "") + "It stays " + kept)] });
 }
 
 // statusItems are the Status menu's items, one for each status, as the issue's page and the issues table offer them:

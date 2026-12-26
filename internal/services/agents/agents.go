@@ -24,6 +24,9 @@ const (
 	PermCreate = "agents.create"
 	// PermAssign assigns tasks to the organization's agents.
 	PermAssign = "agents.assign"
+	// permIssuesRead is the issues' own, issues.PermRead, named here since the issues service uses this one: it reads
+	// the issue a task is about (Service.Guard).
+	permIssuesRead = "issues.read"
 )
 
 // KindAssigned is the kind of a task a principal assigned. Other slices add kinds of their own for the tasks Cobranch
@@ -217,6 +220,9 @@ type Task struct {
 	ThreadID uuid.UUID
 	// IssueID is the issue it works on, for a task its assignment to the issue gave it; uuid.Nil for none.
 	IssueID uuid.UUID
+	// IssueRepoID is the repository that the issue it is about belongs to now, whether it works on the issue or talks
+	// in its chat; uuid.Nil for none, and for an issue without one or deleted since.
+	IssueRepoID uuid.UUID
 	// SHA is the commit it works at, such as the head a review task reviews; empty for none.
 	SHA string
 	// RunID and RunNumber name the job's run a task of KindJob is; uuid.Nil and 0 for none, and once the run is gone.

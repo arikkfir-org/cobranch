@@ -1782,7 +1782,7 @@ type IssueBranch struct {
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
 
-	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
 	Repository IssueRepository `json:"repository"`
 
 	// Stage How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch. active is live and not merged. reviewed got a review since its last merge, from someone other than its head's author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was archived without a merge. A merged branch with new commits is active until they get a review, and archived it is merged or delivered again.
@@ -1801,7 +1801,7 @@ type IssueBranch struct {
 // IssuePriority How urgent an issue is.
 type IssuePriority string
 
-// IssueRepository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
+// IssueRepository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
 type IssueRepository struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`
@@ -3181,14 +3181,14 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/issues/{number}/chat (the `ListIssueChatThreads` operationId).
 	ListIssueChatThreads(ctx context.Context, org Org, number Number, params *ListIssueChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartIssueChatThreadWithBody Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	// StartIssueChatThreadWithBody Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /orgs/{org}/issues/{number}/chat/threads (the `StartIssueChatThread` operationId).
 	StartIssueChatThreadWithBody(ctx context.Context, org Org, number Number, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3200,14 +3200,14 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/issues/{number}/chat/threads/{thread} (the `GetIssueChatThread` operationId).
 	GetIssueChatThread(ctx context.Context, org Org, number Number, threadID ThreadID, params *GetIssueChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostIssueChatMessageWithBody Posts a message to one of the issue's chat threads for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	// PostIssueChatMessageWithBody Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /orgs/{org}/issues/{number}/chat/threads/{thread}/messages (the `PostIssueChatMessage` operationId).
 	PostIssueChatMessageWithBody(ctx context.Context, org Org, number Number, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostIssueChatMessage Posts a message to one of the issue's chat threads for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	// PostIssueChatMessage Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3469,7 +3469,7 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/tree (the `GetTree` operationId).
 	GetTree(ctx context.Context, org Org, repo Repo, params *GetTreeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListTasks A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListTasks A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues the viewer doesn't read; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	//
 	// Corresponds with GET /orgs/{org}/tasks (the `ListTasks` operationId).
 	ListTasks(ctx context.Context, org Org, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3897,7 +3897,7 @@ func (c *Client) ListIssueChatThreads(ctx context.Context, org Org, number Numbe
 	return c.Client.Do(req)
 }
 
-// StartIssueChatThreadWithBody Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+// StartIssueChatThreadWithBody Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3914,7 +3914,7 @@ func (c *Client) StartIssueChatThreadWithBody(ctx context.Context, org Org, numb
 	return c.Client.Do(req)
 }
 
-// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -3946,7 +3946,7 @@ func (c *Client) GetIssueChatThread(ctx context.Context, org Org, number Number,
 	return c.Client.Do(req)
 }
 
-// PostIssueChatMessageWithBody Posts a message to one of the issue's chat threads for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+// PostIssueChatMessageWithBody Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3963,7 +3963,7 @@ func (c *Client) PostIssueChatMessageWithBody(ctx context.Context, org Org, numb
 	return c.Client.Do(req)
 }
 
-// PostIssueChatMessage Posts a message to one of the issue's chat threads for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+// PostIssueChatMessage Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -4665,7 +4665,7 @@ func (c *Client) GetTree(ctx context.Context, org Org, repo Repo, params *GetTre
 	return c.Client.Do(req)
 }
 
-// ListTasks A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+// ListTasks A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues the viewer doesn't read; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 //
 // Corresponds with GET /orgs/{org}/tasks (the `ListTasks` operationId).
 func (c *Client) ListTasks(ctx context.Context, org Org, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9110,14 +9110,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/issues/{number}/chat (the `ListIssueChatThreads` operationId).
 	ListIssueChatThreadsWithResponse(ctx context.Context, org Org, number Number, params *ListIssueChatThreadsParams, reqEditors ...RequestEditorFn) (*ListIssueChatThreadsResponse, error)
 
-	// StartIssueChatThreadWithBodyWithResponse Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	// StartIssueChatThreadWithBodyWithResponse Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /orgs/{org}/issues/{number}/chat/threads (the `StartIssueChatThread` operationId).
 	StartIssueChatThreadWithBodyWithResponse(ctx context.Context, org Org, number Number, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartIssueChatThreadResponse, error)
 
-	// StartIssueChatThreadWithResponse Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	// StartIssueChatThreadWithResponse Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -9131,14 +9131,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/issues/{number}/chat/threads/{thread} (the `GetIssueChatThread` operationId).
 	GetIssueChatThreadWithResponse(ctx context.Context, org Org, number Number, threadID ThreadID, params *GetIssueChatThreadParams, reqEditors ...RequestEditorFn) (*GetIssueChatThreadResponse, error)
 
-	// PostIssueChatMessageWithBodyWithResponse Posts a message to one of the issue's chat threads for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	// PostIssueChatMessageWithBodyWithResponse Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /orgs/{org}/issues/{number}/chat/threads/{thread}/messages (the `PostIssueChatMessage` operationId).
 	PostIssueChatMessageWithBodyWithResponse(ctx context.Context, org Org, number Number, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostIssueChatMessageResponse, error)
 
-	// PostIssueChatMessageWithResponse Posts a message to one of the issue's chat threads for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	// PostIssueChatMessageWithResponse Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -9446,7 +9446,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/tree (the `GetTree` operationId).
 	GetTreeWithResponse(ctx context.Context, org Org, repo Repo, params *GetTreeParams, reqEditors ...RequestEditorFn) (*GetTreeResponse, error)
 
-	// ListTasksWithResponse A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListTasksWithResponse A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues the viewer doesn't read; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -14796,7 +14796,7 @@ func (c *ClientWithResponses) ListIssueChatThreadsWithResponse(ctx context.Conte
 	return ParseListIssueChatThreadsResponse(rsp)
 }
 
-// StartIssueChatThreadWithBodyWithResponse Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+// StartIssueChatThreadWithBodyWithResponse Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -14809,7 +14809,7 @@ func (c *ClientWithResponses) StartIssueChatThreadWithBodyWithResponse(ctx conte
 	return ParseStartIssueChatThreadResponse(rsp)
 }
 
-// StartIssueChatThreadWithResponse Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+// StartIssueChatThreadWithResponse Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -14835,7 +14835,7 @@ func (c *ClientWithResponses) GetIssueChatThreadWithResponse(ctx context.Context
 	return ParseGetIssueChatThreadResponse(rsp)
 }
 
-// PostIssueChatMessageWithBodyWithResponse Posts a message to one of the issue's chat threads for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+// PostIssueChatMessageWithBodyWithResponse Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -14848,7 +14848,7 @@ func (c *ClientWithResponses) PostIssueChatMessageWithBodyWithResponse(ctx conte
 	return ParsePostIssueChatMessageResponse(rsp)
 }
 
-// PostIssueChatMessageWithResponse Posts a message to one of the issue's chat threads for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+// PostIssueChatMessageWithResponse Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -15420,7 +15420,7 @@ func (c *ClientWithResponses) GetTreeWithResponse(ctx context.Context, org Org, 
 	return ParseGetTreeResponse(rsp)
 }
 
-// ListTasksWithResponse A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+// ListTasksWithResponse A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues the viewer doesn't read; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 //
 // Returns a wrapper object for the known response body format(s).
 //

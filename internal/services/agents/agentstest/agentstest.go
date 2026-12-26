@@ -56,8 +56,9 @@ type Store struct {
 	capped   map[uuid.UUID]bool
 	// OrgSlugs are the organizations' slugs, by ID.
 	OrgSlugs map[uuid.UUID]string
-	// IssueOf answers the key and number that name an issue a task works on, by its ID; nil names none.
-	IssueOf func(issueID uuid.UUID) (key string, number int64)
+	// IssueOf answers the key and number that name an issue a task works on, and its repository, by its ID; nil names
+	// none. It reads nothing of this store.
+	IssueOf func(issueID uuid.UUID) (key string, number int64, repoID uuid.UUID)
 	Events  []string
 	Now     time.Time
 }
@@ -328,17 +329,18 @@ func (s *Store) ThreadBranch(_ context.Context, threadID uuid.UUID) (uuid.UUID, 
 	return b, nil
 }
 
-// Tasks lists at most limit of the organization's tasks, newest first, that match f, name no repository or one of
-// readable, and are of none of the kinds in hidden.
-func (s *Store) Tasks(_ context.Context, orgID uuid.UUID, f agents.TaskFilter, readable []uuid.UUID, hidden []string, limit int) ([]agents.Task, error) {
+// Tasks lists at most limit of the organization's tasks, newest first, that match f and that readable lets
+// their reader see.
+func (s *Store) Tasks(_ context.Context, orgID uuid.UUID, f agents.TaskFilter, readable agents.ReadableTasks, limit int) ([]agents.Task, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []agents.Task
 	for _, t := range slices.Backward(s.tasks) {
+		t = s.placed(t)
 		match := t.OrgID == orgID && (f.AgentID == uuid.Nil || t.Agent.ID == f.AgentID) &&
 			(len(f.States) == 0 || slices.Contains(f.States, t.State)) && (f.RepoID == uuid.Nil || t.RepoID == f.RepoID) &&
 			(f.BranchID == uuid.Nil || t.BranchID == f.BranchID) &&
-			(t.RepoID == uuid.Nil || slices.Contains(readable, t.RepoID)) && !slices.Contains(hidden, t.Kind) &&
+			readable.Reads(t) &&
 			(f.Before == 0 || t.Number < f.Before)
 		if match && len(out) < limit {
 			out = append(out, s.read(t))
@@ -365,8 +367,16 @@ func (s *Store) Task(_ context.Context, orgID uuid.UUID, number int64) (agents.T
 
 // read is task t as a read answers it: with its agent's cap and its organization's slug from OrgSlugs.
 func (s *Store) read(t agents.Task) agents.Task {
-	t = s.spending(t)
+	t = s.placed(s.spending(t))
 	t.OrgSlug = s.OrgSlugs[t.OrgID]
+	return t
+}
+
+// placed is task t with the repository its issue is in now, from IssueOf.
+func (s *Store) placed(t agents.Task) agents.Task {
+	if t.IssueID != uuid.Nil && s.IssueOf != nil {
+		_, _, t.IssueRepoID = s.IssueOf(t.IssueID)
+	}
 	return t
 }
 
@@ -382,9 +392,9 @@ func (s *Store) TaskByID(_ context.Context, id uuid.UUID) (agents.Work, error) {
 	t := s.tasks[i]
 	w := agents.Work{Task: t, OrgSlug: s.OrgSlugs[t.OrgID], AgentInstructions: s.agents[t.Agent.ID].Instructions,
 		AgentEmail: agents.Email(t.Agent.ID)}
-	s.mu.Unlock() // IssueOf may read the issues' fake, which reads this store's tasks
+	s.mu.Unlock()
 	if t.IssueID != uuid.Nil && s.IssueOf != nil {
-		w.IssueKey, w.IssueNumber = s.IssueOf(t.IssueID)
+		w.IssueKey, w.IssueNumber, w.Task.IssueRepoID = s.IssueOf(t.IssueID)
 	}
 	return w, nil
 }

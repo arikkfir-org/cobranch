@@ -198,7 +198,7 @@ func (s *Store) Spend(_ context.Context, orgID uuid.UUID, since, until time.Time
 	for _, a := range s.agents {
 		if a.OrgID == orgID {
 			out.Agents = append(out.Agents, s.agentSpend(a, in, func(t agents.Task) bool {
-				return (t.RepoID == uuid.Nil || slices.Contains(v.ReadableRepoIDs, t.RepoID)) && !slices.Contains(v.HiddenKinds, t.Kind) && !t.HiddenFrom(v.PrivateFor)
+				return v.Reads(t) && !t.HiddenFrom(v.PrivateFor)
 			}))
 		}
 	}

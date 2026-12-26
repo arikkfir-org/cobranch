@@ -438,6 +438,11 @@ func (r *organizationResolver) ViewerPermissions(ctx context.Context, obj *Organ
 	return resolveOrg(ctx, obj, r.Orgs.ViewerPermissions, "reading the viewer's permissions")
 }
 
+// ViewerIssuePermissions is the resolver for the viewerIssuePermissions field.
+func (r *organizationResolver) ViewerIssuePermissions(ctx context.Context, obj *Organization) ([]string, error) {
+	return resolveOrg(ctx, obj, r.IssueService.ViewerPermissions, "reading what the viewer may do with the issues")
+}
+
 // Members is the resolver for the members field.
 func (r *organizationResolver) Members(ctx context.Context, obj *Organization) ([]*Member, error) {
 	members, err := resolveOrg(ctx, obj, r.Orgs.Members, "listing the members")

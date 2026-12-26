@@ -13,7 +13,7 @@ import { ago, capitalized, since, when, whenExactly } from "./format.js";
 import { banner, field, input, selectBox, textarea } from "./forms.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
 import { blockedByMark, branchHref, causeWords, epicIcon, epicItems, epicMark, exampleOf, issueKeyLink, issuePath, issueStatuses, issueStatusTag, item, labelTag, linkEventWords,
-  linkOrigins, linkVerbs, nobodyAvatar, otherNumber, propertyIcon, statusItems } from "./issues.js";
+  linkOrigins, linkVerbs, moveDialog, nobodyAvatar, otherNumber, propertyIcon, statusItems } from "./issues.js";
 import { issueEstimates, issuePriorities } from "./issueviews.js";
 import { readTagged } from "./live.js";
 import { renderedFrame, writtenFrame } from "./markdown.js";
@@ -37,14 +37,14 @@ export async function readIssue(org, number) {
 }
 
 // issueContext is what the parts of an issue read in full (readIssue) are built from: the issue, org, what the viewer
-// may do (can), choices as issueChoices answers them, and save(patch), which changes the fields patch names from the
+// may do with it (can, as issueCan answers it), choices as issueChoices answers them, and save(patch), which changes the fields patch names from the
 // version read, and shows the issue as it then is, through refresh(notice): when someone changed it meanwhile, as they
 // left it, notice saying so. fail shows any other refusal, and onDelete runs once the viewer deleted it.
 export function issueContext({ issue, path }, { org, can, choices, refresh, fail, onDelete }) {
   const tag = '"' + issue.version + '"';
   const save = (patch) => api("PATCH", path, patch, { "Content-Type": "application/merge-patch+json", "If-Match": tag })
     .then(() => refresh()).catch((err) => (err.status === 412 ? refresh("Someone changed it meanwhile: here it is as they left it. Make your change again.") : fail(err)));
-  return { org, issue, can, choices, save, fail, path, tag, refresh, onDelete };
+  return { org, issue, can: (p, other = issue) => can(p, other), choices, save, fail, path, tag, refresh, onDelete };
 }
 
 // taskAtWork are the states of a task still at work on its issue, which the issue's Task row shows as a Quiet badge.
@@ -96,7 +96,8 @@ export const labelChoices = (labels, marks) => labels.map((l) => ({ id: l.id, na
 // one, which keeps the values in line. For a viewer with issues.write each of the first is a Small Ghost button that
 // opens a Menu of its choices, each with its icon, checked as the issue stands, and saves a pick at once, showing it
 // saving (showSaving); its labels open a check menu (checkButton), which saves them all once it closes. The Status
-// menu's Duplicate asks first which issue it duplicates (duplicateDialog). page is the issue's issueContext.
+// menu's Duplicate asks first which issue it duplicates (duplicateDialog), and the Repository menu, of those where the
+// viewer holds issues.write, whether to move it there (moveDialog). page is the issue's issueContext.
 export function issueFacts(page) {
   const { org, issue, can, choices, save } = page;
   const write = can("issues.write");
@@ -105,6 +106,10 @@ export function issueFacts(page) {
   const listMenu = (label, property) => menu(label, propertyValue(property, issue), (choose) => choiceItems(property, propertyChoices[property], issue[property], choose));
   const { members, agents, repositories, labels, epics } = choices;
   const labelIDs = issue.labels.map((l) => l.id);
+  const repositoryValue = [propertyIcon("repository", repositories.find((r) => r.id === issue.repository?.id)), issue.repository ? issue.repository.slug : "No repository"];
+  const targets = repositories.filter((r) => r.id === issue.repository?.id || can("issues.write", { repository: r }));
+  const movable = targets.some((r) => r.id !== issue.repository?.id);
+  const moveTo = (r) => { closeMenu(); if (r.id !== issue.repository?.id) moveDialog({ issue, repository: r, move: () => save({ repositoryID: r.id }) }); };
   const offered = agents.filter((a) => (can("agents.assign") && worksIn(a, issue.repository?.id)) || a.id === issue.assignee?.id);
   return [
     menu("Status", propertyValue("status", issue), (choose) => statusItems(page, choose)),
@@ -119,9 +124,8 @@ export function issueFacts(page) {
       : menu("Labels", issue.labels.length ? issue.labels.map((l) => l.name).join(", ") : "None", () =>
         [h("a", { class: "menu-item", href: base + org.slug + "/issues/labels", "data-nav": "", role: "menuitem" }, h("span", {}, "No labels yet: make one"))]),
     issue.kind === "epic" ? null : menu("Epic", propertyValue("epic", issue), (choose) => epicItems(epics, issue.epic?.number ?? null, choose)),
-    menu("Repository", [propertyIcon("repository", repositories.find((r) => r.id === issue.repository?.id)), issue.repository ? issue.repository.slug : "No repository"], (choose) => [
-      item("No repository", !issue.repository, () => choose([propertyIcon("repository"), "No repository"], { repositoryID: null }), propertyIcon("repository")),
-      repositories.map((r) => item(r.slug, r.id === issue.repository?.id, () => choose([propertyIcon("repository", r), r.slug], { repositoryID: r.id }), propertyIcon("repository", r)))]),
+    movable ? menu("Repository", repositoryValue, () => targets.map((r) => item(r.slug, r.id === issue.repository?.id, () => moveTo(r), propertyIcon("repository", r))))
+      : factRow("Repository", repositoryValue),
     factRow("Created", [h("span", { title: whenExactly(issue.createdAt) }, createdLabel(issue.createdAt)), " by ", issue.createdBy ? principal(issue.createdBy, { org }) : "someone since gone"]),
     issue.closedAt ? factRow("Closed", h("span", { title: whenExactly(issue.closedAt) }, when(issue.closedAt))) : null,
   ];
@@ -321,7 +325,7 @@ export function eventWords(issue, e) {
       case "priority": return "set its priority to " + word(issuePriorities, c.to);
       case "estimate": return c.to === "none" ? "took off its estimate" : "estimated it " + word(issueEstimates, c.to);
       case "assignee": return c.to ? "assigned " + c.to : "unassigned " + (c.from || "it");
-      case "repository": return c.to ? "made it about " + c.to : "made it about no repository";
+      case "repository": return !c.to ? (c.from ? "moved it out of " + c.from : "moved it to another repository") : c.from ? "moved it from " + c.from + " to " + c.to : "moved it to " + c.to;
       case "epic": return !c.to ? "took it out of epic " + c.from : c.from ? "moved it from epic " + c.from + " to " + c.to : "put it in epic " + c.to;
       case "labels": return c.to ? "labeled it " + c.to : "took off its labels";
     }

@@ -23,7 +23,7 @@ sequenceDiagram
 | --- | --- |
 | The MCP server | The chart runs it once `urls.mcp` names its public URL, such as `https://mcp.cobranch.example.com` or `https://cobranch.example.com/mcp`. With `httpRoute.enabled`, the chart routes it too. Under the Console's host its path is `/mcp`, which no organization's slug may be. |
 | A credential | None, to sign in as yourself with OAuth: the Auth server (`urls.auth`) signs the client in. Or an API key of your organization, which acts as itself with the roles you give it, or a personal token, which acts as you. Create a key in the Console, under the organization's settings, API keys: its secret is shown once. |
-| A role for the key | The tools do exactly what the key may. Member gives `org.read`, to see the organization, `repos.create`, to create repositories, and `issues.read` and `issues.write`, to file and change issues; deleting issues and managing labels take `issues.manage`, which Owner gives; reading a repository's code takes `repo.read` there, which Developer gives, and so does starting, rerunning and cancelling runs, `jobs.run`, and redelivering, pausing and resuming environments, `delivery.run`. |
+| A role for the key | The tools do exactly what the key may. Member gives `org.read`, to see the organization, and `repos.create`, to create repositories. A role on a repository gives the rest there: Reader reads its issues, Developer files and changes them, and Maintainer deletes them; managing labels takes `issues.manage` at the organization, which Owner gives. Reading a repository's code takes `repo.read` there, which Developer gives, and so does starting, rerunning and cancelling runs, `jobs.run`, and redelivering, pausing and resuming environments, `delivery.run`. |
 
 ## Signing in as you, with OAuth
 
@@ -122,7 +122,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `list_issue_groups` | How many issues each of a view's groups holds |
 | `list_issue_views`, `get_issue_view`, `create_issue_view`, `update_issue_view`, `delete_issue_view` | An organization's saved views of its issues, personal and shared |
 | `pin_issue_view`, `unpin_issue_view` | Pins a view to the sidebar; unpins it |
-| `create_issue`, `update_issue`, `delete_issue` | Files an issue, or with `kind` `epic` an epic, which holds issues; changes, moves or closes it, or puts it in an epic with `epicNumber`; deletes one filed by mistake |
+| `create_issue`, `update_issue`, `delete_issue` | Files an issue in the repository `repositoryID` names, or with `kind` `epic` an epic, which holds issues; changes, closes or moves it to another repository, or puts it in an epic with `epicNumber`; deletes one filed by mistake |
 | `import_issue` | Brings in an issue from elsewhere, with its number, creator, dates and comments; it takes `issues.import`, which Owner gives |
 | `preview_issue_description` | Shows a draft of an issue's description as the issue will show it, and saves nothing |
 | `list_issue_branches`, `list_issue_activity` | The branches linked to an issue, each with its verb, fixes or part-of; what happened to it |

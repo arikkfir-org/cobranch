@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code/codetest"
 	"cobranch.dev/internal/services/issues"
@@ -20,14 +21,17 @@ import (
 
 var now = time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
 
-// fixture is Acme, key ACME, with Olivia its Owner, Max a Member and Gwen a Guest; Nia belongs nowhere. Acme has
-// two repositories: website, which Max reads as its Developer, and secret, which only Olivia reads.
+// fixture is Acme, key ACME, with Olivia its Owner, Max a Member, Tom a Triager, whose role of Acme's writes every
+// issue and assigns agents,
+// and Gwen a Guest; Nia belongs nowhere. Acme has two repositories: website, which Max and Tom develop and Gwen reads
+// without its issues, and secret, which only Olivia reads.
 type fixture struct {
 	orgs                   *orgstest.Store
 	store                  *issuestest.Store
 	service                *issues.Service
 	acme                   orgs.Organization
 	olivia, max, gwen, nia issues.Viewer
+	tom                    issues.Viewer
 	website, secret        repos.Repository
 }
 
@@ -41,8 +45,8 @@ func newFixture(t *testing.T) *fixture {
 	s := issuestest.NewStore(o)
 	f := &fixture{orgs: o, store: s, service: issues.NewService(s, &codetest.Renderer{}, auth.NewAuthorizer(o))}
 	f.service.SetClock(func() time.Time { return now })
-	f.olivia, f.max, f.gwen, f.nia = user("Olivia"), user("Max"), user("Gwen"), user("Nia")
-	for _, v := range []issues.Viewer{f.olivia, f.max, f.gwen, f.nia} {
+	f.olivia, f.max, f.gwen, f.nia, f.tom = user("Olivia"), user("Max"), user("Gwen"), user("Nia"), user("Tom")
+	for _, v := range []issues.Viewer{f.olivia, f.max, f.gwen, f.nia, f.tom} {
 		o.AddUser(v.ID, v.DisplayName)
 	}
 	f.acme = orgs.Organization{ID: uuid.New(), Slug: "acme", Name: "Acme", IssueKey: "ACME", CreatedAt: now}
@@ -50,22 +54,41 @@ func newFixture(t *testing.T) *fixture {
 	o.AddMember(f.acme.ID, f.olivia.ID, auth.RoleOwner)
 	o.AddMember(f.acme.ID, f.max.ID, auth.RoleMember)
 	o.AddMember(f.acme.ID, f.gwen.ID, auth.RoleGuest)
+	triager := orgs.Role{ID: uuid.New(), Name: "Triager", OrgID: f.acme.ID, Permissions: []string{orgs.PermView, orgs.PermRead, issues.PermRead, issues.PermWrite, agents.PermAssign}}
+	coder := orgs.Role{ID: uuid.New(), Name: "Coder", OrgID: f.acme.ID, Permissions: []string{repos.PermRead}}
+	o.RoleList = append(o.RoleList, triager)
+	o.RepositoryRoles = append(o.RepositoryRoles, coder)
+	o.AddMember(f.acme.ID, f.tom.ID, triager.ID)
 	f.website = repos.Repository{ID: uuid.New(), OrgID: f.acme.ID, Slug: "website", Name: "Website"}
 	f.secret = repos.Repository{ID: uuid.New(), OrgID: f.acme.ID, Slug: "secret", Name: "Secret"}
 	s.AddRepository(f.website)
 	s.AddRepository(f.secret)
 	o.Grant(f.max.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
-	o.Grant(f.gwen.ID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
+	o.Grant(f.tom.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
+	o.Grant(f.gwen.ID, coder.ID, auth.ScopeRepository, f.website.ID)
 	return f
 }
 
+// create has v create the issue in describes, website's unless in names another repository.
 func (f *fixture) create(t *testing.T, v issues.Viewer, in issues.Input) issues.Issue {
 	t.Helper()
+	if in.RepositoryID == uuid.Nil {
+		in.RepositoryID = f.website.ID
+	}
 	issue, err := f.service.Create(context.Background(), v, f.acme.ID, in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return issue
+}
+
+// displace takes the repository of the issue of number away, as deleting the repository does.
+func (f *fixture) displace(number int) {
+	for i := range f.store.Issues {
+		if f.store.Issues[i].Number == number {
+			f.store.Issues[i].Repository = nil
+		}
+	}
 }
 
 // failed reports whether call failed as want says it should, and fails t when it failed otherwise, or when it didn't
@@ -98,11 +121,11 @@ func TestCreate(t *testing.T) {
 			return issues.Input{Title: "  Show pushes ", Description: "**Now**", Priority: issues.PriorityHigh, Estimate: issues.EstimateL,
 				AssigneeID: f.olivia.ID, RepositoryID: f.website.ID}
 		}, nil},
-		{"delivered from the start", func(f *fixture) issues.Viewer { return f.olivia }, func(*fixture) issues.Input {
-			return issues.Input{Title: "Delivered", Status: issues.StatusDelivered}
+		{"delivered from the start", func(f *fixture) issues.Viewer { return f.olivia }, func(f *fixture) issues.Input {
+			return issues.Input{Title: "Delivered", Status: issues.StatusDelivered, RepositoryID: f.website.ID}
 		}, nil},
-		{"merged, still open", func(f *fixture) issues.Viewer { return f.olivia }, func(*fixture) issues.Input {
-			return issues.Input{Title: "Merged", Status: issues.StatusMerged}
+		{"merged, still open", func(f *fixture) issues.Viewer { return f.olivia }, func(f *fixture) issues.Input {
+			return issues.Input{Title: "Merged", Status: issues.StatusMerged, RepositoryID: f.website.ID}
 		}, nil},
 		{"a guest", func(f *fixture) issues.Viewer { return f.gwen }, func(*fixture) issues.Input { return issues.Input{Title: "x"} }, auth.ErrForbidden},
 		{"no member", func(f *fixture) issues.Viewer { return f.nia }, func(*fixture) issues.Input { return issues.Input{Title: "x"} }, orgs.ErrNotFound},
@@ -177,7 +200,7 @@ func TestRendersMarkdownDescriptions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
-			created, err := f.service.Create(ctx, f.olivia, f.acme.ID, issues.Input{Title: "Show pushes", Description: tc.description})
+			created, err := f.service.Create(ctx, f.olivia, f.acme.ID, issues.Input{Title: "Show pushes", Description: tc.description, RepositoryID: f.website.ID})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -206,26 +229,27 @@ func TestGetHidesRepositories(t *testing.T) {
 	if got, err := f.service.Get(ctx, f.olivia, f.acme.ID, 1); err != nil || got.Repository == nil || got.Repository.ID != f.secret.ID {
 		t.Errorf("Olivia's Get() = %+v, %v; want it about secret", got, err)
 	}
-	if got, err := f.service.Get(ctx, f.max, f.acme.ID, 1); err != nil || got.Repository != nil {
-		t.Errorf("Max's Get() = %+v, %v; want no repository, which he doesn't read", got, err)
+	if got, err := f.service.Get(ctx, f.tom, f.acme.ID, 1); err != nil || got.Repository != nil {
+		t.Errorf("Tom's Get() = %+v, %v; want no repository, which he doesn't read", got, err)
 	}
-	if _, err := f.service.Get(ctx, f.max, f.acme.ID, 2); !errors.Is(err, issues.ErrNotFound) {
+	if _, err := f.service.Get(ctx, f.tom, f.acme.ID, 2); !errors.Is(err, issues.ErrNotFound) {
 		t.Errorf("Get(2) = %v, want %v", err, issues.ErrNotFound)
 	}
 	if _, err := f.service.Get(ctx, f.gwen, f.acme.ID, 1); !errors.Is(err, auth.ErrForbidden) {
 		t.Errorf("a guest's Get() = %v, want %v", err, auth.ErrForbidden)
 	}
-	// Filtering by a repository Max doesn't read finds nothing, as if no issue were about it.
+	// Filtering by a repository Tom doesn't read finds nothing, as if no issue were about it.
 	secret := f.secret.ID
-	if page, err := f.service.List(ctx, f.max, f.acme.ID, issues.ListRequest{RepositoryID: &secret}); err != nil || len(page.Issues) != 0 {
-		t.Errorf("Max's List(secret) = %+v, %v; want none", page, err)
+	if page, err := f.service.List(ctx, f.tom, f.acme.ID, issues.ListRequest{RepositoryID: &secret}); err != nil || len(page.Issues) != 0 {
+		t.Errorf("Tom's List(secret) = %+v, %v; want none", page, err)
 	}
 }
 
 func TestUpdate(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	f.create(t, f.max, issues.Input{Title: "Show pushes", AssigneeID: f.max.ID})
+	docs := f.repository(f.max, "docs", auth.RoleDeveloper)
+	f.create(t, f.max, issues.Input{Title: "Show pushes", AssigneeID: f.max.ID, RepositoryID: docs.ID})
 	status, estimate, title, nobody, website := issues.StatusDelivered, issues.EstimateM, "Show every push", uuid.Nil, f.website.ID
 	got, err := f.service.Update(ctx, f.max, f.acme.ID, 1, issues.Patch{Title: &title, Status: &status, Estimate: &estimate, AssigneeID: &nobody,
 		RepositoryID: &website, Version: 1})
@@ -243,7 +267,7 @@ func TestUpdate(t *testing.T) {
 	}
 	if !slices.Equal(fields, []string{"title", "status", "estimate", "assignee", "repository"}) || activity[1].Changes[1].From != "backlog" ||
 		activity[1].Changes[2].From != "none" || activity[1].Changes[2].To != "m" || activity[1].Changes[3].From != "Max" ||
-		activity[1].Changes[4].To != "website" {
+		activity[1].Changes[4].From != "docs" || activity[1].Changes[4].To != "website" {
 		t.Errorf("Activity()'s changes = %+v", activity[1].Changes)
 	}
 

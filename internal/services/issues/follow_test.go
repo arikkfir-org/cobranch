@@ -121,7 +121,7 @@ func TestFollow(t *testing.T) {
 		before, after string
 	}{
 		{name: "an issue created elsewhere", follow: followList, change: func(ctx context.Context, t *testing.T, f *fixture) {
-			if _, err := f.service.Create(ctx, f.olivia, f.acme.ID, issues.Input{Title: "Second"}); err != nil {
+			if _, err := f.service.Create(ctx, f.olivia, f.acme.ID, issues.Input{Title: "Second", RepositoryID: f.website.ID}); err != nil {
 				t.Fatal(err)
 			}
 		}, before: "[First]", after: "[Second First]"},
@@ -203,7 +203,7 @@ func TestFollowView(t *testing.T) {
 	defer cancel()
 	f := newFixture(t)
 	f.create(t, f.max, issues.Input{Title: "First", Status: issues.StatusTodo})
-	f.create(t, f.max, issues.Input{Title: "Second"})
+	f.create(t, f.max, issues.Input{Title: "Second", RepositoryID: f.website.ID})
 	view := f.saveView(ctx, t, f.max, "Mine", false)
 	notifier := &livetest.Notifier{}
 	f.service.WithNotifier(notifier)

@@ -12,6 +12,7 @@ import (
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/repos"
 )
 
 // MaxImportedMessages is the most messages an imported issue's comments hold, their replies included.
@@ -56,8 +57,8 @@ type ImportedComment struct {
 }
 
 // Import records an issue brought in from elsewhere, with its number, its creator, its dates and its comments, all of
-// it or nothing; it takes issues.import, repo.read on the repository the issue is about, and reading the epic it is in. The audit log
-// and event issue.imported name v. An agent it is assigned to gets no task: an import starts no work.
+// it or nothing; it takes issues.import, repo.read on the repository the issue belongs to, and reading the epic it is
+// in. The audit log and event issue.imported name v. An agent it is assigned to gets no task: an import starts no work.
 func (s *Service) Import(ctx context.Context, v Viewer, orgID uuid.UUID, in ImportedIssue) (Issue, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Import")
 	defer span.End()
@@ -76,7 +77,7 @@ func (s *Service) Import(ctx context.Context, v Viewer, orgID uuid.UUID, in Impo
 	if err != nil {
 		return Issue{}, recordFailure(span, "importing the issue", err)
 	}
-	issue, err := s.issueFrom(ctx, v, orgID, in.Input, r)
+	issue, err := s.issueFrom(ctx, v, orgID, in.Input, repos.PermRead, r)
 	if err != nil {
 		return Issue{}, recordFailure(span, "importing the issue", err)
 	}

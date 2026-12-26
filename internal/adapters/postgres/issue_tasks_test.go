@@ -107,6 +107,43 @@ func TestIssueStoreAgentTask(t *testing.T) {
 	}
 }
 
+// TestIssueTaskRepository checks that a task is read with the repository its issue belongs to now, whatever repository it
+// works in, and listed for whoever reads that repository's issues.
+func TestIssueTaskRepository(t *testing.T) {
+	t.Parallel()
+	f := newIssueTaskFixture(t)
+	ctx := context.Background()
+	issue := issues.Issue{ID: v7(), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: "Fix", Status: issues.StatusTodo, Repository: &issues.Repository{ID: f.website.ID},
+		Assignee: &issues.Principal{ID: f.scout.ID}, CreatedBy: &issues.Principal{ID: f.max}, CreatedAt: now, UpdatedAt: now, Version: 1}
+	if _, err := f.handOver(ctx, func(ctx context.Context) (issues.Issue, error) { return f.is.Create(ctx, f.max, issue) }, issues.KindTask); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.is.Get(ctx, f.acme.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string, readRepoID, otherRepoID uuid.UUID) {
+		t.Helper()
+		if task, err := f.a.Task(ctx, f.acme.ID, 1); err != nil || task.RepoID != f.website.ID || task.IssueRepoID != readRepoID {
+			t.Errorf("%s, Task() = %+v, %v; want it in website, its issue in %s", when, task, err, readRepoID)
+		}
+		for repoID, want := range map[uuid.UUID]int{readRepoID: 1, otherRepoID: 0} {
+			list, err := f.a.Tasks(ctx, f.acme.ID, agents.TaskFilter{}, agents.ReadableTasks{RepoIDs: []uuid.UUID{f.website.ID},
+				IssueKinds: []string{issues.KindTask}, IssueRepoIDs: []uuid.UUID{repoID}}, 10)
+			if err != nil || len(list) != want {
+				t.Errorf("%s, Tasks() for a reader of the issues of %s = %+v, %v; want %d", when, repoID, list, err, want)
+			}
+		}
+	}
+	check("filed in website", f.website.ID, f.secret.ID)
+	moved := got
+	moved.Repository = &issues.Repository{ID: f.secret.ID}
+	if _, err := f.is.Update(ctx, f.max, moved, got.Version, []issues.Change{{Field: "repository", From: "website", To: "secret"}}); err != nil {
+		t.Fatal(err)
+	}
+	check("moved to secret", f.secret.ID, f.website.ID)
+}
+
 func TestIssueTasksMigration(t *testing.T) {
 	t.Parallel()
 	f := newIssueTaskFixture(t)

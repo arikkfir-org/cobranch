@@ -24,10 +24,11 @@ var tracer = otel.Tracer("cobranch.dev/internal/services/overview")
 // Store reads an organization's figures.
 type Store interface {
 	// Overview reads how the organization's work stands and what it did from p's first moment until the moment after
-	// its last: its counts, beside Ready and Blocked over the repositories of repoIDs; the days of p that saw anything,
+	// its last: its counts, beside Ready and Blocked over the repositories of repoIDs, and its issues over those of
+	// issueRepoIDs, or over every issue for nil; the days of p that saw anything,
 	// in p's zone, first to last; and those of the repositories of repoIDs that saw anything, each with its share. It
 	// leaves Period, Repositories and Totals unset, and every day of p's without a figure out.
-	Overview(ctx context.Context, orgID uuid.UUID, repoIDs []uuid.UUID, p Period) (Overview, error)
+	Overview(ctx context.Context, orgID uuid.UUID, repoIDs, issueRepoIDs []uuid.UUID, p Period) (Overview, error)
 }
 
 // Service answers an organization's figures.
@@ -49,8 +50,8 @@ type Viewer = auth.User
 
 // Overview answers how the organization's work stands, and what it did over p, as v sees it. It takes org.read, and
 // answers orgs.ErrNotFound without it. Its branches and repositories are those v reads, and its issues are counted
-// only for a viewer holding issues.read; its days count every task and job run, as Overview says. Every day of p
-// has its entry, and ByRepository is costliest first.
+// among those v reads, and not at all for a viewer who reads none; its days count every task and job run, as Overview
+// says. Every day of p has its entry, and ByRepository is costliest first.
 func (s *Service) Overview(ctx context.Context, v Viewer, orgID uuid.UUID, p Period) (Overview, error) {
 	ctx, span := tracer.Start(ctx, "overview.Service.Overview", trace.WithAttributes(
 		attribute.String("cobranch.organization.id", orgID.String()),
@@ -69,12 +70,19 @@ func (s *Service) Overview(ctx context.Context, v Viewer, orgID uuid.UUID, p Per
 	if err != nil {
 		return Overview{}, recordFailure(span, "reading the overview", fmt.Errorf("listing the repositories the viewer reads: %w", err))
 	}
-	o, err := s.store.Overview(ctx, orgID, readable, p)
+	var issueRepoIDs []uuid.UUID // nil counts every issue
+	if !slices.Contains(permissions, issues.PermRead) {
+		if issueRepoIDs, err = s.authz.Repositories(ctx, v.ID, orgID, issues.PermRead); err != nil {
+			return Overview{}, recordFailure(span, "reading the overview", fmt.Errorf("listing the repositories whose issues the viewer reads: %w", err))
+		}
+		issueRepoIDs = append([]uuid.UUID{}, issueRepoIDs...)
+	}
+	o, err := s.store.Overview(ctx, orgID, readable, issueRepoIDs, p)
 	if err != nil {
 		return Overview{}, recordFailure(span, "reading the overview", err)
 	}
 	o.Period, o.RepositoryCount = p, int64(len(readable))
-	if !slices.Contains(permissions, issues.PermRead) {
+	if issueRepoIDs != nil && len(issueRepoIDs) == 0 {
 		o.Issues = nil
 	}
 	o.Days = everyDay(p, o.Days)

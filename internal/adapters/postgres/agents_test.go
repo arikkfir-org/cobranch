@@ -200,13 +200,13 @@ func TestAgentStoreAssign(t *testing.T) {
 		name     string
 		filter   agents.TaskFilter
 		readable []uuid.UUID
-		hidden   []string
+		issues   []string
 		want     []int64
 	}{
 		{name: "every task, newest first", readable: all, want: []int64{2, 1}},
 		{name: "none on a repository the viewer doesn't read", readable: nil, want: []int64{1}},
-		{name: "none of a hidden kind", readable: all, hidden: []string{agents.KindAssigned}},
-		{name: "those of kinds not hidden", readable: all, hidden: []string{"issue"}, want: []int64{2, 1}},
+		{name: "none about an issue the viewer doesn't read", readable: all, issues: []string{agents.KindAssigned}},
+		{name: "those that are about none", readable: all, issues: []string{"issue"}, want: []int64{2, 1}},
 		{name: "on website", filter: agents.TaskFilter{RepoID: f.website.ID}, readable: all, want: []int64{2}},
 		{name: "on feature", filter: agents.TaskFilter{BranchID: second.BranchID}, readable: all, want: []int64{2}},
 		{name: "on another branch", filter: agents.TaskFilter{BranchID: uuid.New()}, readable: all},
@@ -218,7 +218,7 @@ func TestAgentStoreAssign(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			list, err := f.a.Tasks(ctx, f.acme.ID, tt.filter, tt.readable, tt.hidden, 10)
+			list, err := f.a.Tasks(ctx, f.acme.ID, tt.filter, agents.ReadableTasks{RepoIDs: tt.readable, IssueKinds: tt.issues, IssueRepoIDs: all}, 10)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -249,7 +249,7 @@ func TestAgentStoreTaskOrgSlug(t *testing.T) {
 	if got, err := f.a.Task(ctx, f.acme.ID, assigned.Number); err != nil || got.OrgSlug != f.acme.Slug {
 		t.Errorf("Task() = %+v, %v, want organization %q", got, err, f.acme.Slug)
 	}
-	list, err := f.a.Tasks(ctx, f.acme.ID, agents.TaskFilter{}, nil, nil, 10)
+	list, err := f.a.Tasks(ctx, f.acme.ID, agents.TaskFilter{}, agents.ReadableTasks{}, 10)
 	if err != nil || len(list) != 1 || list[0].OrgSlug != f.acme.Slug {
 		t.Errorf("Tasks() = %+v, %v, want one in organization %q", list, err, f.acme.Slug)
 	}

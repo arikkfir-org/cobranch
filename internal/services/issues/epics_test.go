@@ -95,7 +95,7 @@ func TestCreateInAnEpic(t *testing.T) {
 		{"a kind that isn't", f.max, issues.Input{Kind: "milestone"}, invalid("kind.invalid")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tc.in.Title = "New"
+			tc.in.Title, tc.in.RepositoryID = "New", f.website.ID
 			got, err := f.service.Create(context.Background(), tc.viewer, f.acme.ID, tc.in)
 			if failed(t, "Create()", err, tc.want) {
 				return
@@ -134,7 +134,7 @@ func TestMoveBetweenEpics(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f, _, wren := epicsFixture(t)
-			v := f.max
+			v := f.tom
 			if tc.viewer != nil {
 				v = tc.viewer(f, wren)
 			}
@@ -278,22 +278,22 @@ func TestListEpics(t *testing.T) {
 		want   []int
 		err    error
 	}{
-		{"no epic unasked", f.max, issues.ListRequest{}, []int{8, 7, 6, 3, 2, 1}, nil},
-		{"nor by a status they share", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "in_progress")), []int{2, 1}, nil},
-		{"the epics", f.max, withFilter(condition(issues.PropertyKind, issues.OperatorIs, "epic")), []int{5, 4}, nil},
-		{"the built-in view of the epics", f.max, issues.ListRequest{View: "epics"}, []int{5, 4}, nil},
+		{"no epic unasked", f.tom, issues.ListRequest{}, []int{8, 7, 6, 3, 2, 1}, nil},
+		{"nor by a status they share", f.tom, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "in_progress")), []int{2, 1}, nil},
+		{"the epics", f.tom, withFilter(condition(issues.PropertyKind, issues.OperatorIs, "epic")), []int{5, 4}, nil},
+		{"the built-in view of the epics", f.tom, issues.ListRequest{View: "epics"}, []int{5, 4}, nil},
 		{"the epics that the viewer reads", rae, withFilter(condition(issues.PropertyKind, issues.OperatorIs, "epic")), []int{4}, nil},
-		{"both kinds", f.max, withFilter(condition(issues.PropertyKind, issues.OperatorAnyOf, "epic", "issue")), []int{8, 7, 6, 5, 4, 3, 2, 1}, nil},
-		{"an epic by its identifier", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIs, "ACME-4")), []int{4}, nil},
-		{"the issues of an epic", f.max, epic(issues.OperatorIs, "ACME-4"), []int{7, 6}, nil},
-		{"the issues of two epics", f.max, epic(issues.OperatorAnyOf, "acme-4", "5"), []int{8, 7, 6}, nil},
-		{"the issues of no epic", f.max, epic(issues.OperatorIsNotSet), []int{3, 2, 1}, nil},
+		{"both kinds", f.tom, withFilter(condition(issues.PropertyKind, issues.OperatorAnyOf, "epic", "issue")), []int{8, 7, 6, 5, 4, 3, 2, 1}, nil},
+		{"an epic by its identifier", f.tom, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIs, "ACME-4")), []int{4}, nil},
+		{"the issues of an epic", f.tom, epic(issues.OperatorIs, "ACME-4"), []int{7, 6}, nil},
+		{"the issues of two epics", f.tom, epic(issues.OperatorAnyOf, "acme-4", "5"), []int{8, 7, 6}, nil},
+		{"the issues of no epic", f.tom, epic(issues.OperatorIsNotSet), []int{3, 2, 1}, nil},
 		{"or of none that the viewer reads", rae, epic(issues.OperatorIs, issues.ValueNone), []int{8, 1}, nil},
 		{"the issues of an epic unread", rae, epic(issues.OperatorIs, "ACME-5"), []int{}, nil},
-		{"by an epic that isn't an identifier", f.max, epic(issues.OperatorIs, "Accounts"), nil, refused},
-		{"by a kind that isn't", f.max, withFilter(condition(issues.PropertyKind, issues.OperatorIs, "milestone")), nil, refused},
-		{"no identifier is none", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIs, issues.ValueNone)), nil, refused},
-		{"by progress", f.max, withFilter(condition(issues.PropertyProgress, issues.OperatorIsSet)), nil, refused},
+		{"by an epic that isn't an identifier", f.tom, epic(issues.OperatorIs, "Accounts"), nil, refused},
+		{"by a kind that isn't", f.tom, withFilter(condition(issues.PropertyKind, issues.OperatorIs, "milestone")), nil, refused},
+		{"no identifier is none", f.tom, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIs, issues.ValueNone)), nil, refused},
+		{"by progress", f.tom, withFilter(condition(issues.PropertyProgress, issues.OperatorIsSet)), nil, refused},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			page, err := f.service.List(context.Background(), tc.viewer, f.acme.ID, tc.req)

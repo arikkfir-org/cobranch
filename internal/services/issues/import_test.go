@@ -15,10 +15,10 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// imported is Max's issue 42 of a month ago, open, with Gwen's comment on it and Olivia's reply.
+// imported is Max's issue 42 of website, of a month ago, open, with Gwen's comment on it and Olivia's reply.
 func imported(f *fixture) issues.ImportedIssue {
 	created := now.AddDate(0, -1, 0)
-	return issues.ImportedIssue{Input: issues.Input{Title: "Show pushes", Status: issues.StatusTodo}, Number: 42, CreatorID: f.max.ID, CreatedAt: created,
+	return issues.ImportedIssue{Input: issues.Input{Title: "Show pushes", Status: issues.StatusTodo, RepositoryID: f.website.ID}, Number: 42, CreatorID: f.max.ID, CreatedAt: created,
 		Comments: []issues.ImportedComment{{
 			ImportedMessage: issues.ImportedMessage{AuthorID: f.gwen.ID, CreatedAt: created.Add(time.Hour), Body: "Seen in Safari"},
 			Replies:         []issues.ImportedMessage{{AuthorID: f.olivia.ID, CreatedAt: created.Add(2 * time.Hour), Body: "And in Firefox"}},
@@ -149,6 +149,8 @@ func TestImportRefusals(t *testing.T) {
 		{"a member", func(f *fixture) issues.Viewer { return f.max }, func(*fixture, *issues.ImportedIssue) {}, auth.ErrForbidden},
 		{"no member", func(f *fixture) issues.Viewer { return f.nia }, func(*fixture, *issues.ImportedIssue) {}, orgs.ErrNotFound},
 		{"no title", owner, func(_ *fixture, in *issues.ImportedIssue) { in.Title = "" }, invalid("title.invalid")},
+		{"no repository", owner, func(_ *fixture, in *issues.ImportedIssue) { in.RepositoryID = uuid.Nil }, invalid("repository.required")},
+		{"an assignee who may not read it", owner, func(f *fixture, in *issues.ImportedIssue) { in.AssigneeID = f.gwen.ID }, invalid("assignee.unreadable")},
 		{"a duplicate", owner, func(_ *fixture, in *issues.ImportedIssue) { in.Status = issues.StatusDuplicate }, invalid("status.duplicate")},
 		{"no number", owner, func(_ *fixture, in *issues.ImportedIssue) { in.Number = 0 }, invalid("number.invalid")},
 		{"a number too large", owner, func(_ *fixture, in *issues.ImportedIssue) { in.Number = issues.MaxImportedNumber + 1 }, invalid("number.invalid")},
@@ -207,7 +209,7 @@ func TestImportAssignedToAnAgent(t *testing.T) {
 	t.Parallel()
 	f := newAgentFixture(t)
 	in := imported(f.fixture)
-	in.AssigneeID, in.RepositoryID = f.builder.ID, f.website.ID
+	in.AssigneeID = f.builder.ID
 	got, err := f.service.Import(context.Background(), f.olivia, f.acme.ID, in)
 	if err != nil || got.Assignee == nil || got.Assignee.ID != f.builder.ID || got.Task != nil {
 		t.Fatalf("Import() = %+v, %v; want it assigned to Builder with no task", got, err)

@@ -13,7 +13,7 @@ import { checkbox, failure, field, input, selectBox } from "./forms.js";
 import { avatar, icon } from "./icons.js";
 import { issueBoard } from "./issueboard.js";
 import { issuePanel } from "./issuepanel.js";
-import { issueChoices, item, labelTag, propertyIcon } from "./issues.js";
+import { holdsIssues, issueCan, issueChoices, item, labelTag, propertyIcon } from "./issues.js";
 import { issueTable } from "./issuetable.js";
 import { changedParts, changesOf, conditionOf, conditionWords, editedCondition, epicName, epicsAsked, filterProperties, groupProperties, groupWords, issueEstimates,
   issueKinds, issueNumber, issuePriorities, laidOut, listedKind, operatorOf, operatorsOf, operatorWords, patchOf, propertyWords, savedDefinition, shownDefinition, shownProperties, sortProperties, sortWords,
@@ -33,9 +33,8 @@ export const viewIcons = { all: "layers", board: "kanban", mine: "user", epics: 
 export const viewHref = (org, repository, id) => "/" + org.slug + (repository ? "/" + repository.slug : "") + "/issues" + (id === "all" ? "" : "/views/" + encodeURIComponent(id));
 
 // issuesView is a view of org's issues, or of those about repository on its tab, by its ID: the view bar, the filters
-// and the issues, as the address changes the view. can is what the viewer may do with the issues; orgCan, with views,
-// which issues.write and issues.manage at the organization govern.
-export async function issuesView({ org, can, orgCan = can, repository = null, viewID = "all" }) {
+// and the issues, as the address changes the view. can is what the viewer may do at the organization.
+export async function issuesView({ org, can: orgCan, repository = null, viewID = "all" }) {
   const viewPath = "/orgs/" + org.slug + "/issue-views/" + encodeURIComponent(viewID);
   let answer;
   const listed = api("GET", "/orgs/" + org.slug + "/issue-views").then((d) => d.views).catch(() => []);
@@ -46,7 +45,9 @@ export async function issuesView({ org, can, orgCan = can, repository = null, vi
     if (err.status === 404) return [noSuchView(org, repository, viewID)];
     throw err;
   }
-  const v = { org, can, orgCan, repository, view: answer.data, viewTag: answer.tag, views: await listed, choices: await choicesRead, error: failure() };
+  const choices = await choicesRead;
+  const can = issueCan(orgCan, choices.repositories);
+  const v = { org, can, orgCan, repository, view: answer.data, viewTag: answer.tag, views: await listed, choices, error: failure() };
   v.path = viewHref(org, repository, v.view.id);
   v.saved = savedDefinition(v.view);
   const params = new URLSearchParams(location.search);
@@ -101,12 +102,12 @@ function change(v, shown) {
 }
 
 // editsView is whether the viewer may change v's view and delete it: a personal view is its owner's alone, a shared
-// one takes issues.write for its owner and issues.manage for anyone else, and nobody changes a built-in view.
+// one takes issues.write on any repository for its owner and issues.manage at the organization for anyone else, and nobody changes a built-in view.
 function editsView(v) {
   const { view } = v;
   if (view.builtIn || !me || visiting(v.org)) return false;
   if (!view.shared) return view.owner?.id === me.id;
-  return view.owner?.id === me.id ? v.orgCan("issues.write") : v.orgCan("issues.manage");
+  return view.owner?.id === me.id ? holdsIssues(v.org, "issues.write") : v.orgCan("issues.manage");
 }
 
 // maxSearch is the longest text the API takes as a condition's value, so the search box holds no more.
@@ -259,10 +260,10 @@ function editActions(v) {
 }
 
 // saveDialog saves the view as the address shows it as a new view, by the name the viewer gives it: shared with the
-// organization, for a viewer with issues.write there who leaves it ticked, or their own.
+// organization, for a viewer with issues.write on any of its repositories who leaves it ticked, or their own.
 function saveDialog(v) {
   const name = input({ name: "name", required: true, maxlength: 100, value: v.view.builtIn ? "" : v.view.name + " (copy)", autocomplete: "off" });
-  const sharing = v.orgCan("issues.write");
+  const sharing = holdsIssues(v.org, "issues.write");
   const shared = h("input", { type: "checkbox", name: "shared", checked: sharing });
   openDialog({ title: "Save as new view", action: "Save view",
     body: [field("Name", name), sharing ? h("div", { class: "field" }, checkbox(shared, "Share it with everyone in " + v.org.name),
@@ -305,7 +306,7 @@ function viewActions(v, close) {
     !view.builtIn && me && !visiting(v.org) ? act("pin", view.pinned ? "Unpin from the sidebar" : "Pin to the sidebar",
       () => api(view.pinned ? "DELETE" : "PUT", path + "/pin").then(() => { readSectionAgain(v.org, "issues"); again(); })) : null,
     edits && view.shared && view.owner ? act("lock", "Make personal", () => patch({ shared: false }).then(again)) : null,
-    owner && !view.shared && v.orgCan("issues.write") ? act("users", "Share with " + v.org.name, () => patch({ shared: true }).then(again)) : null,
+    owner && !view.shared && holdsIssues(v.org, "issues.write") ? act("users", "Share with " + v.org.name, () => patch({ shared: true }).then(again)) : null,
     act("link", "Copy link", () => navigator.clipboard.writeText(location.href)),
     edits ? [h("hr", { class: "menu-divider" }), act("trash-2", "Delete view", () => ask("Delete " + view.name, "Everyone who pinned it loses it from their sidebar.",
       "Delete view", () => api("DELETE", path, undefined, { "If-Match": v.viewTag }).then(() => { readSectionAgain(v.org, "issues"); go(viewHref(v.org, v.repository, "all")); })), true)] : null,
@@ -457,7 +458,8 @@ function noIssues(v) {
   const kept = kind === "epic" ? v.shown.filter.conditions.filter(epicsAsked) : [];
   const filtered = v.q || v.shown.filter.conditions.length > kept.length;
   const params = new URLSearchParams({ ...(kind === "epic" ? { kind } : {}), ...(v.repository ? { repository: v.repository.id } : {}) });
-  const newIssue = v.can("issues.write") ? h("a", { class: "btn btn-primary", href: base + v.org.slug + "/issues/new" + (params.size ? "?" + params : ""), "data-nav": "" },
+  const write = v.repository ? v.can("issues.write", { repository: v.repository }) : holdsIssues(v.org, "issues.write");
+  const newIssue = write ? h("a", { class: "btn btn-primary", href: base + v.org.slug + "/issues/new" + (params.size ? "?" + params : ""), "data-nav": "" },
     "New " + kind) : null;
   const clear = h("button", { class: "btn", type: "button", onclick: () => {
     v.q = "";

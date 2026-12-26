@@ -143,7 +143,7 @@ function archivedTabBar({ path, at }, b, shownTab, changes) {
 // for whom it merged by itself, or whose head wanted to merge what, when it was created and the issues it worked on, for
 // a viewer who may read issues.
 // Copy branch name follows the name.
-function archivedHeader({ org, orgCan }, b) {
+function archivedHeader({ org }, b) {
   const title = h("div", { class: "branch-title" }, icon("archive"), h("h1", {}, b.name), copyBranchName(b.name), h("span", { class: "tag" }, "Archived"),
     b.merged ? branchBadge("merged") : h("span", { class: "tag" }, "Not merged"));
   const commits = b.aheadCount ? plural(b.aheadCount, "commit") : "it";
@@ -155,7 +155,7 @@ function archivedHeader({ org, orgCan }, b) {
   if (holder) what = ["Merged", ...into, " " + autoMergedHow(b) + ", for ", principal(holder)];
   else if (b.merged) what = [merger ? [principal(merger), " merged it"] : "Merged", ...into];
   else what = [author ? [authorPrincipal(author), " wanted to merge "] : "Wanted to merge ", commits, ...into];
-  const issue = b.issues && orgCan("issues.read") ? branchIssueLinks(org, b.issues) : null;
+  const issue = b.issues ? branchIssueLinks(org, b.issues) : null;
   return h("header", { class: "page-header branch-header" }, h("div", { class: "page-header-text" }, title,
     h("p", { class: "branch-meta" }, branchNumber(b), what, " · created ", h("span", { title: whenExactly(b.createdAt) }, fromNow(b.createdAt)), issue)));
 }

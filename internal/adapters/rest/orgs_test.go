@@ -220,7 +220,7 @@ func (f *orgFixture) addChats() {
 		f.chatStore.AddCommit(f.website.ID, shaOf(letter))
 	}
 	f.chatStore.SetBranch(chats.Subject{OrgID: f.acme.ID, RepoID: f.website.ID, Branch: "feature/login", Head: shaOf("c"), OrgSlug: "acme", RepoSlug: "website"})
-	f.chatStore.SetIssue(chats.Subject{OrgID: f.acme.ID, Number: 7, IssueIdentifier: "ACME-7", OrgSlug: "acme"})
+	f.chatStore.SetIssue(chats.Subject{OrgID: f.acme.ID, Number: 7, IssueIdentifier: "ACME-7", IssueRepoID: f.website.ID, OrgSlug: "acme"})
 	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store)).
 		WithLines(&chatstest.Lines{Head: shaOf("c")}).WithConsoleURL("https://cobranch.test")
 }
@@ -347,7 +347,13 @@ func (tt orgCase) verify(t *testing.T, f *orgFixture, rec *httptest.ResponseReco
 func olivia(f *orgFixture) *auth.Authentication { return &f.olivia }
 func maxim(f *orgFixture) *auth.Authentication  { return &f.max }
 func nia(f *orgFixture) *auth.Authentication    { return &f.nia }
-func fixed(p string) func(*orgFixture) string   { return func(*orgFixture) string { return p } }
+
+// developer is Max, who develops website and so reads and writes its issues.
+func developer(f *orgFixture) *auth.Authentication {
+	f.store.Grant(f.max.User.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
+	return &f.max
+}
+func fixed(p string) func(*orgFixture) string { return func(*orgFixture) string { return p } }
 
 func decode[T any](t *testing.T, body []byte) T {
 	t.Helper()
@@ -412,6 +418,33 @@ func TestOrganizations(t *testing.T) {
 			}},
 		{name: "update as a Member", viewer: maxim, method: "PATCH", path: fixed("/v1/orgs/acme"), body: `{"name":"Mine"}`, header: ifMatchHeader("*"), wantStatus: 403, wantCode: "auth.forbidden"},
 	})
+}
+
+// TestOrganizationIssuePermissions checks that an organization says what its viewer may do with its issues, which the
+// Console shows its Issues page by.
+func TestOrganizationIssuePermissions(t *testing.T) {
+	t.Parallel()
+	runOrgCases(t, []orgCase{
+		{name: "as an Owner", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
+			check: withIssuePermissions("issues.manage", "issues.read", "issues.write")},
+		{name: "as a Reader of one repository", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
+			before: func(f *orgFixture) {
+				f.store.AddMember(f.acme.ID, f.nia.User.ID, auth.RoleMember)
+				f.store.Grant(f.nia.User.ID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
+			},
+			check: withIssuePermissions("issues.read")},
+	})
+}
+
+// withIssuePermissions checks that a body is an organization whose viewer holds permissions, sorted, on its issues.
+func withIssuePermissions(permissions ...string) func(*testing.T, *orgFixture, []byte) {
+	return func(t *testing.T, _ *orgFixture, body []byte) {
+		t.Helper()
+		o := decode[Organization](t, body)
+		if o.ViewerIssuePermissions == nil || !slices.Equal(slices.Sorted(slices.Values(*o.ViewerIssuePermissions)), permissions) {
+			t.Errorf("organization = %s, want issue permissions %v", body, permissions)
+		}
+	}
 }
 
 // withoutSettings checks that body is Acme as a visitor sees it: its name, and none of its settings.

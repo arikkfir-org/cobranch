@@ -102,6 +102,7 @@ func TestAttach(t *testing.T) {
 func TestIssueArtifactAccess(t *testing.T) {
 	ctx, open, closed := context.Background(), true, false
 	f := newAttachFixture(t)
+	f.orgs.Grant(f.max.ID, auth.RoleDeveloper, auth.ScopeRepository, f.fixture.secret.ID)
 	authz := auth.NewAuthorizer(f.orgs)
 	failure := func(_ issues.AttachedArtifact, err error) error { return err }
 	// Gwen, a Guest, reads website's issues alone; Olivia reads both.
@@ -214,6 +215,29 @@ func TestDetach(t *testing.T) {
 				t.Errorf("Artifacts after Detach = %+v, %v", list, err)
 			}
 		})
+	}
+}
+
+// TestAttachingFollowsTheRepository checks that a role on website changes the artifacts of its issues alone: secret's
+// issue isn't there for Max, a Developer of website, until they hold a role there.
+func TestAttachingFollowsTheRepository(t *testing.T) {
+	ctx, closed := context.Background(), false
+	f := newAttachFixture(t)
+	for _, step := range []struct {
+		name string
+		role uuid.UUID
+		want error
+	}{
+		{"no role on secret", uuid.Nil, issues.ErrNotFound},
+		{"a Reader of secret", auth.RoleReader, auth.ErrForbidden},
+		{"a Developer of secret", auth.RoleDeveloper, nil},
+	} {
+		if step.role != uuid.Nil {
+			f.orgs.Grant(f.max.ID, step.role, auth.ScopeRepository, f.fixture.secret.ID)
+		}
+		_, err := f.service.Attach(ctx, f.max, f.acme.ID, f.secret.Number, f.planID, &closed)
+		failed(t, step.name+": Attach", err, step.want)
+		failed(t, step.name+": Detach", f.service.Detach(ctx, f.max, f.acme.ID, f.secret.Number, f.planID, 0), step.want)
 	}
 }
 

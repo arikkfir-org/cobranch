@@ -15,25 +15,34 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/adapters/markdown"
+	"cobranch.dev/internal/services/agents/agentstest"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/issues/issuestest"
 	"cobranch.dev/internal/services/live/livetest"
+	"cobranch.dev/internal/services/repos"
 )
 
-// withIssues is a viewer's fixture with Acme's issues, Max a Developer of website: ACME-1, by Max, assigned to him and
-// about website, ACME-2 delivered, and ACME-3 in Todo, its description Markdown.
+// withIssues is a viewer's fixture with Acme's issues, Max and Scout Developers of its website and docs:
+// ACME-1, website's, by Max and assigned to him, and docs' ACME-2, delivered, and ACME-3, in Todo, its description
+// Markdown.
 func withIssues(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {
 		ctx := context.Background()
-		f.store.Grant(f.max.User.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
+		docs := repos.Repository{ID: uuid.New(), OrgID: f.acme.ID, Slug: "docs", Name: "Docs"}
+		f.issueStore.AddRepository(docs)
+		f.agentStore.Repos[docs.ID] = agentstest.Repository{Org: f.acme.ID, Slug: "docs"}
+		for _, repoID := range []uuid.UUID{f.website.ID, docs.ID} {
+			f.store.Grant(f.max.User.ID, auth.RoleDeveloper, auth.ScopeRepository, repoID)
+			f.store.Grant(f.scout.ID, auth.RoleDeveloper, auth.ScopeRepository, repoID)
+		}
 		for _, in := range []struct {
 			by *auth.Authentication
 			in issues.Input
 		}{
 			{&f.max, issues.Input{Title: "Show pushes", AssigneeID: f.max.User.ID, RepositoryID: f.website.ID, Priority: issues.PriorityHigh}},
-			{&f.olivia, issues.Input{Title: "Done already", Status: issues.StatusDelivered}},
-			{&f.olivia, issues.Input{Title: "Write docs", Status: issues.StatusTodo, Description: "See [the next](ACME-4)."}},
+			{&f.olivia, issues.Input{Title: "Done already", RepositoryID: docs.ID, Status: issues.StatusDelivered}},
+			{&f.olivia, issues.Input{Title: "Write docs", RepositoryID: docs.ID, Status: issues.StatusTodo, Description: "See [the next](ACME-4)."}},
 		} {
 			if _, err := f.issues.Create(ctx, in.by.User, f.acme.ID, in.in); err != nil {
 				panic(err)
@@ -49,11 +58,16 @@ func mergePatchAt(tag string) http.Header {
 	return http.Header{"Content-Type": {"application/merge-patch+json"}, "If-Match": {tag}}
 }
 
+// onWebsite is body with $repo naming website.
+func onWebsite(body string) func(f *orgFixture) string {
+	return func(f *orgFixture) string { return strings.ReplaceAll(body, "$repo", f.website.ID.String()) }
+}
+
 func TestCreateIssueAPI(t *testing.T) {
 	t.Parallel()
 	runOrgCases(t, []orgCase{
-		{name: "a member creates one", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
-			body: `{"title":"Show pushes","description":"**Now**","priority":"urgent","status":"todo","estimate":"s"}`, wantStatus: 201,
+		{name: "a member creates one", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
+			bodyOf: onWebsite(`{"repositoryID":"$repo","title":"Show pushes","description":"**Now**","priority":"urgent","status":"todo","estimate":"s"}`), wantStatus: 201,
 			wantHeader: http.Header{"Location": {"/v1/orgs/acme/issues/1"}, "Etag": {`"1-ACME"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
 				if i.Identifier != "ACME-1" || i.Number != 1 || i.Status != "todo" || i.Estimate != "s" || i.Priority != "urgent" || i.CreatedBy == nil ||
@@ -61,17 +75,21 @@ func TestCreateIssueAPI(t *testing.T) {
 					t.Errorf("issue = %s", body)
 				}
 			}},
-		{name: "one in MDX, which the Console renders", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
-			body: `{"title":"Show pushes","description":"<Aside>**Now**</Aside>"}`, wantStatus: 201, check: func(t *testing.T, _ *orgFixture, body []byte) {
+		{name: "one in MDX, which the Console renders", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
+			bodyOf: onWebsite(`{"repositoryID":"$repo","title":"Show pushes","description":"<Aside>**Now**</Aside>"}`), wantStatus: 201, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); i.DescriptionFormat != "mdx" || i.DescriptionHTML != nil {
 					t.Errorf("issue = %s, want MDX with no HTML", body)
 				}
 			}},
-		{name: "a priority that isn't", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
-			body: `{"title":"x","priority":"asap"}`, wantStatus: 400},
-		{name: "no title", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"), body: `{"title":""}`,
+		{name: "a priority that isn't", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
+			bodyOf: onWebsite(`{"repositoryID":"$repo","title":"x","priority":"asap"}`), wantStatus: 400},
+		{name: "no title", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"), bodyOf: onWebsite(`{"repositoryID":"$repo","title":""}`),
 			wantStatus: 400, wantCode: "title.invalid"},
-		{name: "an outsider learns nothing", viewer: nia, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"), body: `{"title":"x"}`,
+		{name: "no repository", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"), body: `{"title":"x"}`,
+			wantStatus: 400, wantCode: "repository.required"},
+		{name: "a member who writes no issue there", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
+			bodyOf: onWebsite(`{"repositoryID":"$repo","title":"x"}`), wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "an outsider learns nothing", viewer: nia, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"), bodyOf: onWebsite(`{"repositoryID":"$repo","title":"x"}`),
 			wantStatus: 404, wantCode: "organization.not_found"},
 	})
 }
@@ -79,8 +97,8 @@ func TestCreateIssueAPI(t *testing.T) {
 // importBody is an import of issue number, delivered, by Max, with a comment and a reply.
 func importBody(number string) func(f *orgFixture) string {
 	return func(f *orgFixture) string {
-		return strings.NewReplacer("$number", number, "$max", f.max.User.ID.String(), "$olivia", f.olivia.User.ID.String()).Replace(
-			`{"number":$number,"creatorID":"$max","createdAt":"2026-01-02T03:04:05Z","closedAt":"2026-01-04T03:04:05Z","issue":{"title":"Show pushes","status":"delivered"},` +
+		return strings.NewReplacer("$number", number, "$max", f.max.User.ID.String(), "$olivia", f.olivia.User.ID.String(), "$repo", f.website.ID.String()).Replace(
+			`{"number":$number,"creatorID":"$max","createdAt":"2026-01-02T03:04:05Z","closedAt":"2026-01-04T03:04:05Z","issue":{"title":"Show pushes","repositoryID":"$repo","status":"delivered"},` +
 				`"comments":[{"authorID":"$max","createdAt":"2026-01-03T03:04:05Z","body":"Hello","replies":[{"authorID":"$olivia","createdAt":"2026-01-03T04:04:05Z","body":"Hi"}]}]}`)
 	}
 }
@@ -103,7 +121,7 @@ func TestImportIssueAPI(t *testing.T) {
 		{name: "a number another issue has", viewer: withIssues(olivia), method: http.MethodPost, path: fixed("/v1/orgs/acme/issues/import"),
 			bodyOf: importBody("1"), wantStatus: 409, wantCode: "issue.number_taken"},
 		{name: "no number", viewer: olivia, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues/import"), bodyOf: importBody("0"), wantStatus: 400},
-		{name: "a member may not", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues/import"), bodyOf: importBody("42"), wantStatus: 403},
+		{name: "a member may not", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues/import"), bodyOf: importBody("42"), wantStatus: 403},
 		{name: "an outsider learns nothing", viewer: nia, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues/import"), bodyOf: importBody("42"),
 			wantStatus: 404, wantCode: "organization.not_found"},
 	})
@@ -134,7 +152,7 @@ func withEpics(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixtu
 	return withIssues(func(f *orgFixture) *auth.Authentication {
 		ctx := context.Background()
 		for _, in := range []issues.Input{{Kind: issues.KindEpic, Title: "Accounts", RepositoryID: f.website.ID},
-			{Title: "Log in", EpicNumber: 4, Status: issues.StatusDelivered}, {Kind: issues.KindEpic, Title: "Billing"}, {Title: "Invoices", EpicNumber: 6}} {
+			{Title: "Log in", RepositoryID: f.website.ID, EpicNumber: 4, Status: issues.StatusDelivered}, {Kind: issues.KindEpic, Title: "Billing", RepositoryID: f.website.ID}, {Title: "Invoices", RepositoryID: f.website.ID, EpicNumber: 6}} {
 			if _, err := f.issues.Create(ctx, f.olivia.User, f.acme.ID, in); err != nil {
 				panic(err)
 			}
@@ -165,15 +183,15 @@ func TestEpicsAPI(t *testing.T) {
 	}
 	runOrgCases(t, []orgCase{
 		{name: "a member creates an epic", viewer: withIssues(maxim), method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
-			body: `{"title":"Accounts","kind":"epic"}`, wantStatus: 201, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			bodyOf: onWebsite(`{"repositoryID":"$repo","title":"Accounts","kind":"epic"}`), wantStatus: 201, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); i.Kind != "epic" || i.Epic != nil || i.Progress != nil {
 					t.Errorf("issue = %s, want an epic without progress", body)
 				}
 			}},
 		{name: "a member creates an issue in one", viewer: withEpics(maxim), method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
-			body: `{"title":"Sign up","epicNumber":4}`, wantStatus: 201, check: bodyHolds(`"kind":"issue"`, `"identifier":"ACME-4"`)},
+			bodyOf: onWebsite(`{"repositoryID":"$repo","title":"Sign up","epicNumber":4}`), wantStatus: 201, check: bodyHolds(`"kind":"issue"`, `"identifier":"ACME-4"`)},
 		{name: "in an epic that isn't", viewer: withEpics(maxim), method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
-			body: `{"title":"Sign up","epicNumber":1}`, wantStatus: 400, wantCode: "epic.invalid"},
+			bodyOf: onWebsite(`{"repositoryID":"$repo","title":"Sign up","epicNumber":1}`), wantStatus: 400, wantCode: "epic.invalid"},
 		{name: "an epic with its progress", viewer: withEpics(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/4"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
@@ -283,25 +301,25 @@ func TestListIssuesAPI(t *testing.T) {
 func TestListIssuesRefusesAPI(t *testing.T) {
 	t.Parallel()
 	runOrgCases(t, []orgCase{
-		{name: "a view that isn't", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?view=" + uuid.NewString()),
+		{name: "a view that isn't", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?view=" + uuid.NewString()),
 			wantStatus: 404, wantCode: "issue_view.not_found"},
-		{name: "a filter that isn't JSON", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?filter=status"), wantStatus: 400},
-		{name: "an assignee that isn't an ID", viewer: maxim, method: http.MethodGet,
+		{name: "a filter that isn't JSON", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?filter=status"), wantStatus: 400},
+		{name: "an assignee that isn't an ID", viewer: developer, method: http.MethodGet,
 			path:       fixed("/v1/orgs/acme/issues?" + filtered(`{"conditions":[{"property":"assignee","operator":"is","values":["max"]}]}`)),
 			wantStatus: 400, wantCode: "filter.invalid"},
-		{name: "blank text", viewer: maxim, method: http.MethodGet,
+		{name: "blank text", viewer: developer, method: http.MethodGet,
 			path:       fixed("/v1/orgs/acme/issues?" + filtered(`{"conditions":[{"property":"text","operator":"contains","values":[" "]}]}`)),
 			wantStatus: 400, wantCode: "filter.invalid"},
-		{name: "a grouping by the subject line", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?groupBy=title"),
+		{name: "a grouping by the subject line", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?groupBy=title"),
 			wantStatus: 400, wantCode: "group_by.invalid"},
-		{name: "a group in capitals", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?groupBy=status&group=TODO"),
+		{name: "a group in capitals", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?groupBy=status&group=TODO"),
 			wantStatus: 400, wantCode: "group.invalid"},
-		{name: "a sort by four properties", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?sort=status,priority,estimate,created"),
+		{name: "a sort by four properties", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?sort=status,priority,estimate,created"),
 			wantStatus: 400, wantCode: "sort.invalid"},
-		{name: "a page of none", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?limit=0"), wantStatus: 400, wantCode: "limit.invalid"},
-		{name: "too large a page", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?limit=101"),
+		{name: "a page of none", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?limit=0"), wantStatus: 400, wantCode: "limit.invalid"},
+		{name: "too large a page", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?limit=101"),
 			wantStatus: 400, wantCode: "limit.invalid"},
-		{name: "a cursor that isn't", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?cursor=x"),
+		{name: "a cursor that isn't", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?cursor=x"),
 			wantStatus: 400, wantCode: "cursor.invalid"},
 	})
 }
@@ -364,7 +382,7 @@ func TestIssuesOfARepositoryAPI(t *testing.T) {
 			path: fixed("/v1/orgs/acme/issues?repository=" + uuid.NewString()), wantStatus: 200, check: issuesListed()},
 		{name: "nor counted", viewer: withIssues(maxim), method: http.MethodGet,
 			path: fixed("/v1/orgs/acme/issues/groups?groupBy=status&repository=" + uuid.NewString()), wantStatus: 200, check: groupsCounted(0)},
-		{name: "a repository's slug, not its ID", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?repository=website"), wantStatus: 400},
+		{name: "a repository's slug, not its ID", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?repository=website"), wantStatus: 400},
 	})
 }
 
@@ -376,7 +394,7 @@ func TestPreviewIssueDescriptionAPI(t *testing.T) {
 		return &f.nia
 	}
 	runOrgCases(t, []orgCase{
-		{name: "Markdown, rendered as an issue's, kept nowhere", viewer: maxim, method: http.MethodPost, path: path,
+		{name: "Markdown, rendered as an issue's, kept nowhere", viewer: developer, method: http.MethodPost, path: path,
 			body: `{"description":"**Now**, before [the next](ACME-4)"}`, wantStatus: 200, check: func(t *testing.T, f *orgFixture, body []byte) {
 				p := decode[IssueDescriptionPreview](t, body)
 				if p.DescriptionFormat != "markdown" || p.DescriptionHTML == nil || !strings.Contains(*p.DescriptionHTML, "<strong>Now</strong>") ||
@@ -387,19 +405,19 @@ func TestPreviewIssueDescriptionAPI(t *testing.T) {
 					t.Errorf("List() = %d issues, %v; want none", len(page.Issues), err)
 				}
 			}},
-		{name: "MDX, which the Console renders", viewer: maxim, method: http.MethodPost, path: path,
+		{name: "MDX, which the Console renders", viewer: developer, method: http.MethodPost, path: path,
 			body: `{"description":"<Aside>**Now**</Aside>"}`, wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if p := decode[IssueDescriptionPreview](t, body); p.DescriptionFormat != "mdx" || p.DescriptionHTML != nil {
 					t.Errorf("preview = %s, want MDX with no HTML", body)
 				}
 			}},
-		{name: "empty", viewer: maxim, method: http.MethodPost, path: path, body: `{"description":""}`, wantStatus: 200,
+		{name: "empty", viewer: developer, method: http.MethodPost, path: path, body: `{"description":""}`, wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if p := decode[IssueDescriptionPreview](t, body); p.DescriptionFormat != "markdown" || p.DescriptionHTML != nil {
 					t.Errorf("preview = %s, want Markdown with no HTML", body)
 				}
 			}},
-		{name: "too long", viewer: maxim, method: http.MethodPost, path: path,
+		{name: "too long", viewer: developer, method: http.MethodPost, path: path,
 			body: `{"description":"` + strings.Repeat("x", issues.MaxDescription+1) + `"}`, wantStatus: 400, wantCode: "description.invalid"},
 		{name: "a guest, who saves no description", viewer: asGuest, method: http.MethodPost, path: path, body: `{"description":"x"}`,
 			wantStatus: 403, wantCode: "auth.forbidden"},
@@ -422,7 +440,7 @@ func TestGetIssueAPI(t *testing.T) {
 			header: http.Header{"If-None-Match": {`"1-ACME"`}}, wantStatus: 304},
 		{name: "one renamed since the caller read it", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),
 			header: http.Header{"If-None-Match": {`"1-ACM"`}}, wantStatus: 200},
-		{name: "one that isn't there", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/9"),
+		{name: "one that isn't there", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/9"),
 			wantStatus: 404, wantCode: "issue.not_found"},
 	})
 }
@@ -431,14 +449,16 @@ func TestUpdateIssueAPI(t *testing.T) {
 	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "a merge patch", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
-			body: `{"status":"in_progress","estimate":"l","assigneeID":null,"repositoryID":null}`, header: mergePatchAt(`"1-ACME"`), wantStatus: 200,
+			body: `{"status":"in_progress","estimate":"l","assigneeID":null}`, header: mergePatchAt(`"1-ACME"`), wantStatus: 200,
 			wantHeader: http.Header{"Etag": {`"2-ACME"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
-				if i.Status != "in_progress" || i.StatusOrigin != IssueStatusOriginHand || i.Estimate != "l" || i.Assignee != nil || i.Repository != nil ||
+				if i.Status != "in_progress" || i.StatusOrigin != IssueStatusOriginHand || i.Estimate != "l" || i.Assignee != nil || i.Repository == nil ||
 					i.Title != "Show pushes" || i.Priority != "high" || i.Version != 2 {
 					t.Errorf("issue = %s", body)
 				}
 			}},
+		{name: "out of every repository", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
+			body: `{"repositoryID":null}`, header: mergePatchAt("*"), wantStatus: 400, wantCode: "repository.required"},
 		{name: "who set the status is Cobranch's to say", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
 			body: `{"statusOrigin":"branches"}`, header: mergePatchAt("*"), wantStatus: 400, wantCode: "statusOrigin.read_only"},
 		{name: "a merge patch that assigns", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/2"),

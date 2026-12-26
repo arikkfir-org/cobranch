@@ -46,21 +46,21 @@ An import writes in other people's names, which no other call does. It takes a p
 
 - **It names only the organization's own.** The creator and each author is a member or an agent of the organization. An import can't put words in the mouth of anyone else.
 - **It says who ran it.** The issue's activity starts with "imported ACME-42" by the caller, today, and the audit log names the caller on every row the import wrote. The issue itself shows its creator and its dates.
-- **It gives nothing else.** It doesn't change or delete an issue that is here, and naming a repository takes `repo.read` there, and naming an epic takes reading it, as [creating an issue](./issues.mdx#who-may-do-what) does.
+- **It gives nothing else.** It doesn't change or delete an issue that is here. It takes `repo.read` on the repository the issue belongs to, and reading the epic it names.
 
 ## The call
 
 `POST /v1/orgs/{org}/issues/import` answers 201 with the issue, its `Location` and its `ETag`. GraphQL's `importIssue` and the MCP server's `import_issue` do the same. There is no page for it in the Console.
 
-| Field       | What it holds                                                                                                     |
-| ----------- | ----------------------------------------------------------------------------------------------------------------- |
-| `number`    | The issue's number, which no other issue of the organization has: 409 `issue.number_taken`                        |
-| `issue`     | What `POST /issues` takes: `title`, `description`, `status`, `priority`, `estimate`, assignee, repository, labels, `kind`, `epicNumber` |
-| `creatorID` | Who created it                                                                                                    |
-| `createdAt` | When it was created                                                                                               |
-| `updatedAt` | When it last changed. Left out, when it closed, or when it was created if it is open                              |
-| `closedAt`  | When it closed. A closed status needs it, and an open one refuses it                                              |
-| `comments`  | Each with `authorID`, `createdAt`, `body` and its `replies`, which hold the same. At most 1000 in all             |
+| Field       | What it holds                                                                                                                                              |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `number`    | The issue's number, which no other issue of the organization has: 409 `issue.number_taken`                                                                 |
+| `issue`     | What `POST /issues` takes: `title`, `description`, `status`, `priority`, `estimate`, assignee, repository, which is required, labels, `kind`, `epicNumber` |
+| `creatorID` | Who created it                                                                                                                                             |
+| `createdAt` | When it was created                                                                                                                                        |
+| `updatedAt` | When it last changed. Left out, when it closed, or when it was created if it is open                                                                       |
+| `closedAt`  | When it closed. A closed status needs it, and an open one refuses it                                                                                       |
+| `comments`  | Each with `authorID`, `createdAt`, `body` and its `replies`, which hold the same. At most 1000 in all                                                      |
 
 - **Numbers stop at a billion.** An import takes a number from 1 to 1,000,000,000, so that the issues created after it never run out of numbers.
 - **Times are in order.** None is before 1970 or after now. The issue doesn't change or close before it is created, and a reply isn't older than its comment. Comments of the same time keep the order they came in.

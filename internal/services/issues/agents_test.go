@@ -31,6 +31,8 @@ func newAgentFixture(t *testing.T) *agentFixture {
 	f.builder = f.tasks.AddAgent(agents.Agent{OrgID: f.acme.ID, Name: "Builder"})
 	f.orgs.AddUser(f.builder.ID, "Builder")
 	f.store.Agents[f.builder.ID] = f.acme.ID
+	f.orgs.Grant(f.builder.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
+	f.orgs.Grant(f.builder.ID, auth.RoleReader, auth.ScopeRepository, f.secret.ID)
 	f.tasks.Repos[f.website.ID] = agentstest.Repository{Org: f.acme.ID, Slug: "website"}
 	f.tasks.Repos[f.secret.ID] = agentstest.Repository{Org: f.acme.ID, Slug: "secret"}
 	for _, v := range []issues.Viewer{f.olivia, f.max} {
@@ -41,6 +43,7 @@ func newAgentFixture(t *testing.T) *agentFixture {
 	f.tara = user("Tara")
 	f.orgs.AddUser(f.tara.ID, "Tara")
 	f.orgs.AddMember(f.acme.ID, f.tara.ID, tracker.ID)
+	f.orgs.Grant(f.tara.ID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
 	f.service.WithAgents(agents.NewService(f.tasks, auth.NewAuthorizer(f.orgs)), f.tasks)
 	f.store.TaskOf = issuestest.TasksOf(f.tasks.KeptTasks)
 	return f
@@ -110,7 +113,7 @@ func TestAssignAnAgent(t *testing.T) {
 			title: "ACME-1 " + strings.Repeat("t", agents.MaxTitle-len("ACME-1 ")), instructions: "…the description goes on: read the issue for the rest."},
 		{name: "without agents.assign", v: func(f *agentFixture) issues.Viewer { return f.tara },
 			in: func(*agentFixture) issues.Input { return issues.Input{Title: "Fix"} }, want: auth.ErrForbidden},
-		{name: "a repository the assigner doesn't read", v: func(f *agentFixture) issues.Viewer { return f.max },
+		{name: "a repository the assigner doesn't read", v: func(f *agentFixture) issues.Viewer { return f.tom },
 			in: func(f *agentFixture) issues.Input { return issues.Input{Title: "Fix", RepositoryID: f.secret.ID} }, want: &orgs.ValidationError{}},
 		{name: "the Owner, in any repository", v: func(f *agentFixture) issues.Viewer { return f.olivia },
 			in: func(f *agentFixture) issues.Input { return issues.Input{Title: "Fix", RepositoryID: f.secret.ID} }, title: "ACME-1 Fix"},
@@ -189,7 +192,7 @@ func TestAgentTaskHidden(t *testing.T) {
 	if created.Task == nil {
 		t.Fatal("Create gave the agent no task")
 	}
-	read, err := f.service.Get(context.Background(), f.max, f.acme.ID, created.Number)
+	read, err := f.service.Get(context.Background(), f.tom, f.acme.ID, created.Number)
 	if err != nil || read.Task != nil || read.Assignee == nil {
 		t.Errorf("Get by a member who doesn't read the repository = %+v, task %+v, %v; want the assignee alone", read.Assignee, read.Task, err)
 	}

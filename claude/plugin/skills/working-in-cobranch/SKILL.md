@@ -25,7 +25,7 @@ The tools' names carry the prefix your client gives the server, such as `mcp__pl
 | Status | Processing (Cobranch is working it out), Blocked (a requirement holds it back), Empty (nothing to merge), Ready, or Merged |
 | Checks | Annotations on the branch's head: a job's result, such as `ci/build`, or anything a principal sets. `main`'s `/cobranch.yaml` says which a merge needs |
 | Chat | Threads of Markdown messages on a branch or an issue, some on lines of a file: review comments and discussion. Each message's `url` opens it in the Console: give that link when you point someone at a message |
-| Issue | An organization's issue, named by its key and number, such as ACME-42. Tools take the number, 42 |
+| Issue | A piece of work of an organization, named by its key and number, such as ACME-42. It belongs to one repository, whose permissions say who reads and changes it. Tools take the number, 42 |
 | Jobs and deliveries | `/cobranch.yaml` declares the jobs pushes run and the environments branches deliver to |
 
 Everything you do through the tools and Git is recorded as whoever you act as: the person who signed in, or the API key the connection uses. You can do exactly what they may, and nothing more; a refusal names the permission it needed.
