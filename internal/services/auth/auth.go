@@ -269,6 +269,8 @@ type TaskGrant struct {
 	ThreadID uuid.UUID
 	// IsJob is whether the task is a job's run's, which may do nothing once its run ended.
 	IsJob bool
+	// IsReview is whether the task is a review, which reads and says what it thinks, and changes nothing else.
+	IsReview bool
 	// AtCommit is whether the task works at one commit, such as an archived branch's head, which it reads and pushes
 	// nothing from.
 	AtCommit bool

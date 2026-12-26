@@ -11,7 +11,33 @@ import (
 
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/reviewers"
 )
+
+// TestAuthStoreReviewTokens answers a review's token as one, at its commit, whose assigner is its agent.
+func TestAuthStoreReviewTokens(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	critic := reviewAgent(t, f, "Critic")
+	orgReviewer(t, f, "critic", reviewers.Rules{})
+	olivia := person("Olivia", "olivia@example.com")
+	f.push(t, refs(f.website.ID, f.olivia, []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, olivia)))
+	f.push(t, refs(f.website.ID, f.olivia, []git.RefUpdate{{Name: "refs/heads/feature", Old: git.ZeroSHA, New: shaB}}, commit(shaB, olivia, shaA)))
+	var taskID uuid.UUID
+	if err := f.pool.QueryRow(ctx, "SELECT id FROM agent_tasks WHERE agent_id = $1 AND kind = 'review'", critic.ID).Scan(&taskID); err != nil {
+		t.Fatal(err)
+	}
+	s, hash := NewAuthStore(f.pool), auth.Hash(auth.NewSecret(auth.PrefixTaskToken))
+	if err := s.CreateTaskToken(ctx, taskID, hash, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	want := auth.TaskGrant{ID: taskID, OrgID: f.acme.ID, AssignerID: critic.ID, IsReview: true, AtCommit: true}
+	if c, _, err := s.TaskToken(ctx, hash); err != nil || !reflect.DeepEqual(c.Task, want) {
+		t.Errorf("TaskToken() = %+v, %v, want %+v", c.Task, err, want)
+	}
+}
 
 func TestAuthStoreTaskTokens(t *testing.T) {
 	t.Parallel()

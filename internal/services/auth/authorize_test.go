@@ -359,6 +359,25 @@ func TestAuthorizerUnderATaskAtACommit(t *testing.T) {
 	}
 }
 
+// TestAuthorizerUnderAReview never lets a review moderate a chat, an issue's included, on top of what a task at a commit
+// never may, while it reads and posts as its agent does.
+func TestAuthorizerUnderAReview(t *testing.T) {
+	agent, repo := uuid.New(), uuid.New()
+	a := auth.NewAuthorizer(byPrincipal{agent: {repos: []uuid.UUID{repo},
+		held: []string{"issues.manage", "issues.read", "issues.write", "messages.moderate", "messages.post", "repo.push", "repo.read", "reviews.submit"}}})
+	ctx := auth.WithViewer(context.Background(), auth.Authentication{User: auth.User{Principal: auth.Principal{ID: agent, Kind: auth.KindAgent}},
+		Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: agent, Task: auth.TaskGrant{ID: uuid.New(), AssignerID: agent, IsReview: true, AtCommit: true}}})
+	want := []string{"issues.read", "issues.write", "messages.post", "repo.read", "reviews.submit"}
+	if held, err := a.Holds(ctx, agent, auth.ScopeRepository, repo); err != nil || !slices.Equal(held, want) {
+		t.Errorf("Holds() = %v, %v, want %v", held, err, want)
+	}
+	for permission, wantRepos := range map[string][]uuid.UUID{"messages.post": {repo}, "messages.moderate": nil, "issues.manage": nil, "repo.push": nil} {
+		if repos, err := a.Repositories(ctx, agent, uuid.New(), permission); err != nil || !slices.Equal(repos, wantRepos) {
+			t.Errorf("Repositories(%s) = %v, %v, want %v", permission, repos, err, wantRepos)
+		}
+	}
+}
+
 // TestAuthorizerUnderAJobsTaskToken caps the task of a job's run by what the run may do, as the run's own token does,
 // and never lets it push.
 func TestAuthorizerUnderAJobsTaskToken(t *testing.T) {

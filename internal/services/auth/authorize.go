@@ -73,7 +73,7 @@ func NewAuthorizer(grants Grants) *Authorizer {
 // Holds lists the permissions principalID holds at the scope, sorted: those its own grants give it, and those
 // Anonymous's give everyone there (public). Of its own, under a personal token of theirs, only those the token lists
 // too; under a run's or a delivery's token of theirs, also what the run or the delivery may do there; under a task
-// token of theirs, only those the task's assigner holds there too, and none that a task at a commit withholds; under an
+// token of theirs, only those the task's assigner holds there too, and none that a task at a commit or a review withholds; under an
 // app's token of theirs, only what they let the app do, and only in the organizations they let it act in; under a Git
 // credential of theirs, what the credential that made it holds, only on its repository and only what its access lists.
 // What is public it holds whatever its credential.
@@ -112,8 +112,8 @@ func (a *Authorizer) Own(ctx context.Context, principalID uuid.UUID, scope Scope
 			return nil, err
 		}
 	}
-	if atCommit(ctx, principalID) {
-		permissions = slices.DeleteFunc(slices.Clone(permissions), func(p string) bool { return slices.Contains(commitWithholds, p) })
+	if withheldPermissions := withheld(ctx, principalID); len(withheldPermissions) > 0 {
+		permissions = slices.DeleteFunc(slices.Clone(permissions), func(p string) bool { return slices.Contains(withheldPermissions, p) })
 	}
 	return gitNarrowed(ctx, principalID, scope, scopeID, permissions), nil
 }
@@ -248,6 +248,35 @@ func assignedBy(ctx context.Context, principalID uuid.UUID) (TaskGrant, bool) {
 		return TaskGrant{}, false
 	}
 	return v.Credential.Task, true
+}
+
+// ErrReview is a change asked with the token of a review that a review doesn't make.
+var ErrReview = fmt.Errorf("%w: a review reads, submits its review, comments and replies, and changes nothing else", ErrForbidden)
+
+// RefuseReviews is ErrReview under the token of a review task, and nil under any other credential. The agent of a review
+// may hold wide roles for its other tasks, and the review's shell reads its token, so the APIs ask it before every
+// change but a review's own: its review, its comments and replies, and its transcript.
+func RefuseReviews(ctx context.Context) error {
+	if v, ok := Viewer(ctx); ok && v.Credential.Kind == CredentialTaskToken && v.Credential.Task.IsReview {
+		return ErrReview
+	}
+	return nil
+}
+
+// reviewWithholds are what a review never may on top of commitWithholds: moderating chats, those of issues included, so
+// that among threads it resolves only those it opened.
+var reviewWithholds = append(slices.Clone(commitWithholds), "messages.moderate", "issues.manage")
+
+// withheld are the permissions the request's task token withholds from principalID, whatever its agent, its assigner or
+// its job may: none for any other credential.
+func withheld(ctx context.Context, principalID uuid.UUID) []string {
+	switch {
+	case !atCommit(ctx, principalID):
+		return nil
+	case RefuseReviews(ctx) != nil:
+		return reviewWithholds
+	}
+	return commitWithholds
 }
 
 // commitWithholds are what a task that works at one commit never may, whatever its agent, its assigner or its job
@@ -427,7 +456,7 @@ var visitorRepositoryPermissions = slices.DeleteFunc(slices.Clone(VisitorPermiss
 // none for Anonymous, whose grants count for everyone, nor for a request that reads as a visitor, as Own.
 func (a *Authorizer) OwnRepositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
 	if principalID == AnonymousID || Visiting(ctx) || len(narrowed(ctx, principalID, []string{permission})) == 0 ||
-		(atCommit(ctx, principalID) && slices.Contains(commitWithholds, permission)) || !ActsIn(ctx, principalID, orgID) {
+		slices.Contains(withheld(ctx, principalID), permission) || !ActsIn(ctx, principalID, orgID) {
 		return nil, nil
 	}
 	ids, err := a.grants.Repositories(ctx, principalID, orgID, permission)
