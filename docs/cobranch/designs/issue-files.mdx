@@ -7,7 +7,7 @@ import { Badge } from '@astrojs/starlight/components';
 
 <Badge text="Agreed 2026-12-26" variant="success" />, being built · Extends [artifacts](./artifacts.mdx) and [issues](./issues.mdx) · Part of [issue management](./issue-management.mdx) · [KFIRS-733](https://cobranch.app/kfirs/issues/KFIRS-733)
 
-A bug report often needs a screenshot or a log. Today an issue holds text alone, and an artifact holds text alone, up to 1 MiB. This design lets an issue hold files of any kind. Each file is an artifact with an artifact's own permissions. Whoever adds one is asked whether everyone who can read the issue may open it.
+A bug report often needs a screenshot or a log. An issue held text alone, and so did an artifact, up to 1 MiB. This design lets an issue hold files of any kind. Each file is an artifact with an artifact's own permissions. Whoever adds one is asked whether everyone who can read the issue may open it.
 
 ```mermaid
 flowchart LR
@@ -18,9 +18,7 @@ flowchart LR
   open -.->|"whoever manages it closes it,<br/>or it leaves the issue"| closed
 ```
 
-[![An issue with a picture in its description and a Files card. Two files are open to everyone who reads the issue, and the third keeps its own access](./issue-files/issue.webp)](./issue-files/issue.webp)
-
-The pictures on this page are sketches. The screens are drawn in Figma before they are built.
+[![An issue with a picture in its description and a Files card. Two files are open to everyone who reads the issue, and two keep their own access](./issue-files/issue.webp)](./issue-files/issue.webp)
 
 ## Five choices
 
@@ -36,7 +34,7 @@ The owner agreed to all five on 2026-12-26. The third changes [an earlier decisi
 
 ## The question
 
-[![Add 2 files to ACME-3. Who may open them? Everyone who can read ACME-3, or only me until I share them](./issue-files/ask.webp)](./issue-files/ask.webp)
+[![Add 2 files to KF-42. Who may open them? Everyone who can read KF-42, or only me until I share them](./issue-files/ask.webp)](./issue-files/ask.webp)
 
 - **It is asked every time, once for all the files added together.** Neither answer is picked beforehand. Cancel adds nothing.
 - **It says who the readers are now.** On an issue of a public repository it reads as below.
@@ -130,6 +128,21 @@ sequenceDiagram
 The name decides the type, by the rules a repository's raw files already follow. Every answer forbids scripts and forbids the browser from guessing another type, so an HTML page named `shot.png` shows as a broken picture and runs nothing.
 
 A picture dropped or pasted into a description or a comment is added to the issue, and the text gets a Markdown image with its address. Someone who can't open it sees its alternative text.
+
+### In the Console
+
+An issue's page and its [side panel](./issue-management.mdx#side-panel) show a Files card, drawn in Figma first ([design system](./design-system.mdx#screens)).
+
+| To                       | Do this                                                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Add files                | Add files in the card, or drop them on it. They can also be dropped or pasted into the description or a comment while it is written |
+| Add an existing artifact | Add files, then Existing artifact. It lists those the viewer can open and that aren't on the issue                                   |
+| Open one to readers      | Open to readers on its row. A dialog says who they are                                                                               |
+| Close it, or take it off | The row's More menu. The same menu downloads it                                                                                      |
+
+- **A paste that holds text stays text,** even with a picture beside it, as cells copied from a sheet have. A paste of files alone asks the question.
+- **The files go up one after another.** When one fails, those before it stay and the dialog says which one failed and why.
+- **The card shows changes as they happen,** as the rest of the page does. A viewer without `issues.write` sees no way to add or remove.
 
 ## Agents and scripts
 
@@ -250,7 +263,7 @@ flowchart LR
   c --> d["4. Move our two pictures"]
 ```
 
-The first slice is built, except the upload with a password, which comes with the third.
+The first two slices are built, except the upload with a password, which comes with the third.
 
 The first slice also widens what the [database lets visitors read](./public-access.mdx#three-layers), for open files and their links to issues. Before it, a visitor read only the artifacts that are public themselves. That slice corrects the designs it changes too: [artifacts](./artifacts.mdx), with its kinds and where a body is kept, [issues](./issues.mdx), [public access](./public-access.mdx) with what visitors read, [quotas](./quotas.mdx) with the two limits, and the [publication check](./publication-check.mdx).
 

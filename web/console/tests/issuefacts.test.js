@@ -42,7 +42,8 @@ globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds, and the timer would keep this test running.
 globalThis.setInterval = () => 0;
 // The status icons of a card's branches read their statuses (lib/statusicons.js). Those reads aren't found here.
-globalThis.fetch = async () => ({ ok: false, status: 404, headers: { get: () => null }, json: async () => ({}) });
+let artifacts = null; // what the API lists of the files of an issue, null for a list it doesn't answer
+globalThis.fetch = async (url) => ({ ok: !!artifacts && String(url).endsWith("/issues/2/artifacts"), status: artifacts ? 200 : 404, headers: { get: () => null }, json: async () => ({ artifacts }) });
 const { issueFacts } = await import("../public/assets/lib/issue.js");
 const { issueCan } = await import("../public/assets/lib/issues.js");
 const { cellOf, issueRow } = await import("../public/assets/lib/issuetable.js");
@@ -123,13 +124,16 @@ test("a property's menu offers each choice with its icon, and shows the one pick
 
 test("the Repository menu offers those where the viewer writes issues, and moves the issue once they agree", async (t) => {
   const plain = "Whoever may read the issues of infra reads it from then on. ";
-  const open = "Anyone will read ACME-2 with its comments and activity, signed in or not.";
+  const open = (files) => "Anyone will read ACME-2 with its comments" + files + ", signed in or not.";
+  const toPublic = { from: "r2", writes: ["r1", "r2"], offers: ["website", "infra"], pick: 0, title: "Move ACME-2 to website", action: "Move issue", patch: { repositoryID: "r1" }, warns: true };
   const cases = [
     { name: "to a private repository", from: "r1", writes: ["r1", "r2"], offers: ["website", "infra"], pick: 1, title: "Move ACME-2 to infra", says: [plain + "Whoever reads only those of website no longer does. It stays ACME-2."],
       action: "Move issue", patch: { repositoryID: "r2" } },
     { name: "from none, which takes issues.write at the organization", permissions: ["issues.write"], writes: [], offers: ["website", "infra"], pick: 1, title: "Move ACME-2 to infra", says: [plain + "It stays ACME-2."], action: "Move issue", patch: { repositoryID: "r2" } },
-    { name: "to a public one", from: "r2", writes: ["r1", "r2"], offers: ["website", "infra"], pick: 0, title: "Move ACME-2 to website", says: ["website is public", open, "It leaves infra, and stays ACME-2."],
-      action: "Move issue", patch: { repositoryID: "r1" } },
+    { name: "to a public one", ...toPublic, artifacts: [], says: ["website is public", open(" and activity"), "It leaves infra, and stays ACME-2."] },
+    { name: "to a public one, with a closed file", ...toPublic, artifacts: [{ openToReaders: false }], says: [open(" and activity")] },
+    { name: "to a public one, with an open file", ...toPublic, artifacts: [{ openToReaders: false }, { openToReaders: true }], says: [open(", activity and 1 open file")] },
+    { name: "to a public one, whose files can't be read", ...toPublic, says: [open(", activity and open files")] },
     { name: "an epic", kind: "epic", from: "r1", writes: ["r1", "r2"], offers: ["website", "infra"], pick: 1, title: "Move ACME-2 to infra", says: ["It stays ACME-2. Its issues stay in their own repositories."],
       action: "Move epic", patch: { repositoryID: "r2" } },
     { name: "with nowhere else to move it", from: "r1", writes: ["r1"] },
@@ -137,6 +141,7 @@ test("the Repository menu offers those where the viewer writes issues, and moves
   ];
   for (const c of cases) {
     await t.test(c.name, async () => {
+      artifacts = c.artifacts || null;
       const repositories = choices.repositories.map((r) => ({ ...r, visibility: r.id === "r1" ? "public" : "private", viewerPermissions: c.writes.includes(r.id) ? ["issues.read", "issues.write"] : ["issues.read"] }));
       const { rows, saved } = factsOf(c.permissions || [], { kind: c.kind || "issue", repository: repositories.find((r) => r.id === c.from) || null }, { repositories });
       const button = all(rows.get("Repository")).find((x) => x.tagName === "BUTTON");
@@ -148,8 +153,9 @@ test("the Repository menu offers those where the viewer writes issues, and moves
       items[c.pick].listeners.click();
       assert.deepEqual(saved, []);
       const dialog = body.children.at(-1);
+      await new Promise((resolve) => setTimeout(resolve, 0));
       for (const words of [c.title, ...c.says, c.action]) assert.ok(textOf(dialog).includes(words), textOf(dialog));
-      assert.equal(textOf(dialog).includes("is public"), c.name === "to a public one");
+      assert.equal(textOf(dialog).includes("is public"), Boolean(c.warns));
       await all(dialog).find((x) => x.tagName === "FORM").listeners.submit({ preventDefault() {} });
       assert.deepEqual(saved, [c.patch]);
     });

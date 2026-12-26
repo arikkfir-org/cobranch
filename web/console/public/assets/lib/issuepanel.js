@@ -14,6 +14,7 @@ import { banner, failure } from "./forms.js";
 import { icon } from "./icons.js";
 import { assigneeItems, assignToAgent, branchesCard, choiceItems, descriptionView, factMenu, factRow, issueActivity, issueContext, issueFacts, issuePanelHeader, labelChoices,
   noDescription, propertyChoices, propertyValue, readIssue, relationsCard } from "./issue.js";
+import { filesCard } from "./issuefiles.js";
 import { changeIssue, settled } from "./issuegroups.js";
 import { epicItems, issuesPath } from "./issues.js";
 import { pause, readTagged, watchLists } from "./live.js";
@@ -155,6 +156,7 @@ async function drawIssue(p, number, signal, notice) {
     ["facts", issue, () => h("div", { class: "facts" }, issueFacts(page))],
     ["description", [issue.description, issue.descriptionHTML], () => h("div", { class: "issue-panel-description" }, descriptionView(org, issue, noDescription(page.can)))],
     ["epic issues", [issue.kind], () => p.epicIssues?.el],
+    ["files", [issue.identifier, issue.repository, read.files], () => filesCard(page, read.files)],
     ["relations", [issue.identifier, read.relations], () => relationsCard(page, read.relations)],
     ["branches", [issue.identifier, read.branches], () => (issue.kind === "epic" ? null : branchesCard(org, issue, read.branches))],
     ["agent", issue, () => { const button = assignToAgent(page); return button && h("div", { class: "issue-panel-agent" }, button); }],

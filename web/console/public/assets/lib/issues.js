@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
+import { plural } from "./format.js";
 import { banner, field, input } from "./forms.js";
 import { avatar, icon } from "./icons.js";
 import { issueKinds, issueNumber, issuePriorities } from "./issueviews.js";
@@ -208,13 +209,21 @@ export function duplicateDialog({ issue, path, refresh }) {
 }
 
 // moveDialog asks before the issue moves to repository, which move then does: it says who reads the issue from then on,
-// and warns when that is everyone.
-export function moveDialog({ issue, repository, move }) {
+// and warns when that is everyone, naming how many of its files are open to them once the API answered.
+export function moveDialog({ org, issue, repository, move }) {
   const from = issue.repository?.slug;
+  const read = (files) => "Anyone will read " + issue.identifier + " with its comments" + (files ? ", activity and " + files : " and activity") + ", signed in or not.";
+  const warning = h("span", {}, read("open files"));
+  if (repository.visibility === "public") {
+    api("GET", "/orgs/" + org.slug + "/issues/" + issue.number + "/artifacts").then(({ artifacts }) => {
+      const openCount = artifacts.filter((a) => a.openToReaders).length;
+      warning.textContent = read(openCount ? plural(openCount, "open file") : "");
+    }, () => {}); // The warning then names the open files without their number.
+  }
   const kept = issue.identifier + (issue.kind === "epic" ? ". Its issues stay in their own repositories." : ".");
   openDialog({ title: "Move " + issue.identifier + " to " + repository.slug, action: "Move " + issue.kind, submit: move,
     body: repository.visibility === "public"
-      ? [banner("warning", repository.slug + " is public", "Anyone will read " + issue.identifier + " with its comments and activity, signed in or not."),
+      ? [banner("warning", repository.slug + " is public", warning),
         h("p", {}, (from ? "It leaves " + from + ", and stays " : "It stays ") + kept)]
       : [h("p", {}, "Whoever may read the issues of " + repository.slug + " reads it from then on. "
         + (from ? "Whoever reads only those of " + from + " no longer does. " : "") + "It stays " + kept)] });

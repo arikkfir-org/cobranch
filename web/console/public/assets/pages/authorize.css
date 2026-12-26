@@ -8,8 +8,6 @@ body.consent > #app { display: flex; flex-direction: column; min-height: 100vh; 
 .consent-column, .consent-form { display: grid; gap: var(--space-24); width: min(440px, 100%); }
 .consent-title { display: grid; gap: var(--space-8); }
 .consent-group { display: grid; gap: var(--space-12); }
-.consent-option { display: grid; gap: var(--space-2); }
-.consent-helper { padding-left: var(--space-24); font: var(--text-body-small); }
 .consent-picked { display: grid; justify-items: start; gap: var(--space-8); padding: var(--space-6) 0 0 var(--space-24); }
 .consent-actions { display: flex; gap: var(--space-8); }
 .consent-actions > .btn { height: var(--size-control-lg); }
