@@ -71,7 +71,7 @@ Cobranch is a product of its own, not part of the Kfirs hub ([the product](./pro
 
 ## Continuous integration
 
-`/cobranch.yaml` declares the jobs, and `ci/` holds the scripts they run ([jobs](./jobs.mdx)). A push to any branch but `main` runs nine jobs side by side, each in a pod of its own, whose steps are its init containers, in order. `main` requires all nine and one approval, and a branch reaches it only through the [merge queue](./merge-queue.mdx), which runs them again on its candidate.
+`/cobranch.yaml` declares the jobs, and `ci/` holds the scripts they run ([jobs](./jobs.mdx)). A push to any branch but `main` runs nine jobs side by side, each in a pod of its own, whose steps are its init containers, in order. `main` requires all nine, one approval and a linked issue, and a branch reaches it only through the [merge queue](./merge-queue.mdx), which runs them again on its candidate.
 
 | Job | What it does |
 | --- | --- |
@@ -95,7 +95,7 @@ Nothing publishes a version, `X.Y.Z`, for now ([ENG-623](https://linear.app/arik
 
 ## Checks
 
-Beside the jobs, organization `kfirs`'s review agent reviews every push, and its approval counts as a person's. A change links its Linear issue in its branch's description.
+Beside the jobs, organization `kfirs`'s review agent reviews every push, and its approval counts as a person's. A branch names its `kfirs` issue, in its name (`kfirs-123-short-slug`) or its description.
 
 ## Decisions
 
