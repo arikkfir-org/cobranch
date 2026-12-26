@@ -101,6 +101,9 @@ func (a api) UploadIssueFile(ctx context.Context, req UploadIssueFileRequestObje
 	if errors.Is(err, auth.ErrUnauthenticated) {
 		return nil, refuse(http.StatusUnauthorized, "file_upload.password_invalid", "The upload password is unknown, used already or expired: ask for another.")
 	}
+	if errors.Is(err, auth.ErrReadOnlyApp) {
+		return nil, errReadOnlyApp
+	}
 	if err != nil {
 		return nil, failIssue(err)
 	}

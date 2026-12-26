@@ -21,13 +21,18 @@ type Authenticator interface {
 // read (auth.Viewer), with its token for the calls the API makes for the viewer (auth.Token): a bearer token in the
 // Authorization header (a personal token or an API key's secret), or else
 // the session cookie, named cookie. A request with neither runs as Anonymous; one whose credential acts as nobody is
-// refused with 401.
+// refused with 401. A request with an upload password (UploadPasswordHeader) runs as Anonymous whatever else it carries:
+// the password is its credential, and has a header of its own because some networks put another in Authorization.
 // A request with the cookie that would change something must be JSON or a file from the origin of the pages that call the API,
 // or it is refused with 403: the browser sends the cookie wherever the request came from, so a cookie-authenticated
 // mutation must come from those pages (pagesOrigin: the Console's, or the Back-office's for the Admin API), and when it
 // carries no Origin, be JSON or a file, which no form sends. A bearer token is sent on purpose, so it needs no such check.
 func Authenticate(cookie string, a Authenticator, pagesOrigin string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(UploadPasswordHeader) != "" {
+			next.ServeHTTP(w, r)
+			return
+		}
 		token, bearer := bearerToken(r)
 		if !bearer {
 			c, _ := r.Cookie(cookie)

@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/artifacts"
 	"cobranch.dev/internal/services/artifacts/artifactstest"
 	"cobranch.dev/internal/services/auth"
@@ -120,10 +121,22 @@ func (p *passwords) IssueFileUpload(_ context.Context, a auth.Authentication, u 
 }
 
 func (p *passwords) SpendFileUpload(_ context.Context, password string) (auth.FileUpload, auth.Authentication, error) {
-	if password != "password" {
+	upload := auth.FileUpload{OrgID: p.f.acme.ID, OrgSlug: "acme", IssueNumber: 1, FileName: "crash.log"}
+	switch password {
+	case "password":
+		return upload, *maxim(p.f), nil
+	case "narrowed":
+		return upload, *signedInApp(p.f.max, auth.OAuthRead), nil
+	default:
 		return auth.FileUpload{}, auth.Authentication{}, auth.ErrUnauthenticated
 	}
-	return auth.FileUpload{OrgID: p.f.acme.ID, OrgSlug: "acme", IssueNumber: 1, FileName: "crash.log"}, *maxim(p.f), nil
+}
+
+// strangers knows no credential.
+type strangers struct{}
+
+func (strangers) Authenticate(context.Context, string) (auth.Authentication, error) {
+	return auth.Authentication{}, auth.ErrUnauthenticated
 }
 
 func TestCreateIssueFileUploadAPI(t *testing.T) {
@@ -180,35 +193,38 @@ func TestCreateIssueFileUploadAPI(t *testing.T) {
 
 func TestUploadIssueFileAPI(t *testing.T) {
 	t.Parallel()
-	nobody := func(*orgFixture) *auth.Authentication { return nil }
 	for _, tc := range []struct {
-		name       string
-		viewer     func(f *orgFixture) *auth.Authentication
+		name string
+		// bearer is another credential on the request, which nobody knows.
+		bearer     string
 		password   string
 		body       string
 		wantStatus int
 		wantCode   string
 	}{
-		{name: "with the password alone", viewer: nobody, password: "password", body: "it broke\n", wantStatus: 201},
-		{name: "beside another's credential", viewer: nia, password: "password", body: "it broke\n", wantStatus: 201},
-		{name: "beside an app's that may only read", viewer: func(f *orgFixture) *auth.Authentication { return signedInApp(f.olivia, auth.OAuthRead) }, password: "password",
-			body: "it broke\n", wantStatus: 201},
-		{name: "with another password", viewer: maxim, password: "guess", body: "it broke\n", wantStatus: 401, wantCode: "file_upload.password_invalid"},
-		{name: "without one", viewer: maxim, body: "it broke\n", wantStatus: 400, wantCode: "request.invalid"},
-		{name: "one too large", viewer: nobody, password: "password", body: strings.Repeat("a", 21), wantStatus: 413, wantCode: "limit.artifact_file"},
+		{name: "with the password alone", password: "password", body: "it broke\n", wantStatus: 201},
+		{name: "beside a credential that is nobody's", bearer: "put-there-by-a-network", password: "password", body: "it broke\n", wantStatus: 201},
+		{name: "as an app that may only read since", password: "narrowed", body: "it broke\n", wantStatus: 403, wantCode: "app.read_only"},
+		{name: "with another password", password: "guess", body: "it broke\n", wantStatus: 401, wantCode: "file_upload.password_invalid"},
+		{name: "without one", body: "it broke\n", wantStatus: 400, wantCode: "request.invalid"},
+		{name: "one too large", password: "password", body: strings.Repeat("a", 21), wantStatus: 413, wantCode: "limit.artifact_file"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newOrgFixture(t)
 			f.artifacts.WithLimits(fileLimits{}).WithFiles(&artifactstest.Files{})
 			f.issues.WithFileUploads(&passwords{f: f})
-			viewer := withIssues(tc.viewer)(f)
+			withIssues(maxim)(f)
 			req := httptest.NewRequest(http.MethodPost, "/v1/file-uploads", strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", "application/octet-stream")
 			if tc.password != "" {
 				req.Header.Set("Cobranch-Upload-Password", tc.password)
 			}
-			rec := f.serve(viewer, req)
+			if tc.bearer != "" {
+				req.Header.Set("Authorization", "Bearer "+tc.bearer)
+			}
+			rec := httptest.NewRecorder()
+			server.Authenticate("cobranch-session", strangers{}, "", f.handler()).ServeHTTP(rec, req)
 			orgCase{wantStatus: tc.wantStatus, wantCode: tc.wantCode}.verify(t, f, rec)
 			if tc.wantStatus != http.StatusCreated {
 				return

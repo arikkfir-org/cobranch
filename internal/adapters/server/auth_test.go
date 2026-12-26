@@ -41,6 +41,7 @@ func TestAuthenticate(t *testing.T) {
 		origin      string
 		contentType string
 		body        string
+		upload      string
 		wantStatus  int
 		wantViewer  string
 		// wantToken is the credential the request's context carries on for an internal call; none for Anonymous.
@@ -68,11 +69,13 @@ func TestAuthenticate(t *testing.T) {
 		{name: "an API key's mutation from anywhere", method: "POST", bearer: "bearer cbk_deploy", origin: "https://evil.example.com", contentType: "text/plain", body: "x", wantStatus: 200, wantViewer: "Deploy", wantToken: "cbk_deploy"},
 		{name: "an API key beside the cookie", method: "GET", token: "cbs_alice", bearer: "Bearer cbk_deploy", wantStatus: 200, wantViewer: "Deploy", wantToken: "cbk_deploy"},
 		{name: "a dead API key", method: "GET", bearer: "Bearer cbk_old", wantStatus: 401},
+		{name: "an upload password beside a dead API key", method: "POST", bearer: "Bearer cbk_old", contentType: "application/octet-stream", body: "x", upload: "cbu_a", wantStatus: 200, wantViewer: "anonymous"},
+		{name: "an upload password beside an API key", method: "POST", bearer: "Bearer cbk_deploy", contentType: "application/octet-stream", body: "x", upload: "cbu_a", wantStatus: 200, wantViewer: "anonymous"},
 		{name: "another scheme", method: "GET", bearer: "Basic cbk_deploy", wantStatus: 200, wantViewer: "anonymous"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec, token := authenticate(tt.method, tt.body, tt.token, tt.origin, tt.contentType, tt.bearer)
+			rec, token := authenticate(tt.method, tt.body, tt.token, tt.origin, tt.contentType, tt.bearer, tt.upload)
 			if rec.Code != tt.wantStatus {
 				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.wantStatus, rec.Body)
 			}
@@ -90,9 +93,9 @@ func TestAuthenticate(t *testing.T) {
 }
 
 // authenticate serves a request through Authenticate for the Console's origin, with the session cookie token and the
-// Authorization header bearer when given, and returns the answer, whose body names the viewer, and the token the
-// request's context carried on.
-func authenticate(method, body, token, origin, contentType, bearer string) (*httptest.ResponseRecorder, string) {
+// Authorization header bearer and the upload password upload when given, and returns the answer, whose body names the
+// viewer, and the token the request's context carried on.
+func authenticate(method, body, token, origin, contentType, bearer, upload string) (*httptest.ResponseRecorder, string) {
 	var carried string
 	h := Authenticate(auth.HostCookie, fakeAuthenticator{}, "https://cobranch.example.com", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		carried, _ = auth.Token(r.Context())
@@ -105,6 +108,9 @@ func authenticate(method, body, token, origin, contentType, bearer string) (*htt
 	req := cookieRequest(method, body, token, origin, contentType)
 	if bearer != "" {
 		req.Header.Set("Authorization", bearer)
+	}
+	if upload != "" {
+		req.Header.Set(UploadPasswordHeader, upload)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)

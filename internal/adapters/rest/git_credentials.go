@@ -20,6 +20,9 @@ func WithGitURL(gitURL *url.URL) Option {
 	return func(o *options) { o.gitURL = gitURL }
 }
 
+// errReadOnlyApp refuses a change to an app its person let only read (auth.ErrReadOnlyApp).
+var errReadOnlyApp = refuse(http.StatusForbidden, "app.read_only", "The app may only read: its person let it read, not change.")
+
 // errGitCredentialLimit refuses a Git credential to a caller who holds auth.GitCredentialLimit for the repository.
 var errGitCredentialLimit = refuse(http.StatusTooManyRequests, "git_credential.limited",
 	"You hold 20 Git credentials for this repository that haven't ended: use one, or ask again once one ends.")
@@ -70,7 +73,7 @@ func gitAccess(ctx context.Context, body *CreateGitCredentialJSONRequestBody) (a
 		return "", fail(err, "repository")
 	}
 	if access == auth.GitWrite && errors.Is(auth.RefuseReadOnlyApps(ctx), auth.ErrReadOnlyApp) {
-		return "", refuse(http.StatusForbidden, "app.read_only", "The app may only read: its person let it read, not change.")
+		return "", errReadOnlyApp
 	}
 	return access, nil
 }
