@@ -1,4 +1,4 @@
-import { branchLinksIn } from "./branchlinks.js";
+import { citationLinksIn } from "./branchlinks.js";
 import { drawDiagrams, drawingWidth, markShrunkDiagrams, shrunkDiagram } from "./diagrams.js";
 import { h } from "./dom.js";
 import { selectTab } from "./mdx.js";
@@ -37,10 +37,13 @@ export const pageRules = (pattern) => [...document.styleSheets]
 let principalRules = null;
 const principalStyle = () => principalRules ??= pageRules(/\.(principal(-name)?|avatar(-[a-z0-9]+)?|icon)(?![\w-])/);
 
-// branchLinkStyle is the component stylesheet's rules that draw a Branch link, which a description draws its links to
-// branches with (writtenFrame): read from the page once.
-let branchLinkRules = null;
-const branchLinkStyle = () => branchLinkRules ??= pageRules(/^\.(branch-link|icon|tone-(neutral|info|success|danger|merged))(?![\w-])/);
+// citationLinkStyle is the component stylesheet's rules that draw a Branch link and a Status icon, which a description
+// draws its links to branches and issues with (writtenFrame): read from the page once.
+let citationLinkRules = null;
+// spinRules turn an In progress icon as components.css does: pageRules leaves out rules without a selector.
+const spinRules = "@keyframes icon-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.icon-spin svg{animation:none}}";
+const citationLinkStyle = () => citationLinkRules ??=
+  pageRules(/^\.(branch-link|icon|icon-spin|status-icon|tone-(neutral|info|success|warning|danger|merged))(?![\w-])/) + spinRules;
 
 // tokensOf are the tokens a style draws with.
 const tokensOf = (style) => [...new Set(style.match(/--[a-z0-9-]+/g))];
@@ -121,8 +124,8 @@ export function renderedFrame(html, extraStyle = "", drawn = null) {
 }
 
 // writtenFrame is renderedFrame for a text people and agents write in Cobranch, a branch's description or an issue's: its
-// links that cite a branch by its number show the branch's status (lib/branchlinks.js).
-export const writtenFrame = (html, extraStyle = "") => renderedFrame(html, branchLinkStyle() + extraStyle, branchLinksIn);
+// links that cite a branch by its number or an issue by its key show its status (lib/branchlinks.js).
+export const writtenFrame = (html, extraStyle = "") => renderedFrame(html, citationLinkStyle() + extraStyle, citationLinksIn);
 
 // enlarge opens the shrunk diagram a click or a key press in a rendered document asks for at full size, and says
 // whether it did: over the page, in a frame of its own that runs nothing, as its document's does, in a panel that

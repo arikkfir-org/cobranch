@@ -116,9 +116,10 @@ export function branchIcon(org, repo, b) {
 }
 
 // onPage is whether drawnIcon is on the page, or may yet enter it. One that was there and left was replaced, or its
-// page was.
+// page was. The document of a frame that left the page, which has no window, still holds its icons.
 function onPage(drawnIcon) {
-  const connected = drawnIcon.el.isConnected;
+  const { el } = drawnIcon;
+  const connected = el.isConnected && el.ownerDocument?.defaultView !== null;
   drawnIcon.entered ||= connected;
   return connected || (!drawnIcon.entered && Date.now() - drawnIcon.drawnAt < lateMillis);
 }

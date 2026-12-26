@@ -13,12 +13,22 @@ import (
 	"cobranch.dev/internal/services/code"
 )
 
-// citable is a fake code.References: Dana, and the names of repository website's branches by their numbers, with every
-// call for them it answered.
+// citable is a fake code.References: Dana, the names of repository website's branches by their numbers, and the
+// organization's issues, with every call for branches and for issues it answered.
 type citable struct {
-	branches map[int32]string
-	asked    [][]int32
-	failed   error
+	branches    map[int32]string
+	issues      []code.CitedIssue
+	asked       [][]int32
+	askedIssues [][]code.CitedIssue
+	failed      error
+}
+
+func (c *citable) CitedIssues(_ context.Context, orgID uuid.UUID, cited []code.CitedIssue) ([]code.CitedIssue, error) {
+	c.askedIssues = append(c.askedIssues, cited)
+	if c.failed != nil {
+		return nil, c.failed
+	}
+	return slices.DeleteFunc(slices.Clone(cited), func(i code.CitedIssue) bool { return orgID != mentionOrg || !slices.Contains(c.issues, i) }), nil
 }
 
 func (c *citable) Mentionable(context.Context, uuid.UUID, []string) ([]code.Mention, error) {

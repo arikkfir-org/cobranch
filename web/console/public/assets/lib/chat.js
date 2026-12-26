@@ -1,6 +1,6 @@
 import { api, apiPage } from "./api.js";
 import { orgPages } from "./assets.js";
-import { branchLink } from "./branchlinks.js";
+import { citationLink } from "./branchlinks.js";
 import { markCode } from "./codemarks.js";
 import { ask } from "./dialog.js";
 import { diagramSource } from "./diagrams.js";
@@ -64,7 +64,7 @@ export function messageBody(html) {
     else if ((tag === "TD" || tag === "TH") && /^(left|right|center)$/.test(node.getAttribute("align") || "")) el.style.textAlign = node.getAttribute("align");
     if (tag === "A" && u && node.hasAttribute("title")) el.title = node.getAttribute("title");
     el.append(...children.flat(Infinity).filter(Boolean));
-    return tag === "A" && u ? branchLink(el) : el;
+    return tag === "A" && u ? citationLink(el) : el;
   };
   return [...new DOMParser().parseFromString(html, "text/html").body.childNodes].map(copy).flat(Infinity).filter(Boolean);
 }

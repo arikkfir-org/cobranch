@@ -1,4 +1,4 @@
-// What the Console says of a branch's status, and which branch a link cites by its number (lib/branchlinks.js).
+// What the Console says of a branch's status, and which branch or issue a link cites (lib/branchlinks.js).
 
 import { shownStatus } from "./mergequeue.js";
 
@@ -21,6 +21,17 @@ export function citedBranch(path, root, text) {
   const [org, repo, number, ...rest] = path.slice(root.length).split("/");
   if (rest.length || !/^[a-z0-9][a-z0-9-]*$/.test(org) || !/^[a-z0-9][a-z0-9._-]*$/.test(repo) || !/^[1-9]\d*$/.test(number)) return null;
   return text === "#" + number || text === org + "/" + repo + "#" + number ? { org, repo, number: Number(number) } : null;
+}
+
+// citedIssue is the issue that a link cites, as { org, number }: the link leads to the issue's page,
+// /<org>/issues/<key> under the Console's root, and reads as that key, such as ACME-42. Any other link cites none, and
+// it is null.
+export function citedIssue(path, root, text) {
+  if (!path.startsWith(root)) return null;
+  const [org, page, key, ...rest] = path.slice(root.length).split("/");
+  const number = /^[A-Z][A-Z0-9]{0,9}-([1-9]\d*)$/.exec(key)?.[1];
+  if (rest.length || page !== "issues" || !/^[a-z0-9][a-z0-9-]*$/.test(org) || !number || text !== key) return null;
+  return { org, number: Number(number) };
 }
 
 // branchLinkStatus is how the link to branch b, live or archived, shows its status: its icon's tone, and what hovering
