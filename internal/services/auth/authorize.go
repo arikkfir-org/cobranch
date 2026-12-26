@@ -326,7 +326,7 @@ func (a *Authorizer) Repositories(ctx context.Context, principalID, orgID uuid.U
 
 // PublicArtifacts lists the IDs of the organization's artifacts, those attached to repoID for a repoID, where everyone
 // holds permission, as Holds adds it to anyone's own at each: those whose public audience views them while their
-// repository is public. None for a permission no visitor holds, or that the public audience doesn't give.
+// repository is public, and those open on an issue of a public repository. None for a permission no visitor holds, or that the public audience doesn't give.
 func (a *Authorizer) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID, permission string) ([]uuid.UUID, error) {
 	if !slices.Contains(publicArtifactPermissions, permission) {
 		return nil, nil
@@ -338,8 +338,8 @@ func (a *Authorizer) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUI
 	return ids, nil
 }
 
-// publicArtifactPermissions are the permissions an artifact's public audience gives everyone: of the
-// VisitorPermissions, those at an artifact.
+// publicArtifactPermissions are the permissions an artifact's public audience, or a public issue it is open on, gives
+// everyone: of the VisitorPermissions, those at an artifact.
 var publicArtifactPermissions = []string{"artifacts.list", "artifacts.read"}
 
 // Outsider reports whether principalID holds nothing of its own in the organization: neither at it (Own) nor, of what

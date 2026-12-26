@@ -43,8 +43,8 @@ const (
 	// SourceDeliveries is its deliveries and environments: why each delivery ran and how it ended, and each
 	// environment's branch, namespace and objects.
 	SourceDeliveries Source = "deliveries"
-	// SourceArtifacts is the artifacts its owners marked public: their titles and summaries, and every version's body
-	// and note.
+	// SourceArtifacts is the artifacts its owners marked public, and those open on its issues: their titles and
+	// summaries, and every version's body and note.
 	SourceArtifacts Source = "artifacts"
 )
 
@@ -71,7 +71,7 @@ func SourcesOf(repoID uuid.UUID) []Source {
 // its sources as it is started, and a worker from before a change, which a rolling upgrade keeps running beside the
 // servers that start checks, reads less of them than they name: such a check records the older version, and reads only
 // part of what would be published. Bump it with every such change.
-const ReaderVersion = 2
+const ReaderVersion = 3
 
 // State is where a check stands.
 type State string
@@ -219,8 +219,8 @@ const (
 	ObjectEnvironment ObjectKind = "environment"
 	// ObjectOrganization is the organization itself: its name or slug.
 	ObjectOrganization ObjectKind = "organization"
-	// ObjectArtifact is an artifact marked public: its title or summary, or a version's body or note, by the version's
-	// number.
+	// ObjectArtifact is an artifact marked public or open on an issue: its title or summary, or a version's body or
+	// note, by the version's number.
 	ObjectArtifact ObjectKind = "artifact"
 )
 
