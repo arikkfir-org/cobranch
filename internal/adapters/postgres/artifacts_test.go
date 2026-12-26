@@ -40,7 +40,7 @@ func (f *artifactFixture) create(t *testing.T, actor uuid.UUID, title string, re
 	}
 	got, err := f.store.Create(context.Background(), actor, artifacts.NewArtifact{Artifact: a,
 		First:  artifacts.VersionInput{ID: id, MediaType: artifacts.MediaMarkdown, Body: "# " + title + "\n", Note: "first"},
-		Grants: []artifacts.NewGrant{{PrincipalID: actor, RoleID: auth.RoleArtifactOwner}}})
+		Grants: []artifacts.NewGrant{{PrincipalID: actor, RoleID: auth.RoleArtifactOwner}}}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,15 +86,15 @@ func (f *artifactFixture) checkCreated(t *testing.T, plan artifacts.Artifact) {
 		t.Errorf("Create() = %+v", plan)
 	}
 	dup := artifacts.NewArtifact{Artifact: plan, First: artifacts.VersionInput{ID: v7(), MediaType: artifacts.MediaMarkdown, Body: "x"}}
-	if _, err := f.store.Create(ctx, f.olivia, dup); !errors.Is(err, artifacts.ErrExists) {
+	if _, err := f.store.Create(ctx, f.olivia, dup, 0); !errors.Is(err, artifacts.ErrExists) {
 		t.Errorf("Create() of a taken ID = %v, want %v", err, artifacts.ErrExists)
 	}
 	dup.Artifact.ID, dup.First.ID = v7(), plan.ID
-	if _, err := f.store.Create(ctx, f.olivia, dup); !errors.Is(err, artifacts.ErrExists) {
+	if _, err := f.store.Create(ctx, f.olivia, dup, 0); !errors.Is(err, artifacts.ErrExists) {
 		t.Errorf("Create() of a taken version ID = %v, want %v", err, artifacts.ErrExists)
 	}
 	dup.Artifact.OrgID, dup.First.ID = uuid.New(), v7()
-	if _, err := f.store.Create(ctx, f.olivia, dup); !errors.Is(err, artifacts.ErrNotFound) {
+	if _, err := f.store.Create(ctx, f.olivia, dup, 0); !errors.Is(err, artifacts.ErrNotFound) {
 		t.Errorf("Create() in another organization's repository = %v, want %v", err, artifacts.ErrNotFound)
 	}
 }
@@ -119,14 +119,14 @@ func (f *artifactFixture) checkVersions(t *testing.T, plan artifacts.Artifact) {
 	t.Helper()
 	ctx := context.Background()
 	second := artifacts.VersionInput{ID: v7(), MediaType: artifacts.MediaHTML, Body: "<p>Roadmap</p>", Note: "as a page"}
-	added, err := f.store.AddVersion(ctx, f.max, plan.ID, 2, second, uuid.Nil)
+	added, err := f.store.AddVersion(ctx, f.max, plan.ID, 2, second, uuid.Nil, 0)
 	if err != nil || added.Head != 2 || added.Version != 3 || added.MediaType != artifacts.MediaHTML || added.UpdatedBy.ID != f.max {
 		t.Fatalf("AddVersion() = %+v, %v", added, err)
 	}
-	if _, err := f.store.AddVersion(ctx, f.max, plan.ID, 2, artifacts.VersionInput{ID: v7(), MediaType: artifacts.MediaHTML, Body: "x"}, uuid.Nil); !errors.Is(err, artifacts.ErrChanged) {
+	if _, err := f.store.AddVersion(ctx, f.max, plan.ID, 2, artifacts.VersionInput{ID: v7(), MediaType: artifacts.MediaHTML, Body: "x"}, uuid.Nil, 0); !errors.Is(err, artifacts.ErrChanged) {
 		t.Errorf("AddVersion() at an old version = %v, want %v", err, artifacts.ErrChanged)
 	}
-	if _, err := f.store.AddVersion(ctx, f.max, plan.ID, artifacts.AnyVersion, second, uuid.Nil); !errors.Is(err, artifacts.ErrExists) {
+	if _, err := f.store.AddVersion(ctx, f.max, plan.ID, artifacts.AnyVersion, second, uuid.Nil, 0); !errors.Is(err, artifacts.ErrExists) {
 		t.Errorf("AddVersion() of a taken ID = %v, want %v", err, artifacts.ErrExists)
 	}
 	list, err := f.store.Versions(ctx, plan.ID)
@@ -185,7 +185,7 @@ func TestArtifactStoreTasks(t *testing.T) {
 		t.Errorf("Create() in a task = %+v", a)
 	}
 	if _, err := f.store.AddVersion(ctx, f.scout.ID, a.ID, artifacts.AnyVersion, artifacts.VersionInput{ID: v7(), MediaType: artifacts.MediaSVG,
-		Body: "<svg/>"}, task.ID); err != nil {
+		Body: "<svg/>"}, task.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	list, err := f.store.Versions(ctx, a.ID)
@@ -286,7 +286,7 @@ func (f *artifactFixture) unattached(t *testing.T, actor uuid.UUID, title string
 		RepositoryAccess: artifacts.ReachNone, OrganizationAccess: artifacts.ReachNone}
 	got, err := f.store.Create(context.Background(), actor, artifacts.NewArtifact{Artifact: a,
 		First:  artifacts.VersionInput{ID: id, MediaType: artifacts.MediaMarkdown, Body: "# " + title + "\n"},
-		Grants: []artifacts.NewGrant{{PrincipalID: actor, RoleID: auth.RoleArtifactOwner}}})
+		Grants: []artifacts.NewGrant{{PrincipalID: actor, RoleID: auth.RoleArtifactOwner}}}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

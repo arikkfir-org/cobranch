@@ -270,6 +270,7 @@ func (s *Service) Usage(ctx context.Context, v Viewer, orgID uuid.UUID) (Usage, 
 	return Usage{
 		Repositories: limits.Quota{Used: usage.Repositories, Limit: l.RepositoriesPerOrganization},
 		GitData:      limits.Quota{Used: usage.GitData, Limit: l.GitDataPerOrganization},
+		Artifacts:    limits.Quota{Used: usage.Artifacts, Limit: l.ArtifactsPerOrganization},
 		RunArtifacts: limits.Quota{Used: usage.RunArtifacts, Limit: l.RunArtifactsPerOrganization},
 		ByRepository: byRepository,
 	}, nil

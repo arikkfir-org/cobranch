@@ -59,7 +59,7 @@ func storedSettings(row queries.InstallationSetting) admin.StoredSettings {
 	out := admin.StoredSettings{InstallationSettings: installationSettings(row), Limits: limits.Settings{
 		OrganizationsPerUser: row.OrganizationsPerUser, RepositoriesPerOrganization: row.RepositoriesPerOrganization,
 		GitDataPerOrganization: row.GitDataPerOrganization, RunArtifactsPerOrganization: row.RunArtifactsPerOrganization,
-		RunArtifactsTotal: row.RunArtifactsTotal,
+		RunArtifactsTotal: row.RunArtifactsTotal, ArtifactsPerOrganization: row.ArtifactsPerOrganization,
 	}, Mirrors: mirrors.Policy{Forbidden: row.Mirrors == "forbidden", Hosts: row.MirrorHosts}, PublicAccess: orgs.PublicAccess(row.PublicAccess)}
 	if row.MirrorsPerRepository != nil {
 		out.Mirrors.MaxPerRepository = int(*row.MirrorsPerRepository)
@@ -86,7 +86,7 @@ func (s *OrgStore) ChangeInstallationSettings(ctx context.Context, actor uuid.UU
 	params := queries.ChangeInstallationSettingsParams{SignUpDomains: settings.SignUpDomains, SelfServe: settings.SelfServe,
 		OrganizationsPerUser: settings.Limits.OrganizationsPerUser, RepositoriesPerOrganization: settings.Limits.RepositoriesPerOrganization,
 		GitDataPerOrganization: settings.Limits.GitDataPerOrganization, RunArtifactsPerOrganization: settings.Limits.RunArtifactsPerOrganization,
-		RunArtifactsTotal: settings.Limits.RunArtifactsTotal, UpdatedAt: at, UpdatedBy: &actor, Version: settings.Version,
+		RunArtifactsTotal: settings.Limits.RunArtifactsTotal, ArtifactsPerOrganization: settings.Limits.ArtifactsPerOrganization, UpdatedAt: at, UpdatedBy: &actor, Version: settings.Version,
 		Mirrors: "allowed", MirrorHosts: settings.Mirrors.Hosts, PublicAccess: string(orgs.PublicAccessForbidden)}
 	if settings.PublicAccess == orgs.PublicAccessAllowed {
 		params.PublicAccess = string(orgs.PublicAccessAllowed)

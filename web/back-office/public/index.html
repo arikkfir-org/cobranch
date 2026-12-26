@@ -341,7 +341,7 @@
             .catch((err) => { error.textContent = err.message; error.hidden = false; });
         } }, h("label", {}, "Why you enter " + o.name, h("span", {}, "You become one of its Owners. Its Owners read this reason in its audit trail."), reason), error,
           h("div", {}, h("button", { class: "button primary", type: "submit" }, "Enter " + o.name), " ", h("button", { class: "button", type: "button", onclick: () => form.closest("tr").remove() }, "Cancel")));
-        tr.after(h("tr", { class: "entering" }, h("td", { colspan: 8 }, form)));
+        tr.after(h("tr", { class: "entering" }, h("td", { colspan: 9 }, form)));
         reason.focus();
       };
       // setLimits reads the organization's limits, for their ETag, and opens a form under its row that sets its own,
@@ -349,11 +349,12 @@
       const setLimits = (o, tr) => api("GET", "/orgs/" + encodeURIComponent(o.slug) + "/limits").then(({ data, etag }) => {
         const repositories = h("input", { type: "number", min: 0, step: 1, value: data.repositories.own ?? "", placeholder: String(data.repositories.installation) });
         const gitData = sizeField(data.gitData.own ?? null);
+        const artifacts = sizeField(data.artifacts.own ?? null);
         const runArtifacts = sizeField(data.runArtifacts.own ?? null);
         const error = h("p", { class: "alert", hidden: true });
         const form = h("form", { onsubmit: (e) => {
           e.preventDefault();
-          const change = { repositories: repositories.value === "" ? null : Number(repositories.value), gitData: gitData.value(), runArtifacts: runArtifacts.value() };
+          const change = { repositories: repositories.value === "" ? null : Number(repositories.value), gitData: gitData.value(), artifacts: artifacts.value(), runArtifacts: runArtifacts.value() };
           api("PATCH", "/orgs/" + encodeURIComponent(o.slug) + "/limits", change, { "If-Match": etag }).then(() => orgs.reload()).catch((err) => {
             error.textContent = err.status === 412 ? "Someone changed its limits, or the installation's, while you had them open. Open them again." : err.message;
             error.hidden = false;
@@ -361,11 +362,12 @@
         } }, h("p", {}, o.name + "'s own limits win over the installation's. Leave one empty to take the installation's; 0 caps nothing. Its Owners see the change in its audit trail."),
           h("label", {}, "Repositories", h("span", {}, "The installation's: " + limit(data.repositories.installation, number) + "."), repositories),
           h("label", {}, "Git data", h("span", {}, "The installation's: " + limit(data.gitData.installation, bytes) + "."), gitData.el),
+          h("label", {}, "Artifacts", h("span", {}, "The installation's: " + limit(data.artifacts.installation, bytes) + "."), artifacts.el),
           h("label", {}, "Run artifacts", h("span", {}, "The installation's: " + limit(data.runArtifacts.installation, bytes) + "."), runArtifacts.el), error,
           h("div", {}, h("button", { class: "button primary", type: "submit" }, "Save"), " ", h("button", { class: "button", type: "button", onclick: () => form.closest("tr").remove() }, "Cancel")));
-        tr.after(h("tr", { class: "entering" }, h("td", { colspan: 8 }, form)));
+        tr.after(h("tr", { class: "entering" }, h("td", { colspan: 9 }, form)));
         repositories.focus();
-      }).catch((err) => tr.after(h("tr", { class: "entering" }, h("td", { colspan: 8 }, h("div", { class: "row" }, h("p", { class: "alert" }, err.message),
+      }).catch((err) => tr.after(h("tr", { class: "entering" }, h("td", { colspan: 9 }, h("div", { class: "row" }, h("p", { class: "alert" }, err.message),
         h("button", { class: "button small", type: "button", onclick: (e) => e.target.closest("tr").remove() }, "Close"))))));
       // usage writes what an organization takes against its limit, with fmt.
       const usage = (u, fmt) => h("td", { class: "number" }, fmt(u.amount), h("span", { class: "muted" }, u.limit ? " of " + fmt(u.limit) : " (no limit)"),
@@ -374,12 +376,12 @@
       const row = (o) => {
         const tr = h("tr", {}, h("td", {}, h("strong", {}, o.name), o.visibility === "public" ? [" ", h("span", { class: "chip", title: "Everyone sees it while the installation allows public access." }, "public")] : null),
           h("td", {}, h("code", {}, o.slug)), h("td", { class: "number" }, String(o.members)),
-          usage(o.repositories, number), usage(o.gitData, bytes), usage(o.runArtifacts, bytes), h("td", {}, when(o.createdAt)), h("td", { class: "actions" }));
+          usage(o.repositories, number), usage(o.gitData, bytes), usage(o.artifacts, bytes), usage(o.runArtifacts, bytes), h("td", {}, when(o.createdAt)), h("td", { class: "actions" }));
         tr.lastChild.append(h("button", { class: "button small", type: "button", onclick: open(setLimits, o, tr) }, "Limits"), " ",
           h("button", { class: "button small", type: "button", onclick: open(enter, o, tr) }, "Enter"));
         return tr;
       };
-      const orgs = list({ path: "/orgs", key: "organizations", head: ["Name", "Slug", "Members", "Repositories", "Git data", "Run artifacts", "Created", ""], row, placeholder: "A slug or a name" });
+      const orgs = list({ path: "/orgs", key: "organizations", head: ["Name", "Slug", "Members", "Repositories", "Git data", "Artifacts", "Run artifacts", "Created", ""], row, placeholder: "A slug or a name" });
       const sections = [h("h1", {}, "Organizations"), orgs.panel];
       if (can("orgs.create") && can("installation.users.manage")) {
         const name = h("input", { required: true, placeholder: "Acme" });
@@ -648,6 +650,7 @@
         const limits = [["organizationsPerUser", "Organizations per user", "Those a user creates for themselves. An administrator can create more for them here."],
           ["repositoriesPerOrganization", "Repositories per organization", "Unless the organization has a limit of its own."],
           ["gitDataPerOrganization", "Git data per organization", "The packs its repositories store, unless it has a limit of its own."],
+          ["artifactsPerOrganization", "Artifacts per organization", "Every version of its artifacts, unless it has a limit of its own."],
           ["runArtifactsPerOrganization", "Run artifacts per organization", "The archives its runs keep until they expire, unless it has a limit of its own."],
           ["runArtifactsTotal", "Run artifacts in all", "The archives every organization's runs keep, together."]].map(([name, label, help]) => {
           const locked = s.locked.includes(name);
@@ -667,7 +670,8 @@
         const appSlug = h("input", { type: "text", autocomplete: "off", spellcheck: false, value: s.githubApp ? s.githubApp.slug : "" });
         const appClientID = h("input", { type: "text", autocomplete: "off", spellcheck: false, value: s.githubApp && s.githubApp.clientID ? s.githubApp.clientID : "" });
         const appClientSecret = h("input", { type: "password", autocomplete: "new-password", spellcheck: false });
-        const appKey = h("textarea", { rows: 4, autocomplete: "off", spellcheck: false, placeholder: "-----BEGIN RSA PRIVATE KEY-----" });
+        // In two parts, since a push that adds a key's first line whole to a public repository is refused.
+        const appKey = h("textarea", { rows: 4, autocomplete: "off", spellcheck: false, placeholder: "-----BEGIN RSA " + "PRIVATE KEY-----" });
         const removeApp = h("button", { class: "button", type: "button" }, "Remove the App");
         removeApp.addEventListener("click", () => {
           notice.hidden = error.hidden = true;

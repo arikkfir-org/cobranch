@@ -13,6 +13,7 @@ import (
 	"cobranch.dev/internal/services/artifacts/artifactstest"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code/codetest"
+	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/orgs/orgstest"
 )
@@ -75,7 +76,7 @@ func (f *fixture) seed(t *testing.T, owner uuid.UUID, title string, reach artifa
 			Kind: artifacts.KindDocument, RepositoryAccess: reach, OrganizationAccess: artifacts.ReachNone},
 		First:  artifacts.VersionInput{ID: id, MediaType: artifacts.MediaMarkdown, Body: "# " + title + "\n"},
 		Grants: []artifacts.NewGrant{{PrincipalID: owner, RoleID: auth.RoleArtifactOwner}},
-	})
+	}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -593,6 +594,46 @@ func TestAddVersion(t *testing.T) {
 			return passed(err)
 		}},
 	})
+}
+
+// orgLimits are limits every organization has.
+type orgLimits limits.Limits
+
+func (l orgLimits) Organization(context.Context, uuid.UUID) (limits.Limits, error) {
+	return limits.Limits(l), nil
+}
+
+// Acme's plan and report take 16 bytes: a limit of 20 refuses a new artifact or version of more than 4.
+func TestLimit(t *testing.T) {
+	tests := []struct {
+		name  string
+		body  string
+		limit int64
+		want  *limits.ExceededError
+	}{
+		{name: "no limit", body: "12345"},
+		{name: "up to it", body: "1234", limit: 20},
+		{name: "over it", body: "12345", limit: 20, want: &limits.ExceededError{Kind: limits.KindArtifacts, Limit: 20, Used: 16, Adding: 5}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			refused := func(what string, err error) {
+				var got *limits.ExceededError
+				if errors.As(err, &got); (err == nil) != (tt.want == nil) || tt.want != nil && (got == nil || *got != *tt.want) {
+					t.Errorf("%s = %v, want %v", what, err, tt.want)
+				}
+			}
+			f := newFixture(t)
+			f.service.WithLimits(orgLimits{ArtifactsPerOrganization: tt.limit})
+			_, _, err := f.service.Create(t.Context(), f.olivia, f.acme, uuid.Nil, artifacts.Input{Title: "Note", Kind: artifacts.KindDocument,
+				MediaType: artifacts.MediaMarkdown, Body: tt.body})
+			refused("Create()", err)
+			f = newFixture(t)
+			f.service.WithLimits(orgLimits{ArtifactsPerOrganization: tt.limit})
+			_, _, _, err = f.service.AddVersion(t.Context(), f.max, f.acme, f.report.ID, 1, markdown(tt.body))
+			refused("AddVersion()", err)
+		})
+	}
 }
 
 func TestAddVersionOnTask(t *testing.T) {

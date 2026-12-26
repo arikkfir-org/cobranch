@@ -396,6 +396,7 @@ type InstallationSetting struct {
 	PublicAccess                string
 	RunArtifactsPerOrganization *int64
 	RunArtifactsTotal           *int64
+	ArtifactsPerOrganization    *int64
 }
 
 type Invitation struct {
@@ -587,6 +588,7 @@ type OrganizationLimit struct {
 	UpdatedAt            time.Time
 	UpdatedBy            *uuid.UUID
 	MaxRunArtifactsBytes *int64
+	MaxArtifactsBytes    *int64
 }
 
 type Preference struct {

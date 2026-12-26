@@ -5,7 +5,7 @@ description: An issue holds files of any kind. Each file is an artifact, and who
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-26" variant="success" />, not built yet · Extends [artifacts](./artifacts.mdx) and [issues](./issues.mdx) · Part of [issue management](./issue-management.mdx) · [KFIRS-733](https://cobranch.app/kfirs/issues/KFIRS-733)
+<Badge text="Agreed 2026-12-26" variant="success" />, being built · Extends [artifacts](./artifacts.mdx) and [issues](./issues.mdx) · Part of [issue management](./issue-management.mdx) · [KFIRS-733](https://cobranch.app/kfirs/issues/KFIRS-733)
 
 A bug report often needs a screenshot or a log. Today an issue holds text alone, and an artifact holds text alone, up to 1 MiB. This design lets an issue hold files of any kind. Each file is an artifact with an artifact's own permissions. Whoever adds one is asked whether everyone who can read the issue may open it.
 
@@ -158,7 +158,7 @@ flowchart TB
 | An organization's artifacts | 1 GiB   | The same as its Git data. It counts every version of every artifact, text included                             |
 | One upload                  | 10 min  | A connection that stalls doesn't stay open for good                                                            |
 
-The first two join the [quotas](./quotas.mdx). The chart sets them as `limits.artifactFileSize` and `limits.artifactsPerOrganization`, the Back-office changes them, and Usage shows the second. A file that is too large is refused with 413 and code `limit.artifact_file`. One that would take the organization over its limit is refused with 409 and code `limit.artifacts`. The room is checked before the bytes are read, and again under the organization's lock in the transaction that adds the file, so uploads sent together can't pass the limit.
+The first two join the [quotas](./quotas.mdx), and the second is built. The chart sets them as `limits.artifactFileSize` and `limits.artifactsPerOrganization`, the Back-office changes them, and Usage shows the second. A file that is too large is refused with 413 and code `limit.artifact_file`. One that would take the organization over its limit is refused with 409 and code `limit.artifacts`. The room is checked before the bytes are read, and again under the organization's lock in the transaction that adds the file, so uploads sent together can't pass the limit.
 
 ## What is stored
 

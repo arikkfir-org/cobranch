@@ -3090,14 +3090,14 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/agents/{agent}/conversation/updates (the `ListAgentConversationUpdates` operationId).
 	ListAgentConversationUpdates(ctx context.Context, org Org, agentID AgentID, params *ListAgentConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateOrganizationArtifactWithBody Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409.
+	// CreateOrganizationArtifactWithBody Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /orgs/{org}/artifacts (the `CreateOrganizationArtifact` operationId).
 	CreateOrganizationArtifactWithBody(ctx context.Context, org Org, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateOrganizationArtifact Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409.
+	// CreateOrganizationArtifact Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3109,14 +3109,14 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/artifacts/{artifactID} (the `GetArtifact` operationId).
 	GetArtifact(ctx context.Context, org Org, artifactID ArtifactID, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AddArtifactVersionWithBody Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
+	// AddArtifactVersionWithBody Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
 	AddArtifactVersionWithBody(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AddArtifactVersion Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
+	// AddArtifactVersion Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3282,14 +3282,14 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/updates (the `ListArchivedChatUpdates` operationId).
 	ListArchivedChatUpdates(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateArtifactWithBody Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
+	// CreateArtifactWithBody Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /orgs/{org}/repos/{repo}/artifacts (the `CreateArtifact` operationId).
 	CreateArtifactWithBody(ctx context.Context, org Org, repo Repo, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateArtifact Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
+	// CreateArtifact Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3656,7 +3656,7 @@ func (c *Client) ListAgentConversationUpdates(ctx context.Context, org Org, agen
 	return c.Client.Do(req)
 }
 
-// CreateOrganizationArtifactWithBody Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409.
+// CreateOrganizationArtifactWithBody Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3673,7 +3673,7 @@ func (c *Client) CreateOrganizationArtifactWithBody(ctx context.Context, org Org
 	return c.Client.Do(req)
 }
 
-// CreateOrganizationArtifact Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409.
+// CreateOrganizationArtifact Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -3705,7 +3705,7 @@ func (c *Client) GetArtifact(ctx context.Context, org Org, artifactID ArtifactID
 	return c.Client.Do(req)
 }
 
-// AddArtifactVersionWithBody Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
+// AddArtifactVersionWithBody Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3722,7 +3722,7 @@ func (c *Client) AddArtifactVersionWithBody(ctx context.Context, org Org, artifa
 	return c.Client.Do(req)
 }
 
-// AddArtifactVersion Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
+// AddArtifactVersion Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -4168,7 +4168,7 @@ func (c *Client) ListArchivedChatUpdates(ctx context.Context, org Org, repo Repo
 	return c.Client.Do(req)
 }
 
-// CreateArtifactWithBody Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
+// CreateArtifactWithBody Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 //
 // Takes any type of body and a specified content type.
 //
@@ -4185,7 +4185,7 @@ func (c *Client) CreateArtifactWithBody(ctx context.Context, org Org, repo Repo,
 	return c.Client.Do(req)
 }
 
-// CreateArtifact Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
+// CreateArtifact Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9005,14 +9005,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/agents/{agent}/conversation/updates (the `ListAgentConversationUpdates` operationId).
 	ListAgentConversationUpdatesWithResponse(ctx context.Context, org Org, agentID AgentID, params *ListAgentConversationUpdatesParams, reqEditors ...RequestEditorFn) (*ListAgentConversationUpdatesResponse, error)
 
-	// CreateOrganizationArtifactWithBodyWithResponse Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409.
+	// CreateOrganizationArtifactWithBodyWithResponse Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /orgs/{org}/artifacts (the `CreateOrganizationArtifact` operationId).
 	CreateOrganizationArtifactWithBodyWithResponse(ctx context.Context, org Org, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationArtifactResponse, error)
 
-	// CreateOrganizationArtifactWithResponse Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409.
+	// CreateOrganizationArtifactWithResponse Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -9026,14 +9026,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/artifacts/{artifactID} (the `GetArtifact` operationId).
 	GetArtifactWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error)
 
-	// AddArtifactVersionWithBodyWithResponse Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
+	// AddArtifactVersionWithBodyWithResponse Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
 	AddArtifactVersionWithBodyWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error)
 
-	// AddArtifactVersionWithResponse Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
+	// AddArtifactVersionWithResponse Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -9229,14 +9229,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/updates (the `ListArchivedChatUpdates` operationId).
 	ListArchivedChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListArchivedChatUpdatesResponse, error)
 
-	// CreateArtifactWithBodyWithResponse Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
+	// CreateArtifactWithBodyWithResponse Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /orgs/{org}/repos/{repo}/artifacts (the `CreateArtifact` operationId).
 	CreateArtifactWithBodyWithResponse(ctx context.Context, org Org, repo Repo, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateArtifactResponse, error)
 
-	// CreateArtifactWithResponse Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
+	// CreateArtifactWithResponse Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -14601,7 +14601,7 @@ func (c *ClientWithResponses) ListAgentConversationUpdatesWithResponse(ctx conte
 	return ParseListAgentConversationUpdatesResponse(rsp)
 }
 
-// CreateOrganizationArtifactWithBodyWithResponse Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409.
+// CreateOrganizationArtifactWithBodyWithResponse Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -14614,7 +14614,7 @@ func (c *ClientWithResponses) CreateOrganizationArtifactWithBodyWithResponse(ctx
 	return ParseCreateOrganizationArtifactResponse(rsp)
 }
 
-// CreateOrganizationArtifactWithResponse Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409.
+// CreateOrganizationArtifactWithResponse Makes an artifact of the organization attached to no repository, with its first version, and no repository audience; takes org.read, since it reaches nobody but its owner until it is shared. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An id the caller made attached to no repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal took, or that is attached to a repository, is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -14640,7 +14640,7 @@ func (c *ClientWithResponses) GetArtifactWithResponse(ctx context.Context, org O
 	return ParseGetArtifactResponse(rsp)
 }
 
-// AddArtifactVersionWithBodyWithResponse Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
+// AddArtifactVersionWithBodyWithResponse Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -14653,7 +14653,7 @@ func (c *ClientWithResponses) AddArtifactVersionWithBodyWithResponse(ctx context
 	return ParseAddArtifactVersionResponse(rsp)
 }
 
-// AddArtifactVersionWithResponse Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
+// AddArtifactVersionWithResponse Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -15017,7 +15017,7 @@ func (c *ClientWithResponses) ListArchivedChatUpdatesWithResponse(ctx context.Co
 	return ParseListArchivedChatUpdatesResponse(rsp)
 }
 
-// CreateArtifactWithBodyWithResponse Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
+// CreateArtifactWithBodyWithResponse Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -15030,7 +15030,7 @@ func (c *ClientWithResponses) CreateArtifactWithBodyWithResponse(ctx context.Con
 	return ParseCreateArtifactResponse(rsp)
 }
 
-// CreateArtifactWithResponse Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
+// CreateArtifactWithResponse Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409. One that would bring the organization's artifacts over its limit is answered 409 limit.artifacts.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

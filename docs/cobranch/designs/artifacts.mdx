@@ -328,7 +328,7 @@ What an agent produces today is a commit or a chat message, so a document, a dia
 - **A prompt-injected agent** could write a body that phishes, or share an artifact wide: the body runs nothing, its creator can set only the audience the task's assigner may give, the public audience only once the artifact exists, and every share is an event in the organization's audit trail.
 - **A leaked artifact link** opens nothing without a grant; the raw endpoint takes the same session or token as the rest of the API.
 - **A restarted pod** creates nothing twice: the call's key is the artifact's and the version's ID.
-- **A full database:** each version is capped at 1 MiB; attaching an artifact to a repository takes `artifacts.create` there, and one attached to no repository takes `org.read` from a person, an API key or an agent, never a job's or a target's token. Whether artifacts count against an organization's quota is an open question.
+- **A full database:** each version is capped at 1 MiB; attaching an artifact to a repository takes `artifacts.create` there, and one attached to no repository takes `org.read` from a person, an API key or an agent, never a job's or a target's token. An organization's artifacts, every version of each, count against [a limit](./quotas.mdx), 1 GiB by default.
 
 ## Rollout
 
@@ -359,7 +359,6 @@ What an agent produces today is a commit or a chat message, so a document, a dia
 
 ## Open questions
 
-- **Quotas.** Should an organization's artifacts count against a limit of their own, as its Git data does ([quotas](./quotas.mdx))? [Files on issues](./issue-files.mdx#limits) sets one, not built yet.
 - **Pages that run scripts.** A chart or an interactive report would need a sandbox with `allow-scripts`; this design runs none until a separate origin for artifacts exists.
 - **Attaching later.** Should an owner move an artifact to a repository, or off one, once it exists? This design sets it once, when it is created.
 

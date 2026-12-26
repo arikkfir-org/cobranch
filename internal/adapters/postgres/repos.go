@@ -218,7 +218,7 @@ func (s *RepoStore) Usage(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID)
 	for _, r := range among {
 		byRepository = append(byRepository, repos.RepositoryUsage{Repository: r, GitData: sizes[r.ID]})
 	}
-	return limits.Usage{Repositories: usage.Repositories, GitData: usage.GitData, RunArtifacts: usage.RunArtifacts}, byRepository, nil
+	return limits.Usage{Repositories: usage.Repositories, GitData: usage.GitData, Artifacts: usage.Artifacts, RunArtifacts: usage.RunArtifacts}, byRepository, nil
 }
 
 // Update writes the repository's settings and claims its slug, keeping the old one as a redirect.

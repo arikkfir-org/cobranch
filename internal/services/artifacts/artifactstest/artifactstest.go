@@ -12,6 +12,7 @@ import (
 
 	"cobranch.dev/internal/services/artifacts"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/orgs/orgstest"
 )
 
@@ -127,8 +128,25 @@ func (s *Store) versionTaken(id uuid.UUID) bool {
 	return false
 }
 
+// weigh refuses, with a *limits.ExceededError, a version that would bring the organization's artifacts over limit bytes;
+// 0 caps nothing.
+func (s *Store) weigh(orgID uuid.UUID, in artifacts.VersionInput, limit int64) error {
+	var usedBytes int64
+	for id, list := range s.Kept {
+		for _, v := range list {
+			if s.Artifacts[id].OrgID == orgID {
+				usedBytes += v.Size
+			}
+		}
+	}
+	if addedBytes := int64(len(in.Body)); limits.Exceeds(limit, usedBytes, addedBytes) {
+		return &limits.ExceededError{Kind: limits.KindArtifacts, Limit: limit, Used: usedBytes, Adding: addedBytes}
+	}
+	return nil
+}
+
 // Create writes the artifact, its first version and its makers' roles, with its task's branch when it names none.
-func (s *Store) Create(_ context.Context, actor uuid.UUID, n artifacts.NewArtifact) (artifacts.Artifact, error) {
+func (s *Store) Create(_ context.Context, actor uuid.UUID, n artifacts.NewArtifact, limit int64) (artifacts.Artifact, error) {
 	if s.Fail != nil {
 		return artifacts.Artifact{}, s.Fail
 	}
@@ -138,6 +156,9 @@ func (s *Store) Create(_ context.Context, actor uuid.UUID, n artifacts.NewArtifa
 	}
 	if _, ok := s.Artifacts[a.ID]; ok || s.versionTaken(n.First.ID) {
 		return artifacts.Artifact{}, artifacts.ErrExists
+	}
+	if err := s.weigh(a.OrgID, n.First, limit); err != nil {
+		return artifacts.Artifact{}, err
 	}
 	a.PublicAccess = artifacts.ReachNone // as the database's default: an artifact is made private to the world
 	task := s.Tasks[a.TaskID]
@@ -207,13 +228,16 @@ func (s *Store) Delete(_ context.Context, _ uuid.UUID, id uuid.UUID, version int
 }
 
 // AddVersion adds the artifact's next version if it is still at version.
-func (s *Store) AddVersion(_ context.Context, actor uuid.UUID, id uuid.UUID, version int64, in artifacts.VersionInput, taskID uuid.UUID) (artifacts.Artifact, error) {
+func (s *Store) AddVersion(_ context.Context, actor uuid.UUID, id uuid.UUID, version int64, in artifacts.VersionInput, taskID uuid.UUID, limit int64) (artifacts.Artifact, error) {
 	a, err := s.at(id, version)
 	if err != nil {
 		return artifacts.Artifact{}, err
 	}
 	if s.versionTaken(in.ID) {
 		return artifacts.Artifact{}, artifacts.ErrExists
+	}
+	if err := s.weigh(a.OrgID, in, limit); err != nil {
+		return artifacts.Artifact{}, err
 	}
 	a.Head++
 	s.Kept[id] = append(s.Kept[id], s.version(id, a.Head, actor, taskID, in))

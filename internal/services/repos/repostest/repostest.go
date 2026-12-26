@@ -29,6 +29,8 @@ type Store struct {
 	Slugs map[[2]string]uuid.UUID
 	// GitData is the bytes of each repository's active packs.
 	GitData map[uuid.UUID]int64
+	// ArtifactBytes is the bytes of every version of each organization's artifacts.
+	ArtifactBytes map[uuid.UUID]int64
 	// RunArtifacts is the bytes of the archives each organization's runs registered.
 	RunArtifacts map[uuid.UUID]int64
 	// RepoSummaries sum up the repositories; one missing sums up as none.
@@ -168,7 +170,7 @@ func (s *Store) Summaries(_ context.Context, orgID uuid.UUID, ids []uuid.UUID) (
 // Usage counts the organization's repositories and sums their Git data, and lists those of ids among them, by slug,
 // each with its Git data.
 func (s *Store) Usage(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) (limits.Usage, []repos.RepositoryUsage, error) {
-	usage := limits.Usage{RunArtifacts: s.RunArtifacts[orgID]}
+	usage := limits.Usage{Artifacts: s.ArtifactBytes[orgID], RunArtifacts: s.RunArtifacts[orgID]}
 	for id, r := range s.Repos {
 		if r.OrgID == orgID {
 			usage.Repositories++
