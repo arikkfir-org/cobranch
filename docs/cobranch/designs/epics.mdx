@@ -5,7 +5,7 @@ description: An epic holds the issues of one large piece of work, says why they 
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-25" variant="success" />, but for [what an agent leading an epic needs](#an-agent-leads-an-epic), which is proposed. [Epics in the API and in the Console](#slices), the first two slices, are built · Part of [issue management](./issue-management.mdx) · Builds on [issues](./issues.mdx) and [branches driving the status](./issue-management.mdx#branches-drive-the-status) · [ENG-696](https://linear.app/arikkfir/issue/ENG-696)
+<Badge text="Agreed 2026-12-25" variant="success" />, but for [what an agent leading an epic needs](#an-agent-leads-an-epic), which is proposed. [Epics in the API and in the Console](#slices), the first two slices, are built, and so is [the page that works as Issues does](#an-epics-page-works-as-issues-does), whose choices are proposed too · Part of [issue management](./issue-management.mdx) · Builds on [issues](./issues.mdx) and [branches driving the status](./issue-management.mdx#branches-drive-the-status) · [ENG-696](https://linear.app/arikkfir/issue/ENG-696)
 
 Some work is too large for one issue. An epic holds its issues together. It says what the work is for, lists its issues, and shows how many are done.
 
@@ -94,6 +94,52 @@ A transaction changes its issues first. As it commits, it locks their epics in t
 - **The lock leaves the epic's key free.** Adding an issue to an epic holds the epic's row against deletion. The lock is one that doesn't clash with that, so two people can add issues to one epic at once.
 - **The move belongs to whoever changed the issue.** The epic's activity log names them and the issue.
 
+## An epic's page works as Issues does
+
+<Badge text="Proposed 2026-12-26" variant="caution" /> for the choices in the table below. The owner asked for the rest on 2026-12-26: the epic's page has every feature of the Issues page, and issues are dragged up and down into an order that stays. [KFIRS-736](https://cobranch.app/kfirs/issues/KFIRS-736)
+
+The page shows its issues with the parts of the Issues page, kept to one epic, as a repository's Issues tab is kept to one repository. Nothing is built twice.
+
+```mermaid
+flowchart LR
+  parts["View bar · filters · table · board<br/>side panel · saved views"]
+  parts --> issues["Issues<br/>every issue"]
+  parts --> tab["A repository's Issues tab<br/>its issues"]
+  parts --> epic["An epic's page<br/>its issues, and their order"]
+```
+
+With no sort chosen, the issues stand in the epic's own order, and a drag changes it. A sort hides that order and never touches it:
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  manual: Sort is Manual
+  sorted: Sort is Priority, or any other
+  [*] --> manual
+  manual --> manual: a drag moves an issue, and is saved
+  manual --> sorted: choose a sort
+  sorted --> manual: remove the sort, and the order is as it was left
+  note right of sorted: No drag up or down here
+```
+
+| # | Question                        | Proposed                                                                                                  | The other way                                                                                                 |
+| - | ------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 1 | Whose order is it?              | The epic's. One order, the same for everyone and in every view                                            | One for each person, or for each saved view. Two people then talk about "the third issue" and mean two issues |
+| 2 | Who may change it?              | Whoever holds `issues.write` for the epic, as for its other properties                                    | A permission of its own, which nobody asked for                                                               |
+| 3 | Where does a new issue go?      | Last. An epic nobody ordered lists its issues by number, as today                                         | First, as the Issues page does. A plan reads from top to bottom, and what is added comes after it             |
+| 4 | What does the page show first?  | All issues without its grouping by status, so the whole order shows. Any other view is one click away     | All issues as it is. The order then shows only within each status                                             |
+| 5 | What does a drag in a group do? | It moves the issue next to the one it is dropped beside, in the one order. In the table it stays in group | An order of its own in each group. Another grouping would then show another order                             |
+
+- **On a board, a drag down a column changes the order.** A drag to another column changes the status, or whatever the columns are, as it does today. The issue then stands where it was dropped.
+- **In a table with groups, a drag stays in its group.** To change the group, a person changes the issue's cell, as on Issues.
+- **A line shows where the issue will land,** between two rows or two cards.
+- **An issue that nobody placed** comes after those somebody did, by its number.
+- **An issue that leaves the epic and comes back** takes its old place, if nobody placed an issue meanwhile. Otherwise it comes last.
+- **The order is no event.** The epic's activity log and webhooks stay quiet about a drag. The audit log records it, with who did it.
+- **The page's own parts stay:** how many issues are delivered, the bar, and Add issue. The issues take the page's full width, under the description and the properties, so a view has the room it has on Issues.
+- **What every issue here shares is left out** of the columns and the filters: the epic, the kind and the progress. The view Epics isn't offered either.
+- **A view under an epic has an address of its own,** `/<org>/issues/ACME-70/views/<view>`, so a link opens the epic as its sender saw it. A saved view is the same one that Issues shows. With no sort it lists the newest first there, and the epic's order here.
+
 ## An agent leads an epic
 
 The owner's decision of 2026-12-25: an agent assigned an epic can create issues in it, close its issues, and assign them to other agents. This section says how. It builds on [an agent driving an issue](./issue-management.mdx#slices), and ships after it.
@@ -149,7 +195,7 @@ flowchart LR
 - **Epics is a built-in view,** beside All issues, Board and My issues. It filters, groups and sorts as they do. It starts as a table by priority, and its address is `/<org>/issues/views/epics`. The API names it `epics`.
 - **The other lists show issues alone,** and so do the saved views people have today. A filter on the kind brings epics in.
 - **Epic is a property like the others.** It is a column, a card property, a filter and a sort. It is a grouping too, so a board can have a lane for each epic. A bulk change sets it on many issues. Its menu offers the epics still open, and the one the issue is in.
-- **An epic's page lists its issues** by number, as they change, with their status, priority and assignee. The side panel lists them too. An issue leaves an epic from its own Epic property.
+- **An epic's page shows its issues as Issues does,** and [in an order of their own](#an-epics-page-works-as-issues-does). The side panel lists them in that order too. An issue leaves an epic from its own Epic property.
 - **An epic can't be dropped on another epic** on a board grouped by epic, since an epic is in none.
 - **An epic's icon** stands before its identifier in a list, on a card and on its page, and leads the Tag that names an issue's epic.
 
@@ -165,13 +211,19 @@ The Console as built beside each Figma screen, at 1440 wide, light above dark. T
 
 [![The form that creates an epic: the Console beside the Figma screen, light and dark](./epics/new-epic.webp)](./epics/new-epic.webp)
 
-[![An epic's page: its description, its issues with how many are delivered, its relations and its activity: the Console beside the Figma screen, light and dark](./epics/epic.webp)](./epics/epic.webp)
+[![An epic's page: its description, its relations, then its issues across the page with the view bar and how many are delivered, and its activity: the Console beside the Figma screen, light and dark](./epics/epic.webp)](./epics/epic.webp)
 
 [![The epic's Add issue menu: a new issue, or an existing one: the Console beside the Figma screen, light and dark](./epics/add-issue-menu.webp)](./epics/add-issue-menu.webp)
 
 [![The dialog that adds an existing issue to the epic: the Console beside the Figma screen, light and dark](./epics/add-existing-issue.webp)](./epics/add-existing-issue.webp)
 
 [![The page of an epic that holds no issue yet: the Console beside the Figma screen, light and dark](./epics/no-issues.webp)](./epics/no-issues.webp)
+
+[![An issue dragged up the epic's table, with the line where it will land: the Console beside the Figma screen, light and dark](./epics/drag-issue.webp)](./epics/drag-issue.webp)
+
+[![The epic's Sort menu, with Manual while no sort is chosen: the Console beside the Figma screen, light and dark](./epics/sort-menu.webp)](./epics/sort-menu.webp)
+
+[![A card dragged down a column of the epic's board, with the line where it will land: the Console beside the Figma screen, light and dark](./epics/drag-card.webp)](./epics/drag-card.webp)
 
 [![An issue's page: the Tag that names its epic, and the Epic property's menu open: the Console beside the Figma screen, light and dark](./epics/issue-epic-menu.webp)](./epics/issue-epic-menu.webp)
 
@@ -196,21 +248,30 @@ The Console as built beside each Figma screen, at 1440 wide, light above dark. T
 ```mermaid
 erDiagram
   issues ||--o{ issues : "epic_id"
+  issues ||--o| epic_orders : "epic_id"
   issues {
     text kind "issue or epic"
     uuid epic_id "the epic it is in, or none"
     text status_origin "hand, branches or issues"
   }
+  epic_orders {
+    uuid epic_id "the epic"
+    uuid[] issue_ids "its issues in their order"
+  }
 ```
 
-| Operation                       | REST, under `/v1/orgs/{org}`                          | MCP tool       |
-| ------------------------------- | ----------------------------------------------------- | -------------- |
-| Create an epic                  | `POST /issues` with `kind`: `epic`                    | `create_issue` |
-| Move an issue in or out         | `PATCH /issues/{number}` with `epicNumber`, or `null` | `update_issue` |
-| Read an epic with its progress  | `GET /issues/{number}`: `kind`, `progress`            | `get_issue`    |
-| List epics, or an epic's issues | `GET /issues` with a condition on `kind` or on `epic` | `list_issues`  |
+| Operation                         | REST, under `/v1/orgs/{org}`                                              | MCP tool              |
+| --------------------------------- | ------------------------------------------------------------------------- | --------------------- |
+| Create an epic                    | `POST /issues` with `kind`: `epic`                                        | `create_issue`        |
+| Move an issue in or out           | `PATCH /issues/{number}` with `epicNumber`, or `null`                     | `update_issue`        |
+| Read an epic with its progress    | `GET /issues/{number}`: `kind`, `progress`                                | `get_issue`           |
+| List epics                        | `GET /issues` with a condition on `kind`                                  | `list_issues`         |
+| List an epic's issues in order    | `GET /issues?epicNumber={number}` without a sort                          | `list_issues`         |
+| Place an issue in an epic's order | `PUT /issues/{number}/order/{other}` with `beforeNumber` or `afterNumber` | `place_issue_in_epic` |
 
-- **No route and no tool is new.** GraphQL gains the same fields, and `issue.changed` carries the kind and the epic.
+- **GraphQL has the same fields,** the list's `epicNumber` and the mutation `placeIssueInEpic`, and `issue.changed` carries the kind and the epic.
+- **A place is named by a neighbour,** never by a position. A person who doesn't read every issue of the epic then moves one without counting those they can't see. Two people who drag at once each get what they asked for, and neither is refused.
+- **`epicNumber` keeps a list to one epic,** whatever its filter says, as `repository` keeps one to a repository. With a sort, the list is sorted as any other, newest first among equals.
 - **An issue names its epic** as `epic`: its number, identifier, title and status. An epic answers `progress`: `issueCount` and `deliveredCount`. Both are left out when there is nothing to say.
 - **The ETags change with them.** An issue's changes when its epic is renamed or moves, and an epic's when its progress does, though neither changes the version. So a client that waits on either hears of it.
 - **The activity log says what moved an epic** in `cause`: the `issue`, and an `event`, which is `joined`, `left`, `deleted` or `status_changed`.
@@ -243,15 +304,27 @@ For an agent that leads an epic, the code was read and its tests run:
 
 Not known: how well a model leads other agents, and what an epic costs. The Console's screens were run on 2026-12-25 against the API and PostgreSQL 18, light and dark: an epic was created, and issues were added to one, moved between epics from a table cell and by a drag on a board, and taken out.
 
+The epic's page that works as Issues does was run on 2026-12-26, against the API and PostgreSQL 18:
+
+| Claim                                         | Test                                                                                     | Result                                                                                                 |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| An order stays, and is everyone's             | Two people signed in, each with the epic open. Each dragged an issue, then both reloaded | Each saw the other's drag without a reload, and the order held after it                                |
+| A sort never touches the order                | Sort by priority, try to drag, then remove the sort                                      | No row could be dragged while sorted. The order came back as it was left                               |
+| A drag works in groups and on a board         | A drag within a group and toward another one, down a column, and to another column       | It moved within the group and not out of it. On the board it moved, and took the other column's status |
+| A change by someone else doesn't break a drag | The list changed while a row was held                                                    | The drag, its line and the text in the search box stayed                                               |
+
+Not tested in a browser: an epic of hundreds of issues, a touch screen, and someone without `issues.write`, whose rows a test of the code checks can't be dragged.
+
 ## Decisions
 
-| Decision                              | Why                                                                                   | Rejected                                                                               |
-| ------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| The epic is a column on the issue     | An issue has one epic, and lists filter and group on a plain column                   | A relation, as "blocks" is. It allows several epics, and every list would join it      |
-| The status is stored                  | Lists filter and sort on it, as on an issue's                                         | Working it out on each read. Every filter, sort and group would need the epic's issues |
-| An epic has no dates and no health    | 2 of 30 projects had a target date. Health goes in a comment, where it has its reason | Fields for them. They can come later without changing anything here                    |
-| News about an epic is a comment on it | Comments have authors, times, threads and mentions already                            | A separate kind of update                                                              |
-| Lists leave epics out unless asked    | An epic isn't work someone picks up, and it would count the same work twice           | Mixing them in                                                                         |
+| Decision                              | Why                                                                                                                     | Rejected                                                                                    |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| The epic is a column on the issue     | An issue has one epic, and lists filter and group on a plain column                                                     | A relation, as "blocks" is. It allows several epics, and every list would join it           |
+| The status is stored                  | Lists filter and sort on it, as on an issue's                                                                           | Working it out on each read. Every filter, sort and group would need the epic's issues      |
+| An epic has no dates and no health    | 2 of 30 projects had a target date. Health goes in a comment, where it has its reason                                   | Fields for them. They can come later without changing anything here                         |
+| News about an epic is a comment on it | Comments have authors, times, threads and mentions already                                                              | A separate kind of update                                                                   |
+| The order is one row for each epic    | A drag writes one row, and one line of the audit log, however many issues it passes. No issue's version or date changes | A position on each issue. A drag would change the version of issues someone else is editing |
+| Lists leave epics out unless asked    | An epic isn't work someone picks up, and it would count the same work twice                                             | Mixing them in                                                                              |
 
 ## Slices
 
@@ -262,6 +335,6 @@ flowchart LR
   a["1. Epics in the API<br/>kind, epic, status, progress,<br/>filter, group and sort"] --> b["2. Epics in the Console<br/>Figma first: the Epics view,<br/>the epic's page, the Epic property"]
 ```
 
-The first two are built. The third waits for agents that drive an issue.
+The first two are built, and [the epic's page](#an-epics-page-works-as-issues-does) has since taken the features of Issues ([KFIRS-736](https://cobranch.app/kfirs/issues/KFIRS-736)). The third waits for agents that drive an issue.
 
 Cobranch is a Kfirs project, created by Arik Kfir.
