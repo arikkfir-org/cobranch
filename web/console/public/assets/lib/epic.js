@@ -9,7 +9,7 @@ import { plural } from "./format.js";
 import { field, input } from "./forms.js";
 import { icon } from "./icons.js";
 import { changeIssue, createGroups, leafOf, placeLeaves, showGroups, stopGroups } from "./issuegroups.js";
-import { exampleOf, issuePath, otherNumber, progressMeter, progressWords } from "./issues.js";
+import { exampleOf, holdsIssues, issuePath, otherNumber, progressMeter, progressWords } from "./issues.js";
 import { cellOf, issueCell } from "./issuetable.js";
 import { columnWidths, conditionOf, propertyWords } from "./issueviews.js";
 import { closeMenu, popover } from "./menu.js";
@@ -46,7 +46,7 @@ export function epicIssues({ org, can, choices, issue: { number } }, { compact =
     const { count } = t.answer;
     const wanted = new Map();
     const box = count ? leafOf(t, wanted, [], count).box : null;
-    if (!box) t.root.replaceChildren(emptyNote(can));
+    if (!box) t.root.replaceChildren(emptyNote(org));
     else if (!t.root.contains(box)) t.root.replaceChildren(compact ? box : issuesTable(box));
     drawHead();
     await placeLeaves(t, wanted, first);
@@ -58,7 +58,7 @@ export function epicIssues({ org, can, choices, issue: { number } }, { compact =
     const { count } = t.answer;
     head.replaceChildren(h("h2", { class: "card-title" }, "Issues"),
       h("span", { class: "card-meta" }, progress ? progressWords(progress) + " delivered" : count ? plural(count, "issue") : "No issues"),
-      ...(can("issues.write") ? [addIssueButton(page)] : []));
+      ...(holdsIssues(org, "issues.write") ? [addIssueButton(page)] : []));
     meter.hidden = !progress;
     meter.replaceChildren(...(progress ? [progressMeter(progress)] : []));
   }
@@ -74,8 +74,8 @@ const issuesTable = (body) => h("table", { class: "table issues-table" },
   h("colgroup", {}, h("col", {}), epicColumns.map((p) => h("col", { style: "width: " + columnWidths[p] + "px" }))),
   h("thead", {}, h("tr", {}, ["Issue", ...epicColumns.map((p) => propertyWords[p])].map((word) => h("th", {}, word)))), body);
 
-// emptyNote is what the card says of an epic without issues, to a viewer who may do what can answers.
-const emptyNote = (can) => h("p", { class: "card-body card-note" }, can("issues.write")
+// emptyNote is what the card says of an epic without issues, to a viewer who may write some of org's or not.
+const emptyNote = (org) => h("p", { class: "card-body card-note" }, holdsIssues(org, "issues.write")
   ? "No issue yet. Add a new one, or one that exists: the epic then takes its status from its issues, and shows how many are delivered." : "No issue yet.");
 
 // addIssueButton is Add issue, which opens a menu: a new issue in the epic of page, or one that exists.

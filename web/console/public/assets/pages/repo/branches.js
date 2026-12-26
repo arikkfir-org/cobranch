@@ -14,7 +14,7 @@ import { environmentsOf } from "../../lib/environments.js";
 import { commitLink, fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { commitListRow } from "../../lib/history.js";
 import { icon } from "../../lib/icons.js";
-import { branchIssueLinks, issueTag, linkHow } from "../../lib/issues.js";
+import { branchIssueLinks, holdsIssues, issueTag, linkHow } from "../../lib/issues.js";
 import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
 import { candidateAnnotations, candidateWords, ejectedWhy, newestRuns, ordinal, queueNext, queueStanding, shownStatus } from "../../lib/mergequeue.js";
@@ -202,8 +202,8 @@ function addToQueue({ path, fail }, b) {
 }
 
 // branchMeta is the line under b's name: whose head it is and what it would merge, or what it is, when it was created,
-// and the issues it works on, for a viewer who may read issues: the organization's, or the repository's, as a visitor.
-function branchMeta({ org, at, can, orgCan }, b) {
+// and the issues it works on that the viewer reads.
+function branchMeta({ org, at }, b) {
   const author = b.commit && b.commit.author;
   const who = author ? [authorPrincipal(author)] : [];
   const into = [" into ", h("code", {}, b.base)];
@@ -216,7 +216,7 @@ function branchMeta({ org, at, can, orgCan }, b) {
   else if (b.ahead === undefined) what = [...who, " pushed ", head, "; Cobranch is working out what it would merge", ...into];
   else if (!b.ahead) what = ["Nothing to merge: every commit of it is in ", h("code", {}, b.base), " already"];
   else what = [...who, " wants to merge ", plural(b.ahead, "commit"), ...into];
-  const issues = b.issues && (orgCan("issues.read") || can("issues.read")) ? branchIssueLinks(org, b.issues) : null;
+  const issues = b.issues ? branchIssueLinks(org, b.issues) : null;
   return [...what, b.status ? [" · created ", h("span", { title: whenExactly(b.createdAt) }, fromNow(b.createdAt))] : null, issues];
 }
 
@@ -260,7 +260,7 @@ function mergeStatus(ctx, b, tab, required, parts, headRuns) {
 // branch's sentence says what the merge queue does with it next, for a viewer who reads its auto-merge (queued), and
 // one in the queue is titled so.
 function statusReason(ctx, b, tab, queued) {
-  const { at, orgCan } = ctx;
+  const { at } = ctx;
   const s = branchStatuses[b.status];
   const go = (href, label) => h("a", { class: "btn btn-ghost btn-sm", href, "data-nav": href.startsWith("#") ? null : "" }, label);
   if (b.status === "merged") {
@@ -278,7 +278,7 @@ function statusReason(ctx, b, tab, queued) {
   const reviewed = c.kind === "approvals" || (c.kind === "reviewer" && !["not_reviewing", "missing", "cannot_approve"].includes(c.reviewerState));
   const action = reviewed && (tab === "" || tab === "changes") ? go("#reviews", "View reviews")
     : c.kind === "annotation" && tab === "" ? go("#annotations", "View annotations")
-    : c.kind === "issue" && orgCan("issues.write") ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => linkDialog(ctx, b) }, "Link to an issue") : null;
+    : c.kind === "issue" && holdsIssues(ctx.org, "issues.write") ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => linkDialog(ctx, b) }, "Link to an issue") : null;
   const again = { threads: " Resolving the last one checks the branch again.", issue: " A link checks the branch again, without a push." };
   return [s.word + ": " + checkShort(c), [whyNot(at, b), again[c.kind] || " Every push checks the branch again."], action];
 }
@@ -504,14 +504,14 @@ const mayMerge = ({ can }, b) => b.base && b.status !== "merged" && can("repo.me
 // history; Merge now, skipping the queue, for one who may bypass its requirements, whatever b's status; and Archive
 // branch.
 function branchMenu(anchor, ctx, b) {
-  const { at, can, orgCan } = ctx;
+  const { at, can } = ctx;
   const item = (iconName, label, act, danger) => h("button", { class: "menu-item" + (danger ? " menu-item-danger" : ""), type: "button", role: "menuitem", onclick: act },
     icon(iconName), h("span", {}, label));
   const live = b.base && b.status !== "merged";
   const skip = live && b.ahead && can("repo.merge") && can("repo.bypass");
   popover(anchor, "end", (close) => {
     const then = (act) => () => { close(); act(); };
-    return [b.base && orgCan("issues.write") ? item("circle-dot", "Link to an issue", then(() => linkDialog(ctx, b))) : null,
+    return [b.base && holdsIssues(ctx.org, "issues.write") ? item("circle-dot", "Link to an issue", then(() => linkDialog(ctx, b))) : null,
       h("a", { class: "menu-item", href: at.history(b.name), "data-nav": "", role: "menuitem", onclick: close }, icon("history"), h("span", {}, "History")),
       skip ? [h("hr", { class: "menu-divider" }), item("git-merge", "Merge now, skipping the queue", then(() => mergeDialog(ctx, b)))] : null,
       mayArchive(b, can) ? [h("hr", { class: "menu-divider" }), item("archive", "Archive branch", then(() => archiveDialog(ctx, b, () => go(at.branchPage(b.name).slice(base.length - 1)))))] : null];

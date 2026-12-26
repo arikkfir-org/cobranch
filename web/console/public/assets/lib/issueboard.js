@@ -14,7 +14,7 @@ import { since, whenExactly } from "./format.js";
 import { icon, principalAvatar } from "./icons.js";
 import { changeIssue, clickedIssue, createGroups, issueAPIPath, issueOf, keyedIssue, leafOf, markSelection, placeLeaves, putChildren, selectIssue, selectNone,
   showGroups, stopGroups } from "./issuegroups.js";
-import { blockedByMark, branchHref, duplicateDialog, epicIcon, issueKeyLink, issuePath, labelTag, progressMeter, progressWords, propertyIcon } from "./issues.js";
+import { blockedByMark, branchHref, duplicateDialog, epicIcon, issueKeyLink, issuePath, labelTag, moveDialog, progressMeter, progressWords, propertyIcon } from "./issues.js";
 import { groupLeading } from "./issuetable.js";
 import { boardOf, groupWord, issueEstimates, issuePriorities, movedCounts, movedIssue, movedPlace, propertyWords } from "./issueviews.js";
 import { go } from "./router.js";
@@ -93,7 +93,7 @@ export function issueCard(t, i, saving = false) {
     saving ? icon("loader-circle", "Saving") : null, shows("assignee") && i.assignee ? principalAvatar(i.assignee) : null].filter(Boolean);
   const properties = t.shown.properties.filter(shows).map((p) => cardProperty(t, i, p)).filter(Boolean);
   const branches = shows("branches") ? i.branches : [];
-  return h("article", { class: "issue-card", "data-number": String(i.number), tabindex: "-1", draggable: t.can("issues.write") && !saving ? "true" : null,
+  return h("article", { class: "issue-card", "data-number": String(i.number), tabindex: "-1", draggable: t.can("issues.write", i) && !saving ? "true" : null,
     "aria-busy": saving ? "true" : null },
   head.length ? h("div", { class: "issue-card-head" }, head) : null,
   h("span", { class: "issue-card-title" }, subjectLine(i.title)),
@@ -160,12 +160,12 @@ function showOver(t, box) {
 }
 
 // droppedOn is the cell a drag's event is over, and what dropping the card there changes (movedIssue), or null when the
-// drop would change nothing.
+// drop would change nothing, or move the issue to a repository where the viewer doesn't hold issues.write.
 function droppedOn(t, e) {
   const box = t.drag && e.target.closest?.(".board-cell");
   const leaf = box && t.targets.get(box);
   const move = leaf && movedIssue(t.drag.issue, t.shown.groupBy, t.drag.leaf.place, leaf.place);
-  return move ? { leaf, move } : null;
+  return move && t.can("issues.write", move.issue) ? { leaf, move } : null;
 }
 
 // dragOver lets the card drop on the cell under it, and shows that cell as its target.
@@ -177,15 +177,18 @@ function dragOver(t, e) {
   e.dataTransfer.dropEffect = "move";
 }
 
-// drop moves the card to the cell it is dropped on.
+// drop moves the card to the cell it is dropped on, once the viewer agreed to move its issue to another repository
+// (moveDialog).
 function drop(t, e) {
   const target = droppedOn(t, e);
   if (!target) return;
   e.preventDefault();
   const { leaf, issue } = t.drag;
   endDrag(t);
-  if (target.move.patch.status === "duplicate") markDuplicate(t, issue, target.move.patch);
-  else moveCard(t, issue, leaf, target.leaf, target.move);
+  const { patch } = target.move;
+  const move = () => { if (patch.status === "duplicate") markDuplicate(t, issue, patch); else moveCard(t, issue, leaf, target.leaf, target.move); };
+  if (!patch.repositoryID) return move();
+  moveDialog({ issue, repository: t.choices.repositories.find((r) => r.id === patch.repositoryID), move });
 }
 
 // markDuplicate asks which issue a card dropped on Duplicate duplicates, then gives its issue what else patch changes:

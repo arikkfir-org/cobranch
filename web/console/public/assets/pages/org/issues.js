@@ -8,7 +8,7 @@ import { banner, failure, field, input, selectBox, textarea } from "../../lib/fo
 import { icon } from "../../lib/icons.js";
 import { assignToAgent, branchesCard, descriptionField, descriptionHelp, descriptionView, issueActivity, issueContext, issueFacts, issueHeader, noDescription,
   readIssue, relationsCard, subjectHelp } from "../../lib/issue.js";
-import { issueChoices, issuePath, issuesPath, issueStatuses, labelTag, labelTones, openFilter, sidebarIssueOrder, sidebarIssuePaths } from "../../lib/issues.js";
+import { holdsIssues, issueCan, issueChoices, issuePath, issuesPath, issueStatuses, labelTag, labelTones, openFilter, sidebarIssueOrder, sidebarIssuePaths } from "../../lib/issues.js";
 import { conditionOf, epicName, filterParams } from "../../lib/issueviews.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
@@ -42,9 +42,9 @@ function viewItems(org, views) {
   return ordered.map((v) => ({ key: "view-" + v.id, label: v.builtIn && v.id === "all" ? "All issues" : v.builtIn && v.id === "mine" ? "My issues" : v.name,
     href: base + viewHref(org, null, v.id).slice(1), icon: v.builtIn ? viewIcons[v.id] : "pin", exact: true }));
 }
-// allowed opens the list and the labels to a viewer with issues.read at the organization, and an issue's page to anyone
-// else too: a visitor reads the issues of the repositories it makes public, one by one, and the API answers no other.
-export const allowed = (can, sub) => can("issues.read") || (!!sub && sub !== "new" && sub !== "labels" && sub !== "views");
+// allowed opens the list and the labels to a member with issues.read at the organization or on any of its repositories,
+// and an issue's page to anyone else too: a visitor reads the issues of the repositories it makes public, one by one, and the API answers no other.
+export const allowed = (can, sub, org) => (!visiting(org) && holdsIssues(org, "issues.read")) || (!!sub && sub !== "new" && sub !== "labels" && sub !== "views");
 // crumbs names the list, its labels, its form or an issue; a visitor's issue alone, until its page names its repository's
 // issues before it (visitorCrumbs), since a visitor has no list of the organization's.
 export const crumbs = ({ org, sub }) => sub === "labels" ? [{ label: "Labels" }] : visiting(org) ? [{ label: sub }] : [{ label: "Issues", href: base + org.slug + "/issues" },
@@ -53,25 +53,31 @@ export const crumbs = ({ org, sub }) => sub === "labels" ? [{ label: "Labels" }]
 const visitorCrumbs = (org, issue) => recrumb([{ label: org.name, href: base + org.slug },
   ...(issue.repository ? [{ label: issue.repository.slug, href: base + org.slug + "/" + issue.repository.slug },
     { label: "Issues", href: base + org.slug + "/" + issue.repository.slug + "/issues" }] : []), { label: issue.identifier }]);
-// visitorsSeeSubject says that a visitor reads an issue's comments on its page; subject is that conversation.
+// visitorsSeeSubject says that a visitor reads an issue's comments on its page; subject is that conversation, where what
+// the viewer may do follows the issue's repository, unless they may do everything at the organization, or only read.
 export const visitorsSeeSubject = true;
 export const subject = ({ org, can, sub }) => {
   const number = sub && /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(sub);
-  return number ? issueSubject(org, Number(number[1]), sub, can) : null;
+  if (!number) return null;
+  const subjectFor = (canHere) => issueSubject(org, Number(number[1]), sub, canHere);
+  if (visiting(org) || can("issues.manage") || !holdsIssues(org, "issues.write")) return subjectFor(can);
+  const root = "/orgs/" + org.slug;
+  return Promise.all([api("GET", root + "/issues/" + number[1]), api("GET", root + "/repos")])
+    .then(([issue, { repositories }]) => subjectFor((p) => issueCan(can, repositories)(p, issue)));
 };
 
 // newKind is the kind of what the New issue form creates, as its address says.
 const newKind = () => (new URLSearchParams(location.search).get("kind") === "epic" ? "epic" : "issue");
 
-// heading is the issues' Page header, with New issue, or New epic over the view Epics, for a viewer with issues.write,
-// over the view the page shows; New issue's, New epic's and Labels'; and none on an issue's page, which heads itself.
-export const heading = ({ org, can, sub, rest }) => {
+// heading is the issues' Page header, with New issue, or New epic over the view Epics, for a viewer with issues.write
+// on any repository, over the view the page shows; New issue's, New epic's and Labels'; and none on an issue's page, which heads itself.
+export const heading = ({ org, sub, rest }) => {
   if (sub === "new" && newKind() === "epic") return pageHeading({ title: "New epic", description: "Say what the work is for, and when it is done. Its issues say how, one by one." });
   if (sub === "new") return pageHeading({ title: "New issue", description: "Say what should change and why. Assign it to an agent to have it start." });
   if (sub === "labels") return pageHeading({ title: "Labels", description: org.name + "'s labels, shared by every repository's issues. A label an issue names that doesn't exist yet is created here.", actions: [] });
   if (sub && sub !== "views") return null;
   return pageHeading({ title: "Issues", description: "What " + org.name + " has decided to do, across its repositories. Assign an issue to an agent and it opens a branch and a task.",
-    actions: can("issues.write") ? [newIssueButton(org, sub === "views" && rest?.[0] === "epics" ? "epic" : "issue")] : [] });
+    actions: holdsIssues(org, "issues.write") ? [newIssueButton(org, sub === "views" && rest?.[0] === "epics" ? "epic" : "issue")] : [] });
 };
 export default ({ org, main, can, sub, rest, head }) => showIssues(org, main, can, sub, rest, head);
 
@@ -88,24 +94,25 @@ const labelColors = { gray: "Gray", blue: "Blue", green: "Green", yellow: "Yello
 // showIssues is the Issues page's: a view of the issues, the form that creates one, the labels, or an issue's page,
 // by what follows issues/. Its address alone shows view All issues, and views/<id> another.
 async function showIssues(org, main, can, sub, rest, head) {
-  if (sub === "new" && can("issues.write")) return showNewIssue(org, main, can);
+  if (sub === "new" && holdsIssues(org, "issues.write")) return showNewIssue(org, main, can);
   if (sub === "labels") return showLabels(org, main, can, head);
   if (sub === "views" && rest?.[0]) return main.replaceChildren(...await issuesView({ org, can, viewID: rest[0] }));
   if (sub && sub !== "new" && sub !== "views") return showIssue(org, main, can, sub);
   main.replaceChildren(...await issuesView({ org, can }));
 }
 
-// showNewIssue is the form that creates an issue, or an epic (newKind): the repository it is about, the epic it is in, for
-// an issue, its title and description, whom it is assigned to and its labels, by name, those the organization lacks made
+// showNewIssue is the form that creates an issue, or an epic (newKind): the repository it belongs to, one where the
+// viewer holds issues.write, the epic it is in, for an issue, its title and description, whom it is assigned to and its labels, by name, those the organization lacks made
 // first for a viewer with issues.manage.
 async function showNewIssue(org, main, can) {
   const { members, agents, repositories, labels, epics } = await issueChoices(org);
   const kind = newKind();
   const error = failure();
-  // A repository's Issues tab asks for one about it.
-  const about = new URLSearchParams(location.search).get("repository");
-  const repository = h("select", { name: "repositoryID" }, h("option", { value: "" }, "No repository"),
-    repositories.map((r) => h("option", { value: r.id, selected: r.id === about }, r.slug)));
+  const writable = repositories.filter((r) => issueCan(can, repositories)("issues.write", { repository: r }));
+  // A repository's Issues tab asks for one in it.
+  const asked = writable.length === 1 ? writable[0].id : new URLSearchParams(location.search).get("repository");
+  const repository = h("select", { name: "repositoryID", required: true }, h("option", { value: "" }, "Choose a repository"),
+    writable.map((r) => h("option", { value: r.id, selected: r.id === asked }, r.slug)));
   // An epic's Add issue asks for one in it.
   const inEpic = new URLSearchParams(location.search).get("epic");
   const epic = kind === "epic" ? null : h("select", { name: "epicNumber" }, h("option", { value: "" }, "No epic"),
@@ -133,7 +140,7 @@ async function showNewIssue(org, main, can) {
     try {
       const labelIDs = await labelsNamed(org, labels, labelsInput.value, can("issues.manage"));
       const i = await api("POST", "/orgs/" + org.slug + "/issues", { kind, epicNumber: Number(epic?.value) || undefined, title: title.value, description: description.value,
-        assigneeID: assignee.value || undefined, repositoryID: repository.value || undefined, labelIDs });
+        assigneeID: assignee.value || undefined, repositoryID: repository.value, labelIDs });
       go(issuePath(org, i));
     } catch (err) {
       error.fail(err);
@@ -141,12 +148,13 @@ async function showNewIssue(org, main, can) {
     }
   } },
   h("div", { class: "card-body" },
-    field("Repository", selectBox(repository), kind === "epic" ? "Optional. An epic about a public repository is public, as an issue is; one about no repository is the organization's."
-      : "Optional. With a repository, its branch opens there; without one, the issue is the organization's."),
+    field("Repository", selectBox(repository), kind === "epic" ? "Whoever may read this repository’s issues reads this epic. Its issues can be in any repository."
+      : "Whoever may read this repository’s issues reads this one. Its branches can be in any repository."),
     epic ? field("Epic", selectBox(epic), "Optional. The larger piece of work this issue is part of.") : null,
     field("Subject line", title, subjectHelp),
     descriptionField(org, description, "new", descriptionHelp + (kind === "epic" ? "" : " Evidence and \"Done when\" help an agent act on it.")),
-    field("Assignee", selectBox(assignee), kind === "epic" ? "Who leads it: nobody yet, a member" + (assign ? ", or an agent." : ".") : assign ? "Nobody yet, a member, or an agent, which starts on it." : "Nobody yet, or a member."),
+    field("Assignee", selectBox(assignee), (kind === "epic" ? "Who leads it: nobody yet, or a member" + (assign ? " or an agent" : "") + " who may read it."
+      : "Nobody yet, or a member" + (assign ? " or an agent" : "") + " who may read the issue." + (assign ? " An agent starts on it." : ""))),
     field("Labels", labelsInput, can("issues.manage") ? "Comma-separated; new ones are created." : "Comma-separated, of the organization's labels.")),
   h("footer", { class: "card-footer" }, h("a", { class: "btn", href: base + org.slug + "/issues" + (kind === "epic" ? "/views/epics" : ""), "data-nav": "" }, "Cancel"), create)));
   title.focus();
@@ -170,7 +178,7 @@ async function labelsNamed(org, labels, text, manage) {
 
 // showIssue is an issue's page: its key, status and title over its rendered description, its relations to other
 // issues, the branches linked to it and its activity, oldest first, without its comments, which the conversation pane
-// holds; beside them, its properties, each changed from its menu for a viewer with issues.write, from the version the
+// holds; beside them, its properties, each changed from its menu for a viewer with issues.write on it, from the version the
 // page shows, and Assign to an agent. An epic's page shows its issues (lib/epic.js) in place of branches and of Assign to an
 // agent; epicCard is the card that shows them already, when the page draws itself again. It opens the issue by the
 // number its identifier ends in, so a link made before the organization changed its key still opens it. It follows the
@@ -195,11 +203,11 @@ async function showIssue(org, main, can, identifier, notice, epicCard = null) {
   else remember(org, "issues", issueItem(org, issue));
   const error = failure();
   const again = (message) => showIssue(org, main, can, issue.identifier, message, card);
-  const page = issueContext(read, { org, can, choices, fail: error.fail, refresh: again, onDelete: () => go("/" + org.slug + "/issues") });
+  const page = issueContext(read, { org, can: issueCan(can, choices.repositories), choices, fail: error.fail, refresh: again, onDelete: () => go("/" + org.slug + "/issues") });
   const card = issue.kind === "epic" ? epicCard || epicIssues(page) : null;
   await card?.show(page);
   main.replaceChildren(notice ? banner("warning", null, notice) : "", error.el, h("div", { class: "issue-columns" },
-    h("div", { class: "issue-main" }, issueHeader(page), descriptionView(org, issue, noDescription(can)),
+    h("div", { class: "issue-main" }, issueHeader(page), descriptionView(org, issue, noDescription(page.can)),
       card?.el, relationsCard(page, read.relations), card ? null : branchesCard(org, issue, read.branches), issueActivity(issue, read.events)),
     h("aside", { class: "issue-side" }, h("section", { class: "card" }, h("div", { class: "facts" }, issueFacts(page))),
       assignToAgent(page))));
