@@ -5,7 +5,7 @@ description: An agent working a task gets every tool of Cobranch's MCP server, a
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-26" variant="success" />. Its first two [slices](#slices) are built · Extends [agents](./agents.mdx) and [the MCP server](./mcp-server.mdx) · [KFIRS-744](https://cobranch.app/kfirs/issues/KFIRS-744)
+<Badge text="Agreed 2026-12-26" variant="success" />. Its three [slices](#slices) are built · Extends [agents](./agents.mdx) and [the MCP server](./mcp-server.mdx) · [KFIRS-744](https://cobranch.app/kfirs/issues/KFIRS-744)
 
 Claude, connected from outside, can do everything in Cobranch through its MCP server. An agent that works a task inside Cobranch couldn't. It had a few tools written by hand, and the MCP server refused its token. This design gives it the same server.
 
@@ -157,7 +157,9 @@ Slice 2 ran on the same installation, the real harness and servers with a model 
 | The two tools are small             | True. Both take 7.4 KB, about 1,900 tokens a turn, in place of 324 KB                                        |
 | A pod's death files no second issue | True. Its pod was killed after the server filed the issue. The next one told the model, and one issue exists |
 
-Not tested yet: how well a real model picks from the names. Slice 3 waits for that.
+A real model finds its way by the names. On cobranch.app, on 2026-12-26, an agent on DeepSeek Flash was asked in a branch's chat which open issues were about agents. It asked what `get_issue` and `list_issues` take, then called them, the second with a filter on status and text, and none of its four calls was refused.
+
+That agent still had the six tools of its own, and used `branches` for branches, since its prompt named it. The prompt now names the server's tools in their place.
 
 ## Decisions
 
@@ -172,6 +174,6 @@ Not tested yet: how well a real model picks from the names. Slice 3 waits for th
 
 1. A review's token only reads, submits its review, comments and replies, and no agent makes an API key. **Built.**
 2. The agent gets the server's tools, beside those it has. **Built.**
-3. The six tools written by hand go, once agents work well without them.
+3. The six tools written by hand go. **Built.**
 
 Cobranch is a Kfirs project, created by Arik Kfir.

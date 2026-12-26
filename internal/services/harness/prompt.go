@@ -79,7 +79,7 @@ func (r *run) where() string {
 
 // PromptedTools are the tool server's tools that the system prompt names, for the tests that hold the two together.
 var PromptedTools = []string{"list_tasks", "create_repository_artifact", "create_organization_artifact", "add_artifact_version",
-	"get_artifact_version", "set_branch_description", "get_branch", "get_commit", "get_archived_branch", "list_branch_threads",
+	"get_artifact", "get_artifact_version", "set_branch_description", "get_branch", "get_commit", "get_archived_branch", "list_branch_threads",
 	"list_archived_branch_threads"}
 
 // serverToolUses tells the model when to reach for the tool server's tools.
@@ -94,11 +94,12 @@ func (r *run) serverToolUses() string {
 	}
 	if !r.kit.Quiet {
 		create := "create_organization_artifact"
-		if inRepo {
+		if onIssue := chat.IssueNumber != 0; inRepo && !onIssue {
 			create = "create_repository_artifact"
 		}
 		out += " When someone asks for a document, a diagram, a report or a page, write it as an artifact with " + create + ", rather than in " +
-			"a message or a commit. Revise one with add_artifact_version, after get_artifact_version."
+			"a message or a commit. Revise one with add_artifact_version, after get_artifact, whose etag it takes, and get_artifact_version, " +
+			"which has its body."
 		if talks {
 			out += " Give its ID to post_message, which shows it to who follows you."
 		}

@@ -67,7 +67,7 @@ What an agent produces today is a commit or a chat message, so a document, a dia
 
 <Sequence
   id="fig-generate"
-  title="Generating one: the task creates it, the harness posts the card"
+  title="Generating one: the task creates it, then posts its card"
   label="A person asks an agent in a conversation; Ask starts a task. The model calls the MCP server’s create_repository_artifact, or create_organization_artifact in an issue’s or the organization’s conversation, with a title, a kind, a format and the body. The harness passes the call on with the task’s token. For an attached artifact the API checks artifacts.create on the repository for the agent and for the task’s assigner, then writes the artifact, its first version and its grants in one transaction: owned by the assigner, who holds Artifact owner, with Artifact editor to the agent, and both audiences none. The model then posts a message that names the artifact into the task’s thread, a card which the pane shows; the person opens it"
   number
   actors={[
