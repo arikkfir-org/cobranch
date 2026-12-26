@@ -149,4 +149,4 @@ traces, set `telemetry.traces.endpoint` to your OpenTelemetry Collector's or a v
 
 ## Contributing
 
-Cobranch follows the organization's house rules (<https://docs.dev.kfirs.com/CONTRIBUTING.md>) and its own [`CLAUDE.md`](CLAUDE.md): a Linear issue for every change, branches through the merge queue, and a design document for every meaningful unit of work.
+Cobranch follows the organization's house rules (<https://docs.dev.kfirs.com/CONTRIBUTING.md>) and its own [`CLAUDE.md`](CLAUDE.md): an issue of `kfirs` on cobranch.app for every change, branches through the merge queue, and a design document for every meaningful unit of work.

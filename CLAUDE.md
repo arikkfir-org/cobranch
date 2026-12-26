@@ -36,10 +36,9 @@
 
 - The house rules apply (https://docs.dev.kfirs.com/CONTRIBUTING.md); this file comes on top of them and wins where
   they conflict.
-- Work is tracked in Linear's Cobranch project (https://linear.app/arikkfir/project/cobranch-56ee907dd1af). Large tasks
-  run as Linear projects (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Projects"): suggest one to your person and create
-  it once they agree; one issue per slice, however many pull requests it takes; slices preferably self-contained and
-  deployable on their own; keep the project's status current, with an update at each milestone or significant change.
+- Issues live on cobranch.app, in organization `kfirs`, key `KFIRS`, and Cobranch's are in epic KFIRS-712
+  (https://cobranch.app/kfirs/issues/KFIRS-712). A larger task is an epic of its own
+  (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Issues").
 - The repository lives on cobranch.app, as `kfirs/cobranch`; GitHub's `arikkfir-org/cobranch` is a read-only mirror:
   never push to it. `/cobranch.yaml` declares its jobs and delivery, and a job's container names its command or runs
   a script file of `ci/` rather than an inline script of more than a few lines.
