@@ -91,6 +91,8 @@ type services struct {
 	// the installation's; nil and empty name none.
 	consoleURL *url.URL
 	gitSSHURL  string
+	// restURL is where the REST API answers, which it names as upload passwords' address; nil makes none.
+	restURL *url.URL
 }
 
 func console(u config.URLs) config.URL    { return u.Console }
@@ -101,7 +103,7 @@ var (
 	restServer = api{workload: "rest-server", pattern: "/", pages: console, follows: true, servesLogs: true, handler: func(version, _ string, s services) http.Handler {
 		return rest.NewHandler(version, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.mirrors, s.publication,
 			s.artifacts, s.overview, rest.WithIDTokens(s.idTokens), rest.WithWebhooks(s.webhooks),
-			rest.WithReviewers(s.reviewers), rest.WithGitURL(s.gitURL), rest.WithConsoleURL(s.consoleURL), rest.WithGitSSHURL(s.gitSSHURL))
+			rest.WithReviewers(s.reviewers), rest.WithGitURL(s.gitURL), rest.WithConsoleURL(s.consoleURL), rest.WithGitSSHURL(s.gitSSHURL), rest.WithRESTURL(s.restURL))
 	}}
 	// graphqlServer serves GraphQL at the root path alone. Like every workload, it serves as if it were alone: the
 	// operator mounts it at a host or at a path prefix that the route strips.
@@ -213,7 +215,7 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 		WithChecks(publicationService),
 		repositories: repos.NewService(postgres.NewRepoStore(pool), authorizer).WithLimits(quotas).WithNotifier(changeHub).WithChecks(publicationService).
 			WithGitCredentials(authService), code: codeService,
-		issues:      issues.NewService(postgres.NewIssueStore(pool), renderer, authorizer).WithAgents(agentService, agentStore).WithNotifier(changeHub).WithFiles(artifactService),
+		issues:      issues.NewService(postgres.NewIssueStore(pool), renderer, authorizer).WithAgents(agentService, agentStore).WithNotifier(changeHub).WithFiles(artifactService).WithFileUploads(authService),
 		chats:       chats.NewService(postgres.NewChatStore(pool), chatHub, renderer, authorizer).WithLines(codeService).WithAgents(agentService, agentStore).WithConsoleURL(publicURL(cfg.Console)),
 		agents:      agentService,
 		secrets:     secrets.NewService(postgres.NewSecretStore(pool), authorizer, box).WithNotifier(changeHub),
@@ -224,7 +226,7 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 		artifacts:   artifactService.WithNotifier(changeHub),
 		overview:    overview.NewService(postgres.NewOverviewStore(pool), authorizer).WithNotifier(changeHub),
 		idTokens:    idTokens, administration: administration, gitURL: cfg.GitURL.URL,
-		consoleURL: cfg.Console.URL, gitSSHURL: cfg.GitSSHURL}, closeStore, nil
+		consoleURL: cfg.Console.URL, gitSSHURL: cfg.GitSSHURL, restURL: cfg.REST.URL}, closeStore, nil
 }
 
 // hubs are the hubs of the chats' followers, of the followers of people's organizations and of the followers of the

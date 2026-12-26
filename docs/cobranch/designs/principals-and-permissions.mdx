@@ -327,6 +327,14 @@ A Git credential, `cbg_…`, is a password for one repository's Git over HTTPS t
 - **An hour, never renewed:** it ends an hour after it was made, or when the credential that made it does if sooner; a client asks for another. One caller holds at most 20 that haven't ended for a repository, and gets `429` past them.
 - **Kept like the others:** shown once, stored as its hash, audited without it, closed to visitors, and deleted by the hourly maintenance job once it has ended. It is not a personal token: it isn't listed among the caller's tokens and has none of their limits.
 
+### Upload passwords
+
+An upload password, `cbu_…`, adds one file to one issue ([files on issues](./issue-files.mdx#agents-and-scripts)). It is a Git credential's sibling: any caller who may write the issue asks for one, `POST /v1/orgs/{org}/issues/{number}/file-uploads`, it acts as them through the credential that made it, ends when that does, or after an hour, and is kept the same way. Three things differ:
+
+- **It works once.** The upload that uses it deletes it, whether or not the file arrives whole.
+- **What it adds is settled when it is made:** the issue, the file's name and whether the issue's readers may open it. The upload sends the bytes alone.
+- **It travels in the header `Cobranch-Upload-Password`,** and only `POST /v1/file-uploads` takes it. Another credential on that request changes nothing.
+
 ### OAuth apps
 
 Cobranch is an OAuth authorization server. Decided on 2026-10-27: an app belongs to the organization that registers it and acts only there, as itself with client credentials, or for a consenting member through the authorization code flow with PKCE.
@@ -651,6 +659,7 @@ Decided on 2026-10-27: sensible defaults, each an installation setting. The hour
 | API key secret                                  | 1 year by default, or none                                                  |
 | SSH key, signing key                            | None; its user removes it                                                   |
 | Git credential                                  | 1 hour, or less when the credential that made it ends sooner; never renewed |
+| Upload password                                 | 1 hour, or less when the credential that made it ends sooner; one use       |
 
 ## Data model
 

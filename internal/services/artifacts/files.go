@@ -65,6 +65,34 @@ type Upload struct {
 	Size int64
 }
 
+// CheckFile refuses, as StoreFile will, a file named name that v may not add to the organization, whatever its bytes.
+func (s *Service) CheckFile(ctx context.Context, v Viewer, orgID uuid.UUID, name string) (err error) {
+	ctx, span := tracer.Start(ctx, "artifacts.Service.CheckFile", trace.WithAttributes(orgAttr(orgID)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	_, err = s.checkFile(ctx, v, orgID, strings.TrimSpace(name), 1)
+	return err
+}
+
+// checkFile refuses a file of size bytes named name that v may not add to the organization, or that it has no room for
+// now, and answers the organization's limits.
+func (s *Service) checkFile(ctx context.Context, v Viewer, orgID uuid.UUID, name string, size int64) (limits.Limits, error) {
+	switch {
+	case s.files == nil:
+		return limits.Limits{}, ErrFilesUnavailable
+	case !holdsArtifacts(v.Kind):
+		return limits.Limits{}, fmt.Errorf("%w: a job or a target makes no artifact", auth.ErrForbidden)
+	}
+	if err := validateRow(Changes{Title: name, RepositoryAccess: ReachNone, OrganizationAccess: ReachNone, PublicAccess: ReachNone}); err != nil {
+		return limits.Limits{}, err
+	}
+	l, err := s.organizationLimits(ctx, orgID)
+	if err != nil {
+		return limits.Limits{}, err
+	}
+	return l, s.fits(ctx, orgID, l, size)
+}
+
 // StoreFile stores up's bytes for v, and answers the artifact to write for them, attached to no repository, with its
 // maker's roles as Create gives them, and the most bytes the organization's artifacts may take. It checks no
 // permission: its caller, who writes the artifact in a transaction of its own, checks what adding the file takes. The
@@ -75,20 +103,8 @@ func (s *Service) StoreFile(ctx context.Context, v Viewer, orgID uuid.UUID, up U
 	defer span.End()
 	defer func() { record(span, err) }()
 	up.Name = strings.TrimSpace(up.Name)
-	switch {
-	case s.files == nil:
-		return NewArtifact{}, 0, ErrFilesUnavailable
-	case !holdsArtifacts(v.Kind):
-		return NewArtifact{}, 0, fmt.Errorf("%w: a job or a target makes no artifact", auth.ErrForbidden)
-	}
-	if err := validateRow(Changes{Title: up.Name, RepositoryAccess: ReachNone, OrganizationAccess: ReachNone, PublicAccess: ReachNone}); err != nil {
-		return NewArtifact{}, 0, err
-	}
-	l, err := s.organizationLimits(ctx, orgID)
+	l, err := s.checkFile(ctx, v, orgID, up.Name, max(up.Size, 1))
 	if err != nil {
-		return NewArtifact{}, 0, err
-	}
-	if err := s.fits(ctx, orgID, l, max(up.Size, 1)); err != nil {
 		return NewArtifact{}, 0, err
 	}
 	select {

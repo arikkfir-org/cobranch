@@ -73,7 +73,9 @@ type Store struct {
 	OAuthRows OAuth
 	// GitCredentials are the Git credentials by hash.
 	GitCredentials map[string]auth.GitCredential
-	Fail           error
+	// FileUploads are the upload passwords by hash.
+	FileUploads map[string]auth.FileUpload
+	Fail        error
 }
 
 // Task is an agent's task as task tokens see it: what it grants, its agent, and whether it ended.

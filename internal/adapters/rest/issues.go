@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"github.com/oapi-codegen/nullable"
 
 	"cobranch.dev/internal/services/artifacts"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/issues"
 )
 
@@ -52,6 +54,8 @@ type Issues interface {
 	FollowArtifacts(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.AttachedArtifact, error)
 	Attach(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, artifactID uuid.UUID, openToReaders *bool) (issues.AttachedArtifact, error)
 	AddFile(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, up artifacts.Upload, openToReaders *bool) (issues.AttachedArtifact, error)
+	CreateFileUpload(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, fileName string, openToReaders *bool) (auth.FileUpload, string, error)
+	UploadFile(ctx context.Context, password string, body io.Reader, size int64) (issues.AttachedArtifact, string, error)
 	SetArtifactOpen(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, artifactID uuid.UUID, version int64, openToReaders *bool) (issues.AttachedArtifact, error)
 	Detach(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, artifactID uuid.UUID, version int64) error
 }

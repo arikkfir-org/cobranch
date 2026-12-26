@@ -14,7 +14,8 @@ import (
 // gitCredentialOf is a Git credential of principalID's for repo of orgID made at, through a personal token.
 func gitCredentialOf(orgID, repoID, principalID uuid.UUID, at time.Time) auth.GitCredential {
 	return auth.GitCredential{GitGrant: auth.GitGrant{ID: uuid.New(), OrgID: orgID, RepoID: repoID, Access: auth.GitWrite, ExpiresAt: at.Add(time.Hour)},
-		PrincipalID: principalID, Hint: "abcd", CreatedAt: at, ParentKind: auth.CredentialPersonalToken, ParentHash: auth.Hash("parent")}
+		PrincipalID: principalID, Hint: "abcd", CreatedAt: at,
+		ParentCredential: auth.ParentCredential{ParentKind: auth.CredentialPersonalToken, ParentHash: auth.Hash("parent")}}
 }
 
 func TestAuthStoreGitCredentials(t *testing.T) {

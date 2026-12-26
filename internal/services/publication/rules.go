@@ -18,7 +18,8 @@ type Rule struct {
 
 // cobranchPrefixes are the prefixes of Cobranch's own secrets, which carry a checksum (auth.NewSecret).
 var cobranchPrefixes = []string{auth.PrefixSession, auth.PrefixAPIKey, auth.PrefixPersonalToken, auth.PrefixRunToken, auth.PrefixTaskToken,
-	auth.PrefixDeliveryToken, auth.PrefixOAuthAccess, auth.PrefixOAuthRefresh, auth.PrefixWebhookSecret, auth.PrefixGitCredential}
+	auth.PrefixDeliveryToken, auth.PrefixOAuthAccess, auth.PrefixOAuthRefresh, auth.PrefixWebhookSecret, auth.PrefixGitCredential,
+	auth.PrefixFileUpload}
 
 // validCobranchSecret reports whether match is one of Cobranch's own secrets, its checksum included.
 func validCobranchSecret(match string) bool {

@@ -327,6 +327,21 @@ type EnvironmentRelease struct {
 	SourceVersion    string
 }
 
+type FileUpload struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	IssueID       uuid.UUID
+	RequestedBy   uuid.UUID
+	FileName      string
+	OpenToReaders bool
+	PasswordHash  []byte
+	ParentKind    string
+	ParentHash    []byte
+	OAuthGrantID  *uuid.UUID
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+}
+
 type GitCredential struct {
 	ID           uuid.UUID
 	OrgID        uuid.UUID

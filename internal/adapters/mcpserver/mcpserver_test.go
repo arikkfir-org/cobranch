@@ -432,6 +432,7 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 		{tool: "list_branch_issues", wantRequired: []string{"branch", "org", "repo"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true,
 			wantAnswered: "issues"},
 		{tool: "attach_issue_artifact", wantRequired: []string{"artifactID", "number", "openToReaders", "org"}, wantAnswered: "readable"},
+		{tool: "create_issue_file_upload", wantRequired: []string{"name", "number", "openToReaders", "org"}, wantAnswered: "password"},
 		{tool: "update_issue_artifact", wantRequired: []string{"artifactID", "ifMatch", "number", "org"}, wantOptional: []string{"openToReaders"}, wantAnswered: "version"},
 		{tool: "create_label", wantRequired: []string{"name", "org"}, wantOptional: []string{"color", "description"}, wantAnswered: "issues"},
 	}

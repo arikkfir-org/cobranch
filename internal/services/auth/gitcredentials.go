@@ -66,8 +66,17 @@ func (a GitAccess) Permissions() []string {
 	return []string{"repo.read"}
 }
 
-// GitParentSession is the kind a Git credential names for the session that made it; no Credential is of it.
+// GitParentSession is the kind a ParentCredential names for a session; no Credential is of it.
 const GitParentSession CredentialKind = "session"
+
+// ParentCredential is the credential that made another, a Git credential or an upload password, which acts through it
+// and so only while it does: of ParentKind, by its secret's hash (ParentHash), or for an app's access token, by the
+// app's grant (OAuthGrantID), whose access tokens come and go while the grant lasts.
+type ParentCredential struct {
+	ParentKind   CredentialKind
+	ParentHash   []byte
+	OAuthGrantID uuid.UUID
+}
 
 // GitGrant is what a Git credential lets a request do: Git on repository RepoID of organization OrgID, read or read and
 // write, until ExpiresAt. A request that comes with one acts as the credential that made it, its Authentication's
@@ -79,17 +88,13 @@ type GitGrant struct {
 }
 
 // GitCredential is a Git credential as the store keeps it: its grant, whom it acts as, the last four characters of its
-// secret, when it was made, and the credential that made it, which must still act for it to: of ParentKind, by its
-// secret's hash (ParentHash), or for an app's access token, by the app's grant (OAuthGrantID), whose access tokens come
-// and go while the grant lasts.
+// secret, when it was made, and the credential that made it.
 type GitCredential struct {
 	GitGrant
-	PrincipalID  uuid.UUID
-	Hint         string
-	CreatedAt    time.Time
-	ParentKind   CredentialKind
-	ParentHash   []byte
-	OAuthGrantID uuid.UUID
+	PrincipalID uuid.UUID
+	Hint        string
+	CreatedAt   time.Time
+	ParentCredential
 }
 
 // IssueGitCredential makes a Git credential of access for repository repoID of organization orgID that acts as a,
@@ -100,11 +105,12 @@ type GitCredential struct {
 // (ErrGitCredentialLimit).
 func (s *Service) IssueGitCredential(ctx context.Context, a Authentication, orgID, repoID uuid.UUID, access GitAccess) (GitCredential, string, error) {
 	now := s.now()
-	c := GitCredential{GitGrant: GitGrant{OrgID: orgID, RepoID: repoID, Access: access, ExpiresAt: now.Add(GitCredentialLifetime)},
-		PrincipalID: a.User.ID, CreatedAt: now}
-	if err := parentOf(ctx, a, &c); err != nil {
+	parent, parentExpiresAt, err := parentOf(ctx, a)
+	if err != nil {
 		return GitCredential{}, "", err
 	}
+	c := GitCredential{GitGrant: GitGrant{OrgID: orgID, RepoID: repoID, Access: access, ExpiresAt: earlier(now.Add(GitCredentialLifetime), parentExpiresAt)},
+		PrincipalID: a.User.ID, CreatedAt: now, ParentCredential: parent}
 	id, err := uuid.NewV7()
 	if err != nil {
 		return GitCredential{}, "", fmt.Errorf("making the Git credential's ID: %w", err)
@@ -117,32 +123,32 @@ func (s *Service) IssueGitCredential(ctx context.Context, a Authentication, orgI
 	return c, secret, nil
 }
 
-// parentOf names in c the credential a made the request with, which c acts through, and ends c no later than it: a
-// session or a bearer token by its secret's hash, which the request's context carries (Token), or an app's access
-// token by its grant. A Git credential makes none, nor does an SSH key or a request without a credential.
-func parentOf(ctx context.Context, a Authentication, c *GitCredential) error {
-	token, ok := Token(ctx)
+// parentOf is the credential a made the request with, for another to act through, and when it ends, zero for one that
+// doesn't end by itself: a session or a bearer token by its secret's hash, which the request's context carries (Token),
+// or an app's access token by its grant. A Git credential makes no other, nor does an SSH key or a request without a
+// credential.
+func parentOf(ctx context.Context, a Authentication) (ParentCredential, time.Time, error) {
+	var parent ParentCredential
+	var expiresAt time.Time
 	switch {
 	case a.Git.ID != uuid.Nil:
-		return fmt.Errorf("%w: a Git credential makes no other credential", ErrForbidden)
+		return parent, expiresAt, fmt.Errorf("%w: a Git credential makes no other credential", ErrForbidden)
 	case a.Session.ID != uuid.Nil:
-		c.ParentKind = GitParentSession
-		c.ExpiresAt = earlier(c.ExpiresAt, a.Session.ExpiresAt)
+		parent.ParentKind, expiresAt = GitParentSession, a.Session.ExpiresAt
 	case a.Credential.Kind == CredentialOAuth:
-		c.ParentKind, c.OAuthGrantID = CredentialOAuth, a.Credential.OAuth.ID
-		return nil
+		return ParentCredential{ParentKind: CredentialOAuth, OAuthGrantID: a.Credential.OAuth.ID}, expiresAt, nil
 	case slices.Contains([]CredentialKind{CredentialAPIKey, CredentialPersonalToken, CredentialRunToken, CredentialTaskToken, CredentialDeliveryToken},
 		a.Credential.Kind):
-		c.ParentKind = a.Credential.Kind
-		c.ExpiresAt = earlier(c.ExpiresAt, a.Credential.ExpiresAt)
+		parent.ParentKind, expiresAt = a.Credential.Kind, a.Credential.ExpiresAt
 	default:
-		return fmt.Errorf("%w: only a session or a bearer token makes a Git credential", ErrForbidden)
+		return parent, expiresAt, fmt.Errorf("%w: only a session or a bearer token makes another credential", ErrForbidden)
 	}
+	token, ok := Token(ctx)
 	if !ok {
-		return fmt.Errorf("%w: the request carries no token to make a Git credential through", ErrForbidden)
+		return parent, expiresAt, fmt.Errorf("%w: the request carries no token to make another credential through", ErrForbidden)
 	}
-	c.ParentHash = Hash(token)
-	return nil
+	parent.ParentHash = Hash(token)
+	return parent, expiresAt, nil
 }
 
 // earlier is the earlier of t and end, where a zero end never comes.
@@ -171,7 +177,7 @@ func (s *Service) AuthenticateGit(ctx context.Context, token string) (Authentica
 	if !s.now().Before(c.ExpiresAt) {
 		return Authentication{}, ErrUnauthenticated
 	}
-	a, err := s.authenticateParent(ctx, c)
+	a, err := s.authenticateParent(ctx, c.ParentCredential)
 	if err != nil {
 		return Authentication{}, err
 	}
@@ -182,18 +188,18 @@ func (s *Service) AuthenticateGit(ctx context.Context, token string) (Authentica
 	return a, nil
 }
 
-// authenticateParent resolves the credential that made Git credential c to whom it acts as, as Authenticate would
-// resolve its secret: ErrUnauthenticated once it ended, was revoked, or its principal is suspended.
-func (s *Service) authenticateParent(ctx context.Context, c GitCredential) (Authentication, error) {
-	switch c.ParentKind {
+// authenticateParent resolves the credential that made another to whom it acts as, as Authenticate would resolve its
+// secret: ErrUnauthenticated once it ended, was revoked, or its principal is suspended.
+func (s *Service) authenticateParent(ctx context.Context, p ParentCredential) (Authentication, error) {
+	switch p.ParentKind {
 	case GitParentSession:
-		return s.authenticateSessionHash(ctx, c.ParentHash)
+		return s.authenticateSessionHash(ctx, p.ParentHash)
 	case CredentialOAuth:
-		return s.authenticateOAuthGrant(ctx, c.OAuthGrantID)
+		return s.authenticateOAuthGrant(ctx, p.OAuthGrantID)
 	case CredentialTaskToken:
-		return s.authenticateTaskToken(ctx, c.ParentHash)
+		return s.authenticateTaskToken(ctx, p.ParentHash)
 	case CredentialAPIKey, CredentialPersonalToken, CredentialRunToken, CredentialDeliveryToken:
-		return s.authenticateCredential(ctx, c.ParentHash, c.ParentKind)
+		return s.authenticateCredential(ctx, p.ParentHash, p.ParentKind)
 	}
 	return Authentication{}, ErrUnauthenticated
 }

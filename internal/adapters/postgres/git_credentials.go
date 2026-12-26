@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
-
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/auth"
 )
@@ -26,13 +24,9 @@ func (s *AuthStore) CreateGitCredential(ctx context.Context, c auth.GitCredentia
 		if liveCount >= int64(limit) {
 			return auth.ErrGitCredentialLimit
 		}
-		var grantID *uuid.UUID
-		if c.OAuthGrantID != uuid.Nil {
-			grantID = &c.OAuthGrantID
-		}
 		if err := q.InsertGitCredential(ctx, queries.InsertGitCredentialParams{
 			ID: c.ID, OrgID: c.OrgID, RepoID: c.RepoID, PrincipalID: c.PrincipalID, Access: string(c.Access), TokenHash: hash,
-			Hint: c.Hint, ParentKind: string(c.ParentKind), ParentHash: c.ParentHash, OAuthGrantID: grantID,
+			Hint: c.Hint, ParentKind: string(c.ParentKind), ParentHash: c.ParentHash, OAuthGrantID: idOrNil(c.OAuthGrantID),
 			CreatedAt: c.CreatedAt, ExpiresAt: c.ExpiresAt,
 		}); err != nil {
 			return fmt.Errorf("inserting the Git credential: %w", err)
@@ -49,8 +43,8 @@ func (s *AuthStore) GitCredential(ctx context.Context, tokenHash []byte) (auth.G
 	}
 	return auth.GitCredential{
 		GitGrant:    auth.GitGrant{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, Access: auth.GitAccess(row.Access), ExpiresAt: row.ExpiresAt},
-		PrincipalID: row.PrincipalID, Hint: row.Hint, CreatedAt: row.CreatedAt, ParentKind: auth.CredentialKind(row.ParentKind),
-		ParentHash: row.ParentHash, OAuthGrantID: orNil(row.OAuthGrantID),
+		PrincipalID: row.PrincipalID, Hint: row.Hint, CreatedAt: row.CreatedAt,
+		ParentCredential: auth.ParentCredential{ParentKind: auth.CredentialKind(row.ParentKind), ParentHash: row.ParentHash, OAuthGrantID: orNil(row.OAuthGrantID)},
 	}, nil
 }
 
