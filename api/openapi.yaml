@@ -18648,8 +18648,8 @@ components:
         commits main took; branch.status_changed, a branch whose status Cobranch worked out anew, never as Processing, which
         says it is working it out; review.submitted, a review submitted on
         a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a
-        private conversation's; issue.changed, an issue created, imported, changed, deleted, or linked to a branch or
-        unlinked from one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync
+        private conversation's; issue.changed, an issue created, imported, changed, deleted, linked to a branch or
+        unlinked from one, or whose relations or artifacts changed; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync
         none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the
         branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has
         failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on
@@ -19158,7 +19158,7 @@ components:
             with auto-merge still on, or off; or to the run, the delivery or the task of a run.stalled, delivery.stalled
             or task.stalled event: stalled once the controller has failed to start it, or the cluster its pod, for ten
             minutes, and resumed once it got on after that, or a task's pod that stalled stopped or another replaced it.
-          enum: [created, imported, changed, deleted, branch_linked, branch_unlinked, relation_added, relation_removed, "on", taken_over, queued, unqueued, "off", stalled, resumed]
+          enum: [created, imported, changed, deleted, branch_linked, branch_unlinked, relation_added, relation_removed, artifact_added, artifact_opened, artifact_closed, artifact_removed, "on", taken_over, queued, unqueued, "off", stalled, resumed]
         push:
           type: object
           required: [id, commitCount, refCount, refs]

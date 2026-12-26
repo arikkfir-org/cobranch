@@ -146,6 +146,12 @@ func publicationArtifactChanges() []publicationChange {
 	}
 }
 
+// putOnIssue puts the artifact titled Closed on the issue on the repository's first issue, open to its readers or not.
+func putOnIssue(openToReaders string) string {
+	return `INSERT INTO issue_artifacts (issue_id, artifact_id, org_id, open_to_readers)
+		SELECT (SELECT id FROM issues WHERE repo_id = $1 ORDER BY id LIMIT 1), id, org_id, ` + openToReaders + ` FROM artifacts WHERE title = 'Closed on the issue'`
+}
+
 // publicationDeletions are the deletions, and the stored secrets' changes, that make a check stale or don't, in order:
 // each deletes what the next ones no longer read.
 func publicationDeletions() []publicationChange {
@@ -166,6 +172,11 @@ func publicationDeletions() []publicationChange {
 		{name: "an environment deleted, as its store deletes one", statement: "UPDATE environments SET deleted_at = now() WHERE repo_id = $1 AND deleted_at IS NULL",
 			wantStale: true},
 		{name: "an artifact closed on an issue, taken off", statement: `DELETE FROM issue_artifacts
+			WHERE artifact_id = (SELECT id FROM artifacts WHERE title = 'Closed on the issue')`},
+		{name: "an artifact put closed on an issue", statement: putOnIssue("false")},
+		{name: "an artifact taken off and put open on an issue", statement: `DELETE FROM issue_artifacts
+			WHERE artifact_id = (SELECT id FROM artifacts WHERE title = 'Closed on the issue'); ` + putOnIssue("true"), wantStale: true},
+		{name: "an artifact open on an issue, taken off", statement: `DELETE FROM issue_artifacts
 			WHERE artifact_id = (SELECT id FROM artifacts WHERE title = 'Closed on the issue')`, wantStale: true},
 		{name: "an artifact open on an issue, deleted", statement: "DELETE FROM artifacts WHERE title = 'Open on the issue'", wantStale: true},
 		{name: "an issue deleted", statement: "DELETE FROM issues WHERE repo_id = $1", wantStale: true},

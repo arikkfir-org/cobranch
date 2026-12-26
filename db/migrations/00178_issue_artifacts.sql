@@ -106,10 +106,24 @@ ALTER POLICY public ON events USING (org_id = (SELECT current_org()) AND (
         AND (kind NOT LIKE 'issue.artifact\_%' OR (subject_id, (details ->> 'artifactID')::uuid) IN (SELECT issue_id, artifact_id FROM issue_artifacts)))
     OR (kind LIKE 'chat.%' AND (subject_id IN (SELECT id FROM branches) OR subject_id IN (SELECT id FROM issues)))));
 
--- A check of a repository reads the artifacts open on its issues as it reads those marked public: attaching one,
--- opening it, closing it or taking it off makes the check stale, as does a change to one that is open.
-CREATE CONSTRAINT TRIGGER publication_changed AFTER INSERT OR UPDATE OR DELETE ON issue_artifacts DEFERRABLE INITIALLY DEFERRED
+-- What happens to an issue's artifacts is issue.changed for webhooks, with actions artifact_added, artifact_opened,
+-- artifact_closed and artifact_removed.
+DROP TRIGGER queue_webhooks ON events;
+CREATE TRIGGER queue_webhooks AFTER INSERT ON events FOR EACH ROW
+    WHEN (NEW.org_id IS NOT NULL AND NEW.kind IN ('repo.pushed', 'review.submitted', 'chat.message.posted', 'chat.thread.started',
+        'issue.created', 'issue.changed', 'issue.deleted', 'issue.branch_linked', 'issue.branch_unlinked',
+        'issue.relation_added', 'issue.relation_removed', 'issue.imported',
+        'issue.artifact_added', 'issue.artifact_opened', 'issue.artifact_closed', 'issue.artifact_removed'))
+    EXECUTE FUNCTION queue_event_webhooks();
+
+-- A check of a repository reads the artifacts open on its issues as it reads those marked public: attaching one open,
+-- opening it, closing it or taking an open one off makes the check stale, as does a change to one that is open.
+CREATE CONSTRAINT TRIGGER publication_added AFTER INSERT ON issue_artifacts DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW WHEN (NEW.open_to_readers) EXECUTE FUNCTION publication_row_changed('issue', 'open_to_readers');
+CREATE CONSTRAINT TRIGGER publication_changed AFTER UPDATE ON issue_artifacts DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION publication_row_changed('issue', 'open_to_readers');
+CREATE CONSTRAINT TRIGGER publication_removed AFTER DELETE ON issue_artifacts DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW WHEN (OLD.open_to_readers) EXECUTE FUNCTION publication_row_changed('issue', 'open_to_readers');
 
 -- +goose StatementBegin
 -- publication_open_artifact_changed records a change to an artifact as a change to what a check reads of each
@@ -156,6 +170,12 @@ $$;
 DROP TRIGGER publication_open_changed ON artifact_versions;
 DROP TRIGGER publication_open_changed ON artifacts;
 DROP FUNCTION publication_open_artifact_changed();
+DROP TRIGGER queue_webhooks ON events;
+CREATE TRIGGER queue_webhooks AFTER INSERT ON events FOR EACH ROW
+    WHEN (NEW.org_id IS NOT NULL AND NEW.kind IN ('repo.pushed', 'review.submitted', 'chat.message.posted', 'chat.thread.started',
+        'issue.created', 'issue.changed', 'issue.deleted', 'issue.branch_linked', 'issue.branch_unlinked',
+        'issue.relation_added', 'issue.relation_removed', 'issue.imported'))
+    EXECUTE FUNCTION queue_event_webhooks();
 ALTER POLICY public ON events USING (org_id = (SELECT current_org()) AND (
     (kind LIKE 'issue.%' AND subject_id IN (SELECT id FROM issues))
     OR (kind LIKE 'chat.%' AND (subject_id IN (SELECT id FROM branches) OR subject_id IN (SELECT id FROM issues)))));

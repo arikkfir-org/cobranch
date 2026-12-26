@@ -112,6 +112,11 @@ func TestIssueArtifactWrites(t *testing.T) {
 	if want := []string{"issue.artifact_added", "issue.artifact_opened", "issue.artifact_closed", "issue.artifact_removed"}; !slices.Equal(kinds, want) {
 		t.Errorf("the activity names the plan in %v, want %v", kinds, want)
 	}
+	var actions []string
+	if err := f.pool.QueryRow(ctx, "SELECT array_agg(event ->> 'action' ORDER BY id) FROM recent_events WHERE kind = 'issue.changed' AND event ->> 'action' LIKE 'artifact%'").
+		Scan(&actions); err != nil || !slices.Equal(actions, []string{"artifact_added", "artifact_opened", "artifact_closed", "artifact_removed"}) {
+		t.Errorf("the webhooks' events say %v, %v", actions, err)
+	}
 	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name = 'issue_artifacts' AND principal_id IS NOT NULL"); n != 4 {
 		t.Errorf("%d audit rows, want 4", n)
 	}

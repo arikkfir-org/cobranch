@@ -18799,7 +18799,7 @@ enum WebhookEventKind {
   REVIEW_SUBMITTED
   "A message posted in a branch's or an issue's chat; never one of a private conversation."
   MESSAGE_POSTED
-  "An issue created, imported, changed, deleted, or linked to a branch or unlinked from one."
+  "An issue created, imported, changed, deleted, linked to a branch or unlinked from one, or whose relations or artifacts changed."
   ISSUE_CHANGED
   "A run ended."
   RUN_ENDED

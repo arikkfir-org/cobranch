@@ -208,7 +208,7 @@ A row of `file_uploads` is an upload password. An upload deletes it as it starts
 
 A call that adds or attaches is refused with 400 without the answer, 413 for a file that is too large, and 409 when the organization is full. GraphQL answers an issue's files as a field of the issue, by the same rules, for the Console.
 
-The bytes are read where an artifact's are today, at its version's `/raw`. The issue's activity says who added, opened, closed or removed a file. An event keeps the file's ID alone. Its name is looked up when the activity is read, and shown only to those who can see it on the issue then. A visitor gets no event of a file they can't open.
+The bytes are read where an artifact's are today, at its version's `/raw`. The issue's activity says who added, opened, closed or removed a file. An event keeps the file's ID alone. Its name is looked up when the activity is read, and shown only to those who can see it on the issue then. A visitor gets no event of a file they can't open. Webhooks get each as `issue.changed`, with what happened as its action and the issue, but not the file.
 
 ## What was tested
 

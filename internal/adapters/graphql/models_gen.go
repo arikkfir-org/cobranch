@@ -9352,7 +9352,7 @@ const (
 	WebhookEventKindReviewSubmitted WebhookEventKind = "REVIEW_SUBMITTED"
 	// A message posted in a branch's or an issue's chat; never one of a private conversation.
 	WebhookEventKindMessagePosted WebhookEventKind = "MESSAGE_POSTED"
-	// An issue created, imported, changed, deleted, or linked to a branch or unlinked from one.
+	// An issue created, imported, changed, deleted, linked to a branch or unlinked from one, or whose relations or artifacts changed.
 	WebhookEventKindIssueChanged WebhookEventKind = "ISSUE_CHANGED"
 	// A run ended.
 	WebhookEventKindRunEnded WebhookEventKind = "RUN_ENDED"
