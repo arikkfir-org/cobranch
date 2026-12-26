@@ -56,6 +56,7 @@ flowchart TB
 | Public reader              | Repository     | Read                    | Read                                       |
 | Issue reader, Issue editor | One issue, new | Don't exist             | Read, or read and write, on that one issue |
 
+- **`issues.manage` on a repository** deletes its issues and shares them one by one. The organization's labels, and other people's shared views, still take it at the organization, which Owners hold.
 - **Whoever makes a repository is its Maintainer,** as today, so they get its issues too.
 - **A custom role keeps what it has.** One that holds `issues.read` at the organization still reads every issue.
 - **Giving someone one issue** is Share on the issue's page. It takes `issues.manage`. It gives nothing of the repository's code.
@@ -71,6 +72,8 @@ flowchart TB
 | A repository goes public               | Its issues become public with it, as today                                                                                   |
 | A repository is deleted                | Its issues go with it. The dialog says how many. To keep one, move it first                                                  |
 | An issue relates to one you can't read | You don't see that relation, as today                                                                                        |
+
+Once issues [hold files](https://cobranch.app/kfirs/issues/KFIRS-733), the warning about a public repository will name them too. Whoever may read the issue may read its open files.
 
 ## Epics
 
@@ -89,8 +92,8 @@ flowchart LR
 ## What stays the organization's
 
 - **Numbers.** ACME-42 stays ACME-42 when it moves.
-- **Labels.** Whoever reads any issue reads the list. An Owner manages it.
-- **Views.** Everyone sees in a view only what they may read. Sharing one takes `issues.write` on any repository, since a view holds no issue.
+- **Labels.** Whoever reads any issue reads the list. Changing it takes `issues.manage` at the organization.
+- **Views.** Everyone sees in a view only what they may read. Sharing one takes `issues.write` at the organization today, which Members lose here. So that Members can still share views, `issues.write` on any one repository will be enough. That is wider than today: a Developer of a single repository can then share a view, and everyone in the organization sees its name.
 - **Imports.** `issues.import` stays with the Owner, and an import names each issue's repository.
 
 ## Rollout
