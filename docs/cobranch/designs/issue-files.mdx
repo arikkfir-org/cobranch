@@ -28,7 +28,7 @@ Each is proposed. The third touches an agreed decision.
 
 | # | Question                                           | Proposed                                                                                            | The other way                                                                                                                                                              |
 | - | -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 | What does opening a file do?                       | The file follows the issue. Whoever can read the issue now can open it, and loses it with the issue | Share the file with the organization, as artifacts can be today. [Guests would open it](#who-can-open-a-file) without the issue                                            |
+| 1 | What does opening a file do?                       | The file follows the issue. Whoever can read the issue now can open it, and loses it with the issue | Share the file with the organization, as artifacts can be today. [People who can't read the issue](#who-can-open-a-file) would open it                                     |
 | 2 | What do readers see of a file that isn't open?     | Its name, size and who added it, with a lock. Visitors of a public issue see nothing of it          | Nothing. Then nobody knows to ask for it                                                                                                                                   |
 | 3 | On a public issue, are visitors among its readers? | Yes. The question says so in plain words                                                            | No. A visitor needs the file's own [public audience](./public-access.mdx) too, which also ties the file to a repository, and the pictures of a public issue show as broken |
 | 4 | Who answers when an agent adds a file?             | The agent, in the same call. The answer is required and has no default                              | Always closed. A person then opens each screenshot an agent adds                                                                                                           |
@@ -58,14 +58,14 @@ flowchart LR
   att -->|no| no["404, as if it<br/>weren't there"]
 ```
 
-| Who, on an issue of a private repository        | Open file | Closed file | Shared with the organization instead |
-| ----------------------------------------------- | --------- | ----------- | ------------------------------------ |
-| Its owner                                       | Opens     | Opens       | Opens                                |
-| A member, who can read the issue                | Opens     | Name only   | Opens                                |
-| A Guest, who can't read the issue               | No        | No          | **Opens**                            |
-| A Guest who reads the issues of this repository | Opens     | Name only   | Opens                                |
-| Someone outside the organization                | No        | No          | No                                   |
+| Who, on an issue of a private repository               | Open file | Closed file | Shared with the organization instead |
+| ------------------------------------------------------ | --------- | ----------- | ------------------------------------ |
+| Its owner                                              | Opens     | Opens       | Opens                                |
+| Anyone else in the organization who can read the issue | Opens     | Name only   | Opens                                |
+| Someone in the organization who can't, such as a Guest | No        | No          | **Opens**                            |
+| Someone outside the organization                       | No        | No          | No                                   |
 
+- **It asks one thing: may they read the issue?** [Issues](./issues.mdx#who-may-do-what) decide that, and files follow whatever the answer is.
 - **It is worked out at each read, never copied.** When someone loses the issue, the issue moves to another repository, or the file leaves the issue, access ends at once.
 - **It gives reading alone.** Editing, sharing and deleting still take the file's own permissions.
 - **Adding and removing** a file takes `issues.write` on the issue. Attaching an existing artifact also takes `artifacts.read` on it, and attaching it open takes `artifacts.manage` on it too. Whoever adds a new file answers for it.
@@ -75,7 +75,7 @@ flowchart LR
 
 Public access decided that [sharing with a team never becomes sharing with the world](./public-access.mdx#decisions) (D7). That is why an artifact has a public audience of its own. Choice 3 departs from it for open files on issues alone, because a file someone adds to a public issue is part of what the issue says, as its text is. A visitor sees nothing of a file they can't open, not even its name.
 
-The risk is a private repository that turns public later. Its open files turn public with its issues. So the [publication check](./publication-check.mdx) changes in slice 1. It scans the names and the text of open files as it does an issue's. It also names the pictures and other files it can't scan, for a person to look at, where today it only counts what it skips.
+The risk is a private repository that turns public later, or an issue that moves to a public one. The open files turn public with the issue's text. For the first, the [publication check](./publication-check.mdx) changes in slice 1. It scans the names and the text of open files as it does an issue's. It also names the pictures and other files it can't scan, for a person to look at, where today it only counts what it skips.
 
 ## How a file travels
 
@@ -172,7 +172,7 @@ erDiagram
   }
 ```
 
-An artifact gets a fifth kind, `file`, whose version keeps its bytes in the object store. Its name is the artifact's title, so one over 200 characters is refused with 400, as any title is. Its type is worked out from the name once, when it is added. A file has one version, so adding another is refused with 409. A new screenshot is a new file. A file is attached to no repository, since its issue may move to another one. So only its owner, those it is shared with and the issue's readers reach it.
+An artifact gets a fifth kind, `file`, whose version keeps its bytes in the object store. Its name is the artifact's title, so one over 200 characters is refused with 400, as any title is. Its type is worked out from the name once, when it is added. A file has one version, so adding another is refused with 409. A new screenshot is a new file. A file is attached to no repository, even when its issue has one. That repository's Maintainers and the organization's Owners could otherwise open a closed file, and the issue may move to another repository. So only its owner, those it is shared with and the issue's readers reach it.
 
 A row of `file_uploads` is an upload password. An upload deletes it as it starts, in one statement, so two uploads can't use it together. One that breaks off needs a new password. Maintenance deletes those that expired. Visitors can't read the table, and the audit log leaves the hash out, as it does a token's.
 
