@@ -188,9 +188,9 @@ func epicOf(r queries.IssueByNumberRow) *issues.RelatedIssue {
 // talliesOf are an epic's tallies, from the JSON that IssueByNumber reads; nil for an issue.
 func talliesOf(raw []byte) []issues.Tally {
 	var rows []struct {
-		Repo           *uuid.UUID `json:"repo"`
-		IssueCount     int        `json:"issues"`
-		DeliveredCount int        `json:"delivered"`
+		Repo           uuid.UUID `json:"repo"`
+		IssueCount     int       `json:"issues"`
+		DeliveredCount int       `json:"delivered"`
 	}
 	// The query builds this JSON itself: it never fails to read, and an epic shows no progress if it somehow did.
 	if err := json.Unmarshal(raw, &rows); err != nil {
@@ -198,7 +198,7 @@ func talliesOf(raw []byte) []issues.Tally {
 	}
 	var tallies []issues.Tally
 	for _, t := range rows {
-		tallies = append(tallies, issues.Tally{RepositoryID: orNil(t.Repo),
+		tallies = append(tallies, issues.Tally{RepositoryID: t.Repo,
 			Progress: issues.Progress{IssueCount: t.IssueCount, DeliveredCount: t.DeliveredCount}})
 	}
 	return tallies

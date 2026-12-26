@@ -120,9 +120,6 @@ func (s *Service) record(ctx context.Context, v Viewer, orgID uuid.UUID, write f
 // readsFor refuses to hand issue to an agent unless v reads the repository it is about, where the agent's task works
 // within v's permissions.
 func (s *Service) readsFor(ctx context.Context, v Viewer, issue Issue) error {
-	if issue.Repository == nil {
-		return nil
-	}
 	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, issue.Repository.ID)
 	if err != nil {
 		return fmt.Errorf("reading the viewer's permissions on the repository: %w", err)
@@ -137,13 +134,10 @@ func (s *Service) readsFor(ctx context.Context, v Viewer, issue Issue) error {
 // taskInput is the task an issue gives the agent assigned to it: its title, its description as instructions, cut to
 // what a task holds, and its repository.
 func taskInput(issue Issue) agents.TaskInput {
-	in := agents.TaskInput{Title: issue.Title, Instructions: issue.Description}
+	in := agents.TaskInput{Title: issue.Title, Instructions: issue.Description, RepoID: issue.Repository.ID}
 	if utf8.RuneCountInString(in.Instructions) > agents.MaxInstructions {
 		const more = "\n\n…the description goes on: read the issue for the rest."
 		in.Instructions = cut(in.Instructions, agents.MaxInstructions-utf8.RuneCountInString(more)) + more
-	}
-	if issue.Repository != nil {
-		in.RepoID = issue.Repository.ID
 	}
 	return in
 }

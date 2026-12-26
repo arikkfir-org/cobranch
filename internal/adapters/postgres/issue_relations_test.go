@@ -21,15 +21,14 @@ func related(issue issues.Issue) issues.RelatedIssue {
 	return r
 }
 
-// relatedIssues is a fixture with three issues: ACME-1, of website, blocks ACME-2, and ACME-3 relates to ACME-2,
-// both relations by Olivia.
+// relatedIssues is a fixture with three issues: ACME-1, of website, blocks ACME-2, and ACME-3 relates to ACME-2, both
+// of secret, both relations by Olivia.
 func relatedIssues(t *testing.T) (f *issueFixture, blocker, blocked, other issues.Issue, blocks issues.Pair) {
 	t.Helper()
 	f = newIssueFixture(t)
-	blocker = f.newIssue("Fix the login")
-	blocker.Repository = &issues.Repository{ID: f.website.ID}
-	blocker = f.create(t, blocker)
-	blocked, other = f.create(t, f.newIssue("Ship the form")), f.create(t, f.newIssue("Tidy up"))
+	blocker, blocked, other = f.newIssue("Fix the login"), f.newIssue("Ship the form"), f.newIssue("Tidy up")
+	blocked.Repository, other.Repository = &issues.Repository{ID: f.secret.ID}, &issues.Repository{ID: f.secret.ID}
+	blocker, blocked, other = f.create(t, blocker), f.create(t, blocked), f.create(t, other)
 	blocks = issues.Pair{OrgID: f.acme.ID, From: related(blocker), To: related(blocked), Kind: issues.RelationBlocks}
 	for _, p := range []issues.Pair{blocks, {OrgID: f.acme.ID, From: related(other), To: related(blocked), Kind: issues.RelationRelated}} {
 		if err := f.is.Relate(context.Background(), f.olivia, p); err != nil {
@@ -201,8 +200,8 @@ func TestIssueRelationsMigrationDown(t *testing.T) {
 	org := insertOrganizationWithAgents(ctx, t, pool, nil)
 	duplicate, original, actor := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	exec(ctx, t, pool, "INSERT INTO principals (id, kind, display_name) VALUES ($1, 'user', 'Olivia')", actor)
-	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, number, title, status, closed_at) VALUES ($1, $2, 1, 'Again', 'duplicate', now()), "+
-		"($3, $2, 2, 'First', 'todo', NULL)", duplicate, org, original)
+	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, repo_id, number, title, status, closed_at) VALUES ($1, $2, $4, 1, 'Again', 'duplicate', now()), "+
+		"($3, $2, $4, 2, 'First', 'todo', NULL)", duplicate, org, original, insertRepository(ctx, t, pool, org))
 	exec(ctx, t, pool, "INSERT INTO issue_relations (from_issue_id, to_issue_id, org_id, kind) VALUES ($1, $2, $3, 'duplicates')", duplicate, original, org)
 	exec(ctx, t, pool, "INSERT INTO events (actor_id, org_id, kind, subject_id, details) VALUES ($1, $2, 'issue.changed', $3, $4::jsonb), "+
 		"($1, $2, 'issue.relation_added', $3, '{}'), ($1, $2, 'issue.relation_added', $5, '{}')",

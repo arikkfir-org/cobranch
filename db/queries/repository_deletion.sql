@@ -89,3 +89,26 @@ DELETE FROM principals WHERE id = ANY (@ids::uuid[]);
 -- name: DeleteRepositoryEvents :exec
 DELETE FROM events WHERE org_id = @org_id::uuid AND (subject_id = @repo_id::uuid OR details ->> 'repo' = sqlc.arg(repo_id)::uuid::text
     OR details ->> 'repoId' = sqlc.arg(repo_id)::uuid::text);
+
+-- LockRepositoryIssueBranches locks the live branches linked to the issues of a repository, by ID, as every link change
+-- locks branches.
+-- name: LockRepositoryIssueBranches :exec
+SELECT b.id FROM branches b
+WHERE b.archived_at IS NULL
+  AND b.id IN (SELECT l.branch_id FROM branch_issues l JOIN issues i ON i.id = l.issue_id WHERE i.repo_id = @repo_id::uuid AND NOT l.unlinked)
+ORDER BY b.id
+FOR UPDATE;
+
+-- LockRepositoryIssues locks the issues of a repository, and those of other repositories that their deletion changes:
+-- the ones they relate to, the ones in their epics and the epics they are in. It locks them in LockIssues' order, and
+-- answers each one's number and whether it is the repository's.
+-- name: LockRepositoryIssues :many
+SELECT i.number, (i.repo_id = @repo_id::uuid)::boolean AS of_repository FROM issues i
+WHERE i.id IN (
+    SELECT o.id FROM issues o WHERE o.repo_id = @repo_id::uuid
+    UNION SELECT o.epic_id FROM issues o WHERE o.repo_id = @repo_id::uuid
+    UNION SELECT c.id FROM issues c JOIN issues o ON o.id = c.epic_id WHERE o.repo_id = @repo_id::uuid
+    UNION SELECT r.to_issue_id FROM issue_relations r JOIN issues o ON o.id = r.from_issue_id WHERE o.repo_id = @repo_id::uuid
+    UNION SELECT r.from_issue_id FROM issue_relations r JOIN issues o ON o.id = r.to_issue_id WHERE o.repo_id = @repo_id::uuid)
+ORDER BY i.kind = 'epic', i.id
+FOR UPDATE;

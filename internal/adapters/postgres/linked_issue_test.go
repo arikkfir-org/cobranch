@@ -40,7 +40,7 @@ func newLinkedIssueFixture(t *testing.T, required bool) *linkedIssueFixture {
 
 func (f *linkedIssueFixture) createIssue(t *testing.T, title string) issues.Issue {
 	t.Helper()
-	issue, err := f.is.Create(context.Background(), f.olivia, issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: title,
+	issue, err := f.is.Create(context.Background(), f.olivia, issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Repository: &issues.Repository{ID: f.website.ID}, Kind: issues.KindIssue, Title: title,
 		Status: issues.StatusTodo, CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
 	if err != nil {
 		t.Fatal(err)

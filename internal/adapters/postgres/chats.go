@@ -95,7 +95,7 @@ func (s *ChatStore) Issue(ctx context.Context, orgID uuid.UUID, number int) (cha
 		return chats.Subject{}, fmt.Errorf("finding issue %d: %w", number, err)
 	}
 	return chats.Subject{OrgID: row.OrgID, IssueID: row.ID, Number: int(row.Number), IssueIdentifier: row.IssueKey + "-" + strconv.Itoa(int(row.Number)),
-		IssueRepoID: orNil(row.RepoID), OrgSlug: row.OrgSlug}, nil
+		IssueRepoID: row.RepoID, OrgSlug: row.OrgSlug}, nil
 }
 
 // Conversation finds owner's private conversation about the organization, its repository repoID or with its agent

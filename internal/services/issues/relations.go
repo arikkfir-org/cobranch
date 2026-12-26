@@ -85,7 +85,7 @@ type RelatedIssue struct {
 	// Title is its subject line.
 	Title  string
 	Status Status
-	// RepositoryID is the repository it is about. Who reads its issues reads the relation. uuid.Nil is none.
+	// RepositoryID is the repository it is about. Who reads its issues reads the relation.
 	RepositoryID uuid.UUID
 }
 
@@ -139,11 +139,7 @@ func pair(orgID uuid.UUID, issue, other RelatedIssue, kind RelationKind) Pair {
 
 // relatedOf is issue as one of its relations shows it.
 func relatedOf(issue Issue) RelatedIssue {
-	r := RelatedIssue{ID: issue.ID, Key: issue.Key, Number: issue.Number, Title: issue.Title, Status: issue.Status}
-	if issue.Repository != nil {
-		r.RepositoryID = issue.Repository.ID
-	}
-	return r
+	return RelatedIssue{ID: issue.ID, Key: issue.Key, Number: issue.Number, Title: issue.Title, Status: issue.Status, RepositoryID: issue.Repository.ID}
 }
 
 // Relations lists the relations of one of the organization's issues, by name in the order RelationKinds gives and then

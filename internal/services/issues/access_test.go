@@ -33,15 +33,15 @@ func (f *fixture) member(name string, role uuid.UUID) issues.Viewer {
 	return v
 }
 
-// TestRepositoryRoles checks what each built-in role lets its holder do with ACME-1, website's, with ACME-2, secret's,
-// where they hold none, and with ACME-3, which belongs to no repository.
+// TestRepositoryRoles checks what each built-in role lets its holder do with ACME-1, website's, and with ACME-2,
+// secret's, where they hold none.
 func TestRepositoryRoles(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		role uuid.UUID
 		// read, write, manage and elsewhere are the refusals of a read, a change and a deletion of ACME-1, and of a
-		// read of the others.
+		// read of ACME-2.
 		read, write, manage, elsewhere error
 	}{
 		{"a Member without a role on the repository", uuid.Nil, auth.ErrForbidden, auth.ErrForbidden, auth.ErrForbidden, auth.ErrForbidden},
@@ -53,10 +53,9 @@ func TestRepositoryRoles(t *testing.T) {
 			t.Parallel()
 			ctx := context.Background()
 			f := newFixture(t)
-			for _, repoID := range []uuid.UUID{f.website.ID, f.secret.ID, f.website.ID} {
+			for _, repoID := range []uuid.UUID{f.website.ID, f.secret.ID} {
 				f.create(t, f.olivia, issues.Input{Title: "Fix", RepositoryID: repoID})
 			}
-			f.displace(3)
 			v := f.member("Dana", tc.role)
 			_, err := f.service.Get(ctx, v, f.acme.ID, 1)
 			failed(t, "Get(1)", err, tc.read)
@@ -64,12 +63,10 @@ func TestRepositoryRoles(t *testing.T) {
 			failed(t, "Update(1)", err, tc.write)
 			_, err = f.service.Create(ctx, v, f.acme.ID, issues.Input{Title: "Another", RepositoryID: f.website.ID})
 			failed(t, "Create()", err, tc.write)
-			for _, number := range []int{2, 3} {
-				_, err = f.service.Get(ctx, v, f.acme.ID, number)
-				failed(t, "Get() of another repository's or of none", err, tc.elsewhere)
-				if _, err = f.service.Update(ctx, v, f.acme.ID, number, issues.Patch{Title: new("Mine")}); err == nil {
-					t.Errorf("Update(%d) = nil, want it refused", number)
-				}
+			_, err = f.service.Get(ctx, v, f.acme.ID, 2)
+			failed(t, "Get() of another repository's", err, tc.elsewhere)
+			if _, err = f.service.Update(ctx, v, f.acme.ID, 2, issues.Patch{Title: new("Mine")}); err == nil {
+				t.Error("Update(2) = nil, want it refused")
 			}
 			failed(t, "Delete(1)", f.service.Delete(ctx, v, f.acme.ID, 1, 0), tc.manage)
 		})

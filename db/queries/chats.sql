@@ -19,7 +19,7 @@ LEFT JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head LEFT JOIN pushes
 WHERE b.repo_id = $1 AND b.id = $2 AND b.archived_at IS NOT NULL;
 
 -- IssueChatSubject finds one of an organization's issues by number, as the subject of its chat, with the repository
--- it is attached to, if any, and its organization's slug and issue key.
+-- it belongs to and its organization's slug and issue key.
 -- name: IssueChatSubject :one
 SELECT i.id, i.org_id, i.number, i.repo_id, o.slug AS org_slug, o.issue_key
 FROM issues i JOIN organizations o ON o.id = i.org_id

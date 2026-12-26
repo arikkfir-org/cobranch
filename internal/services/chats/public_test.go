@@ -13,8 +13,7 @@ import (
 )
 
 // publicIssues makes f's organization public, where public access is allowed, with website, which
-// ACME-7 belongs to, a public repository, and adds ACME-8, attached to the private repository secret, and ACME-9,
-// attached to none.
+// ACME-7 belongs to, a public repository, and adds ACME-8, attached to the private repository secret.
 func publicIssues(t *testing.T, f *issueFixture) (secret uuid.UUID) {
 	t.Helper()
 	secret = uuid.New()
@@ -24,12 +23,11 @@ func publicIssues(t *testing.T, f *issueFixture) (secret uuid.UUID) {
 	o.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.org)
 	o.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website)
 	f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 8, IssueIdentifier: "ACME-8", IssueRepoID: secret, OrgSlug: "acme"})
-	f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 9, IssueIdentifier: "ACME-9", OrgSlug: "acme"})
 	return secret
 }
 
 // TestVisitorsReadIssueChats checks that a visitor, and anyone a public repository's issues reach, reads the chat of an
-// issue attached to the public repository, but not of one attached to a private repository or to none.
+// issue attached to the public repository, but not of one attached to a private repository.
 func TestVisitorsReadIssueChats(t *testing.T) {
 	anyone := chats.Viewer{Principal: auth.Anonymous}
 	for _, tc := range []struct {
@@ -40,13 +38,11 @@ func TestVisitorsReadIssueChats(t *testing.T) {
 	}{
 		{"a visitor reads the public repository's issue's", func(*issueFixture) chats.Viewer { return anyone }, 7, nil},
 		{"but not a private repository's", func(*issueFixture) chats.Viewer { return anyone }, 8, repos.ErrNotFound},
-		{"nor one attached to none", func(*issueFixture) chats.Viewer { return anyone }, 9, repos.ErrNotFound},
 		{"nor one that isn't there", func(*issueFixture) chats.Viewer { return anyone }, 10, repos.ErrNotFound},
 		{"a guest reads the public repository's issue's", func(f *issueFixture) chats.Viewer { return f.gus }, 7, nil},
 		{"but not a private repository's", func(f *issueFixture) chats.Viewer { return f.gus }, 8, repos.ErrNotFound},
 		{"a developer of the public repository reads no other's", func(f *issueFixture) chats.Viewer { return f.mem }, 8, repos.ErrNotFound},
 		{"an owner reads every issue's", func(f *issueFixture) chats.Viewer { return f.oz }, 8, nil},
-		{"with a repository or without", func(f *issueFixture) chats.Viewer { return f.oz }, 9, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newIssueFixture(t)

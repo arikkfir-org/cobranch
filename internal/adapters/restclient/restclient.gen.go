@@ -1821,7 +1821,7 @@ type IssueBranch struct {
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
 
-	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for a viewer who doesn't read it.
 	Repository IssueRepository `json:"repository"`
 
 	// Stage How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch. active is live and not merged. reviewed got a review since its last merge, from someone other than its head's author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was archived without a merge. A merged branch with new commits is active until they get a review, and archived it is merged or delivered again.
@@ -1840,7 +1840,7 @@ type IssueBranch struct {
 // IssuePriority How urgent an issue is.
 type IssuePriority string
 
-// IssueRepository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
+// IssueRepository The repository an issue belongs to; absent for a viewer who doesn't read it.
 type IssueRepository struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`

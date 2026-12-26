@@ -12,13 +12,13 @@ import (
 	"cobranch.dev/db/migrations"
 )
 
-// insertIssues inserts issues 1 to n of the organization, and answers their IDs by number.
-func insertIssues(ctx context.Context, t *testing.T, pool *pgxpool.Pool, org uuid.UUID, n int) map[int]uuid.UUID {
+// insertIssues inserts issues 1 to n of repo, and answers their IDs by number.
+func insertIssues(ctx context.Context, t *testing.T, pool *pgxpool.Pool, org, repo uuid.UUID, n int) map[int]uuid.UUID {
 	t.Helper()
 	ids := map[int]uuid.UUID{}
 	for number := 1; number <= n; number++ {
 		ids[number] = uuid.New()
-		exec(ctx, t, pool, "INSERT INTO issues (id, org_id, number, title) VALUES ($1, $2, $3, 'An issue')", ids[number], org, number)
+		exec(ctx, t, pool, "INSERT INTO issues (id, org_id, repo_id, number, title) VALUES ($1, $2, $3, $4, 'An issue')", ids[number], org, repo, number)
 	}
 	return ids
 }
@@ -84,7 +84,7 @@ func TestBranchIssueVerbsMigration(t *testing.T) {
 	org, repo := insertOrganizationWithAgents(ctx, t, pool, nil), uuid.New()
 	exec(ctx, t, pool, "UPDATE organizations SET issue_key = 'ACME' WHERE id = $1", org)
 	exec(ctx, t, pool, "INSERT INTO repositories (id, org_id, slug, name) VALUES ($1, $2, 'website', 'website')", repo, org)
-	issueIDs := insertIssues(ctx, t, pool, org, 4)
+	issueIDs := insertIssues(ctx, t, pool, org, repo, 4)
 	branches := map[string]uuid.UUID{}
 	for _, b := range []struct {
 		name, description, linkMethod string
@@ -165,7 +165,7 @@ func TestBranchIssueVerbsMigrationDown(t *testing.T) {
 	pool := schemaDatabase(t)
 	org, repo := insertOrganizationWithAgents(ctx, t, pool, nil), uuid.New()
 	exec(ctx, t, pool, "INSERT INTO repositories (id, org_id, slug, name) VALUES ($1, $2, 'website', 'website')", repo, org)
-	issueIDs := insertIssues(ctx, t, pool, org, 2)
+	issueIDs := insertIssues(ctx, t, pool, org, repo, 2)
 	links := []struct {
 		branch, origin string
 		issue          int

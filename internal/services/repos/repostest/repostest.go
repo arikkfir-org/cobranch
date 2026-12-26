@@ -355,6 +355,11 @@ func (s *Store) PublicAccess(ctx context.Context) (orgs.PublicAccess, error) {
 	return publicAccess, nil
 }
 
+// Transact runs fn, whose writes stay when it fails.
+func (s *Store) Transact(ctx context.Context, _ uuid.UUID, fn func(ctx context.Context) error) error {
+	return fn(ctx)
+}
+
 // Delete makes the repository Deleting at the time: it leaves Repos, its slugs and every grant on it, unless
 // environments of its hold Terraform roots.
 func (s *Store) Delete(_ context.Context, _ uuid.UUID, repo repos.Repository, at time.Time) error {

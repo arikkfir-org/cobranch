@@ -31,7 +31,7 @@ func newIssueFixture(t *testing.T) *issueFixture {
 
 // newIssue is an issue of Acme's titled title, created by Olivia.
 func (f *issueFixture) newIssue(title string) issues.Issue {
-	return issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: title, Status: issues.StatusBacklog,
+	return issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Repository: &issues.Repository{ID: f.website.ID}, Kind: issues.KindIssue, Title: title, Status: issues.StatusBacklog,
 		CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now, Version: 1}
 }
 
@@ -126,23 +126,24 @@ func TestIssueStoreCreate(t *testing.T) {
 	}
 }
 
-// listedIssues is newIssueFixture with three of Acme's issues: ACME-1, "Fix the 100% login", assigned to Max, high
-// and m, labelled bug; ACME-2, "Write docs", about website, labelled bug and ui; and ACME-3, "Done already",
-// Delivered.
+// listedIssues is newIssueFixture with three of Acme's issues: ACME-1, "Fix the 100% login", of secret, assigned to
+// Max, high and m, labelled bug; ACME-2, "Write docs", of website, labelled bug and ui; and ACME-3, "Done already", of
+// secret, Delivered.
 func listedIssues(t *testing.T) (f *issueFixture, bug, ui issues.Label) {
 	t.Helper()
 	f = newIssueFixture(t)
 	bug, ui = f.newLabel(t, "bug", issues.ColorRed), f.newLabel(t, "ui", issues.ColorBlue)
 	login := f.newIssue("Fix the 100% login")
+	login.Repository = &issues.Repository{ID: f.secret.ID}
 	login.Assignee, login.Priority, login.Estimate = &issues.Principal{ID: f.max}, issues.PriorityHigh, issues.EstimateM
 	login.Labels = []issues.IssueLabel{{ID: bug.ID}}
 	f.create(t, login)
 	docs := f.newIssue("Write docs")
-	docs.Repository, docs.Description = &issues.Repository{ID: f.website.ID}, "About the login page"
+	docs.Description = "About the login page"
 	docs.Labels = []issues.IssueLabel{{ID: bug.ID}, {ID: ui.ID}}
 	f.create(t, docs)
 	done := f.newIssue("Done already")
-	done.Status, done.ClosedAt = issues.StatusDelivered, &now
+	done.Repository, done.Status, done.ClosedAt = &issues.Repository{ID: f.secret.ID}, issues.StatusDelivered, &now
 	f.create(t, done)
 	return f, bug, ui
 }
@@ -222,7 +223,8 @@ func TestIssueStoreFilters(t *testing.T) {
 		{"Max's", f.where(cond(issues.PropertyAssignee, issues.OperatorAnyOf, maxID)), []int{1}, nil},
 		{"nobody's", f.where(cond(issues.PropertyAssignee, issues.OperatorAnyOf, issues.ValueNone)), []int{3, 2}, nil},
 		{"not Max's", f.where(cond(issues.PropertyAssignee, issues.OperatorNoneOf, maxID)), []int{3, 2}, nil},
-		{"about no repository", f.where(cond(issues.PropertyRepository, issues.OperatorIsNotSet)), []int{3, 1}, nil},
+		{"of website", f.where(cond(issues.PropertyRepository, issues.OperatorAnyOf, website.String())), []int{2}, nil},
+		{"of no repository, when the viewer reads every one", f.where(cond(issues.PropertyRepository, issues.OperatorIsNotSet)), []int{}, nil},
 		{"about website, which the viewer doesn't read", with(f.where(cond(issues.PropertyRepository, issues.OperatorAnyOf, website.String())),
 			func(q *issues.Query) { q.ReadableIDs = []uuid.UUID{} }), []int{}, nil},
 		{"about no repository the viewer reads", with(f.where(cond(issues.PropertyRepository, issues.OperatorIsNotSet)),
@@ -292,7 +294,7 @@ func TestIssueStoreOrder(t *testing.T) {
 }
 
 // sortedIssues is newIssueFixture with four of Acme's issues, whose values of each property a list sorts by differ, but
-// for those a tie puts newest first. ACME-4 has no priority, estimate, assignee or repository.
+// for those a tie puts newest first. ACME-4 has no priority, estimate or assignee.
 func sortedIssues(t *testing.T) *issueFixture {
 	t.Helper()
 	f := newIssueFixture(t)
@@ -304,8 +306,9 @@ func sortedIssues(t *testing.T) *issueFixture {
 		{Title: "Charlie", Status: issues.StatusBacklog, Priority: issues.PriorityUrgent, Estimate: issues.EstimateXL, Assignee: &issues.Principal{ID: f.max},
 			CreatedBy: &issues.Principal{ID: f.olivia}, Repository: &issues.Repository{ID: f.secret.ID}, CreatedAt: hours(0)},
 		{Title: "alpha", Status: issues.StatusDuplicate, Priority: issues.PriorityMedium, Estimate: issues.EstimateXS, CreatedBy: &issues.Principal{ID: f.max},
-			CreatedAt: hours(3), ClosedAt: &early},
-		{Title: "delta", Status: issues.StatusDelivered, CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: hours(1), ClosedAt: &late},
+			Repository: &issues.Repository{ID: f.website.ID}, CreatedAt: hours(3), ClosedAt: &early},
+		{Title: "delta", Status: issues.StatusDelivered, CreatedBy: &issues.Principal{ID: f.olivia},
+			Repository: &issues.Repository{ID: f.website.ID}, CreatedAt: hours(1), ClosedAt: &late},
 	} {
 		issue.ID, issue.OrgID, issue.Kind, issue.Version = uuid.Must(uuid.NewV7()), f.acme.ID, issues.KindIssue, 1
 		f.create(t, issue)
@@ -336,7 +339,7 @@ func TestIssueStoreSorts(t *testing.T) {
 		issues.PropertyEstimate:   {[]int{3, 1, 2, 4}, []int{2, 1, 3, 4}},
 		issues.PropertyAssignee:   {[]int{2, 1, 4, 3}, []int{1, 2, 4, 3}},
 		issues.PropertyCreator:    {[]int{3, 1, 4, 2}, []int{4, 2, 3, 1}},
-		issues.PropertyRepository: {[]int{2, 1, 4, 3}, []int{1, 2, 4, 3}},
+		issues.PropertyRepository: {[]int{2, 4, 3, 1}, []int{4, 3, 1, 2}},
 		issues.PropertyEpic:       {[]int{4, 3, 2, 1}, []int{4, 3, 2, 1}}, // none is in one: TestIssueStoreListsEpics
 		issues.PropertyCreated:    {[]int{2, 4, 1, 3}, []int{3, 1, 4, 2}},
 		issues.PropertyUpdated:    {[]int{3, 1, 4, 2}, []int{2, 4, 1, 3}},
