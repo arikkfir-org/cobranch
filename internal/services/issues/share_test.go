@@ -43,6 +43,7 @@ func TestOneIssue(t *testing.T) {
 			f.create(t, f.olivia, issues.Input{Title: "Hidden"})
 			dana := f.member("Dana", uuid.Nil)
 			f.share(t, 1, dana, tc.role)
+			// Dana writes issues here, so what refuses them on ACME-2 is the issue, not a permission they hold nowhere.
 			own := f.repository(dana, "own", auth.RoleDeveloper)
 
 			got, err := f.service.Get(ctx, dana, f.acme.ID, 1)

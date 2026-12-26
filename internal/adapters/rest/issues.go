@@ -139,7 +139,9 @@ func issueTag(i issues.Issue) string {
 		tag += "-p" + strconv.Itoa(p.DeliveredCount) + "." + strconv.Itoa(p.IssueCount)
 	}
 	if !slices.Contains(i.ViewerPermissions, issues.PermManage) {
-		tag += "-v" + strconv.Itoa(len(i.ViewerPermissions))
+		h := fnv.New32a()
+		_, _ = fmt.Fprintln(h, i.ViewerPermissions) // a hash's Write never fails
+		tag += "-v" + strconv.FormatUint(uint64(h.Sum32()), 36)
 	}
 	return `"` + tag + `"`
 }

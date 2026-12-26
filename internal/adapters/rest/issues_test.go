@@ -68,7 +68,7 @@ func TestCreateIssueAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a member creates one", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
 			bodyOf: onWebsite(`{"repositoryID":"$repo","title":"Show pushes","description":"**Now**","priority":"urgent","status":"todo","estimate":"s"}`), wantStatus: 201,
-			wantHeader: http.Header{"Location": {"/v1/orgs/acme/issues/1"}, "Etag": {`"1-ACME-v2"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
+			wantHeader: http.Header{"Location": {"/v1/orgs/acme/issues/1"}, "Etag": {`"1-ACME-vrq6uzm"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
 				if i.Identifier != "ACME-1" || i.Number != 1 || i.Status != "todo" || i.Estimate != "s" || i.Priority != "urgent" || i.CreatedBy == nil ||
 					i.CreatedBy.Id != f.max.User.ID || i.DescriptionFormat != "markdown" || i.DescriptionHTML == nil || !strings.Contains(*i.DescriptionHTML, "<strong>Now</strong>") {
@@ -495,14 +495,14 @@ func TestGetIssueAPI(t *testing.T) {
 	t.Parallel()
 	runOrgCases(t, []orgCase{
 		{name: "one, rendered, its links beside it", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),
-			wantStatus: 200, wantHeader: http.Header{"Etag": {`"1-ACME-v2"`}, "Cache-Control": {"private, no-cache"}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			wantStatus: 200, wantHeader: http.Header{"Etag": {`"1-ACME-vrq6uzm"`}, "Cache-Control": {"private, no-cache"}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); i.DescriptionHTML == nil || !strings.Contains(*i.DescriptionHTML, `href="/acme/issues/ACME-4"`) ||
 					i.StatusOrigin != IssueStatusOriginHand {
 					t.Errorf("issue = %s", body)
 				}
 			}},
 		{name: "one the caller holds", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),
-			header: http.Header{"If-None-Match": {`"1-ACME-v2"`}}, wantStatus: 304},
+			header: http.Header{"If-None-Match": {`"1-ACME-vrq6uzm"`}}, wantStatus: 304},
 		{name: "one renamed since the caller read it", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),
 			header: http.Header{"If-None-Match": {`"1-ACM"`}}, wantStatus: 200},
 		{name: "one that isn't there", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/9"),
@@ -515,7 +515,7 @@ func TestUpdateIssueAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a merge patch", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
 			body: `{"status":"in_progress","estimate":"l","assigneeID":null}`, header: mergePatchAt(`"1-ACME"`), wantStatus: 200,
-			wantHeader: http.Header{"Etag": {`"2-ACME-v2"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			wantHeader: http.Header{"Etag": {`"2-ACME-vrq6uzm"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
 				if i.Status != "in_progress" || i.StatusOrigin != IssueStatusOriginHand || i.Estimate != "l" || i.Assignee != nil || i.Repository == nil ||
 					i.Title != "Show pushes" || i.Priority != "high" || i.Version != 2 {
@@ -872,7 +872,7 @@ func TestIssueRelationsAPI(t *testing.T) {
 				}
 			}},
 		{name: "an issue names what blocks it", viewer: withRelations(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"), wantStatus: 200,
-			wantHeader: http.Header{"Etag": {`"1-ACME-x1ehorkx-v2"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			wantHeader: http.Header{"Etag": {`"1-ACME-x1ehorkx-vrq6uzm"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); !slices.Equal(i.BlockedBy, []string{"ACME-1"}) {
 					t.Errorf("ACME-3 = %s, want it blocked by ACME-1", body)
 				}
@@ -1123,7 +1123,7 @@ func TestIssueAccessAPI(t *testing.T) {
 		{name: "a Developer shares one", viewer: withIssues(maxim), method: http.MethodPost, path: fixed(access), bodyOf: grantTo(maxID, "reader"),
 			wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "its reader reads it", viewer: shared("reader"), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1"), wantStatus: 200,
-			wantHeader: http.Header{"Etag": {`"1-ACME-v1"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			wantHeader: http.Header{"Etag": {`"1-ACME-v6nqesz"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); i.Repository != nil || !slices.Equal(i.ViewerPermissions, []string{"issues.read"}) {
 					t.Errorf("issue = %s, want it without its repository, only to read", body)
 				}
