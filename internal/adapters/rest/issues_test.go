@@ -301,6 +301,7 @@ func TestIssueTagFollowsItsEpic(t *testing.T) {
 		{Progress: &issues.Progress{IssueCount: 2, DeliveredCount: 1}}, {Progress: &issues.Progress{IssueCount: 21}},
 		{ViewerPermissions: []string{issues.PermRead}}, {ViewerPermissions: []string{issues.PermRead, issues.PermWrite}},
 		{ViewerPermissions: []string{issues.PermRead, issues.PermManage}},
+		{Repository: &issues.Repository{ID: uuid.New()}, ViewerPermissions: []string{issues.PermRead}},
 		{ViewerPermissions: []string{issues.PermRead, issues.PermWrite, issues.PermManage}}} {
 		tag := issueTag(i)
 		if other, taken := seen[tag]; taken {
@@ -1124,7 +1125,7 @@ func TestIssueAccessAPI(t *testing.T) {
 		{name: "a Developer shares one", viewer: withIssues(maxim), method: http.MethodPost, path: fixed(access), bodyOf: grantTo(maxID, "reader"),
 			wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "its reader reads it", viewer: shared("reader"), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1"), wantStatus: 200,
-			wantHeader: http.Header{"Etag": {`"1-ACME-v6nqesz"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+			wantHeader: http.Header{"Etag": {`"1-ACME-r-v6nqesz"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); i.Repository != nil || !slices.Equal(i.ViewerPermissions, []string{"issues.read"}) {
 					t.Errorf("issue = %s, want it without its repository, only to read", body)
 				}

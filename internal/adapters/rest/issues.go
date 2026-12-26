@@ -110,9 +110,9 @@ func issueEpic(e *issues.RelatedIssue) *IssueEpic {
 
 // issueTag is an issue's ETag: its version, then its organization's issue key, then the number and state of the task
 // it shows, a digest of the branches it shows, one of the open issues that block it, one of its epic, an epic's
-// progress and what the viewer may do, unless that is everything, quoted. The key is in it because a
-// changed key renames the issue without changing its version, and a client holding the old name must read the new; the
-// task, the branches, the blockers, the epic, the progress and the permissions, because they move on without changing the issue.
+// progress, whether its repository is hidden and what the viewer may do, unless that is everything, quoted. The key is
+// in it because a changed key renames the issue without changing its version, and a client holding the old name must
+// read the new; the rest, because it moves on without changing the issue.
 func issueTag(i issues.Issue) string {
 	tag := strconv.FormatInt(i.Version, 10) + "-" + i.Key
 	if i.Task != nil {
@@ -137,6 +137,9 @@ func issueTag(i issues.Issue) string {
 	}
 	if p := i.Progress; p != nil {
 		tag += "-p" + strconv.Itoa(p.DeliveredCount) + "." + strconv.Itoa(p.IssueCount)
+	}
+	if i.Repository == nil { // one its viewer doesn't read
+		tag += "-r"
 	}
 	if !slices.Equal(i.ViewerPermissions, []string{issues.PermRead, issues.PermWrite, issues.PermManage}) {
 		h := fnv.New32a()

@@ -199,7 +199,7 @@ func (r reach) scopeIDs() []uuid.UUID {
 	if r.everyIssue {
 		return nil
 	}
-	// slices.Concat answers nil, which is every issue, for a reach of none.
+	// A reach of none is an empty slice, never nil, which is every issue: slices.Concat would answer nil for it.
 	return append(append(make([]uuid.UUID, 0, len(r.repoIDs)+len(r.issueIDs)), r.repoIDs...), r.issueIDs...)
 }
 
