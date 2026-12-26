@@ -33,17 +33,20 @@ func withFilter(conditions ...issues.Condition) issues.ListRequest {
 	return issues.ListRequest{Filter: &issues.Filter{Conditions: conditions}}
 }
 
-// listFixture is newFixture with four of Acme's issues: ACME-1 in Backlog, assigned to Max, urgent and labelled ui;
+// listFixture is newFixture with four of Acme's issues: ACME-1 in Backlog, assigned to Tom, urgent and labelled ui;
 // ACME-2 in Todo, assigned to Olivia and labelled ui and bug; ACME-3 Merged, about website; and ACME-4 Canceled,
-// about secret, which Max doesn't read.
+// about secret, which Tom doesn't read. The
+// first two belong to no repository.
 func listFixture(t *testing.T) (f *fixture, ui, bug issues.Label) {
 	t.Helper()
 	f = newFixture(t)
 	ui, bug = f.label(t, "ui", issues.ColorBlue), f.label(t, "bug", issues.ColorRed)
-	f.create(t, f.max, issues.Input{Title: "One", AssigneeID: f.max.ID, Priority: issues.PriorityUrgent, LabelIDs: []uuid.UUID{ui.ID}})
-	f.create(t, f.max, issues.Input{Title: "Two", Status: issues.StatusTodo, AssigneeID: f.olivia.ID, LabelIDs: []uuid.UUID{ui.ID, bug.ID}})
-	f.create(t, f.max, issues.Input{Title: "Three", Status: issues.StatusMerged, RepositoryID: f.website.ID})
+	f.create(t, f.tom, issues.Input{Title: "One", AssigneeID: f.tom.ID, Priority: issues.PriorityUrgent, LabelIDs: []uuid.UUID{ui.ID}})
+	f.create(t, f.tom, issues.Input{Title: "Two", Status: issues.StatusTodo, AssigneeID: f.olivia.ID, LabelIDs: []uuid.UUID{ui.ID, bug.ID}})
+	f.create(t, f.tom, issues.Input{Title: "Three", Status: issues.StatusMerged, RepositoryID: f.website.ID})
 	f.create(t, f.olivia, issues.Input{Title: "Four", Status: issues.StatusCanceled, RepositoryID: f.secret.ID})
+	f.displace(1)
+	f.displace(2)
 	return f, ui, bug
 }
 
@@ -71,32 +74,32 @@ func TestList(t *testing.T) {
 		want   []int
 		err    error
 	}{
-		{"no view and no filter lists every issue", f.max, issues.ListRequest{}, []int{4, 3, 2, 1}, nil},
-		{"the open ones", f.max, openIssues(), []int{3, 2, 1}, nil},
-		{"assigned to me", f.max, withFilter(condition(issues.PropertyAssignee, issues.OperatorIs, issues.ValueMe)), []int{1}, nil},
+		{"no view and no filter lists every issue", f.tom, issues.ListRequest{}, []int{4, 3, 2, 1}, nil},
+		{"the open ones", f.tom, openIssues(), []int{3, 2, 1}, nil},
+		{"assigned to me", f.tom, withFilter(condition(issues.PropertyAssignee, issues.OperatorIs, issues.ValueMe)), []int{1}, nil},
 		{"the same, as someone else", f.olivia, withFilter(condition(issues.PropertyAssignee, issues.OperatorIs, issues.ValueMe)), []int{2}, nil},
-		{"the built-in view of my issues", f.max, issues.ListRequest{View: "mine"}, []int{1}, nil},
-		{"a view with a filter and a grouping of the request's own", f.max, issues.ListRequest{View: "mine", Filter: &issues.Filter{},
+		{"the built-in view of my issues", f.tom, issues.ListRequest{View: "mine"}, []int{1}, nil},
+		{"a view with a filter and a grouping of the request's own", f.tom, issues.ListRequest{View: "mine", Filter: &issues.Filter{},
 			GroupBy: &[]issues.Property{}}, []int{4, 3, 2, 1}, nil},
-		{"any of two conditions", f.max, issues.ListRequest{Filter: &issues.Filter{Match: issues.MatchAny, Conditions: []issues.Condition{
+		{"any of two conditions", f.tom, issues.ListRequest{Filter: &issues.Filter{Match: issues.MatchAny, Conditions: []issues.Condition{
 			condition(issues.PropertyStatus, issues.OperatorIs, "canceled"), condition(issues.PropertyAssignee, issues.OperatorIs, issues.ValueMe)}}},
 			[]int{4, 1}, nil},
-		{"carrying a label", f.max, withFilter(condition(issues.PropertyLabels, issues.OperatorIs, ui.ID.String())), []int{2, 1}, nil},
-		{"carrying none of a label", f.max, withFilter(condition(issues.PropertyLabels, issues.OperatorNoneOf, bug.ID.String())), []int{4, 3, 1}, nil},
-		{"carrying no label", f.max, withFilter(condition(issues.PropertyLabels, issues.OperatorIsNotSet)), []int{4, 3}, nil},
-		{"no priority", f.max, withFilter(condition(issues.PropertyPriority, issues.OperatorIs, issues.ValueNone)), []int{4, 3, 2}, nil},
-		{"a repository I don't read counts as none", f.max, withFilter(condition(issues.PropertyRepository, issues.OperatorIsNotSet)), []int{4, 2, 1}, nil},
-		{"naming it matches nothing", f.max, withFilter(condition(issues.PropertyRepository, issues.OperatorIs, secret.String())), []int{}, nil},
+		{"carrying a label", f.tom, withFilter(condition(issues.PropertyLabels, issues.OperatorIs, ui.ID.String())), []int{2, 1}, nil},
+		{"carrying none of a label", f.tom, withFilter(condition(issues.PropertyLabels, issues.OperatorNoneOf, bug.ID.String())), []int{4, 3, 1}, nil},
+		{"carrying no label", f.tom, withFilter(condition(issues.PropertyLabels, issues.OperatorIsNotSet)), []int{4, 3}, nil},
+		{"no priority", f.tom, withFilter(condition(issues.PropertyPriority, issues.OperatorIs, issues.ValueNone)), []int{4, 3, 2}, nil},
+		{"a repository I don't read counts as none", f.tom, withFilter(condition(issues.PropertyRepository, issues.OperatorIsNotSet)), []int{4, 2, 1}, nil},
+		{"naming it matches nothing", f.tom, withFilter(condition(issues.PropertyRepository, issues.OperatorIs, secret.String())), []int{}, nil},
 		{"but its reader finds it", f.olivia, withFilter(condition(issues.PropertyRepository, issues.OperatorIs, secret.String())), []int{4}, nil},
-		{"kept to a repository I don't read", f.max, issues.ListRequest{RepositoryID: &secret}, []int{}, nil},
-		{"by identifier", f.max, withFilter(condition(issues.PropertyText, issues.OperatorContains, "acme-4")), []int{4}, nil},
-		{"by text", f.max, withFilter(condition(issues.PropertyText, issues.OperatorContains, "THR")), []int{3}, nil},
-		{"by identifiers, whatever their key", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorAnyOf, "ACME-1", "3", "OLD-4")),
+		{"kept to a repository I don't read", f.tom, issues.ListRequest{RepositoryID: &secret}, []int{}, nil},
+		{"by identifier", f.tom, withFilter(condition(issues.PropertyText, issues.OperatorContains, "acme-4")), []int{4}, nil},
+		{"by text", f.tom, withFilter(condition(issues.PropertyText, issues.OperatorContains, "THR")), []int{3}, nil},
+		{"by identifiers, whatever their key", f.tom, withFilter(condition(issues.PropertyIdentifier, issues.OperatorAnyOf, "ACME-1", "3", "OLD-4")),
 			[]int{4, 3, 1}, nil},
-		{"all but one identifier", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIsNot, "acme-2")), []int{4, 3, 1}, nil},
-		{"by text between spaces", f.max, withFilter(condition(issues.PropertyText, issues.OperatorContains, " thr ")), []int{3}, nil},
-		{"closed", f.max, withFilter(condition(issues.PropertyClosed, issues.OperatorIsSet)), []int{4}, nil},
-		{"created before now", f.max, withFilter(condition(issues.PropertyCreated, issues.OperatorBefore, now.Add(1).Format("2006-01-02T15:04:05.999999999Z07:00"))),
+		{"all but one identifier", f.tom, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIsNot, "acme-2")), []int{4, 3, 1}, nil},
+		{"by text between spaces", f.tom, withFilter(condition(issues.PropertyText, issues.OperatorContains, " thr ")), []int{3}, nil},
+		{"closed", f.tom, withFilter(condition(issues.PropertyClosed, issues.OperatorIsSet)), []int{4}, nil},
+		{"created before now", f.tom, withFilter(condition(issues.PropertyCreated, issues.OperatorBefore, now.Add(1).Format("2006-01-02T15:04:05.999999999Z07:00"))),
 			[]int{4, 3, 2, 1}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -130,11 +133,11 @@ func TestListByRelations(t *testing.T) {
 		req    issues.ListRequest
 		want   []int
 	}{
-		{"related to anything", f.max, withFilter(condition(issues.PropertyRelations, issues.OperatorIsSet)), []int{4, 3, 2, 1}},
-		{"related to one, whichever way", f.max, withFilter(condition(issues.PropertyRelations, issues.OperatorIs, idOf(1).String())), []int{2}},
-		{"the other way", f.max, withFilter(condition(issues.PropertyRelations, issues.OperatorIs, idOf(2).String())), []int{1}},
-		{"not related to one", f.max, withFilter(condition(issues.PropertyRelations, issues.OperatorNoneOf, idOf(4).String())), []int{4, 2, 1}},
-		{"related to nothing", f.max, withFilter(condition(issues.PropertyRelations, issues.OperatorIs, issues.ValueNone)), []int{}},
+		{"related to anything", f.tom, withFilter(condition(issues.PropertyRelations, issues.OperatorIsSet)), []int{4, 3, 2, 1}},
+		{"related to one, whichever way", f.tom, withFilter(condition(issues.PropertyRelations, issues.OperatorIs, idOf(1).String())), []int{2}},
+		{"the other way", f.tom, withFilter(condition(issues.PropertyRelations, issues.OperatorIs, idOf(2).String())), []int{1}},
+		{"not related to one", f.tom, withFilter(condition(issues.PropertyRelations, issues.OperatorNoneOf, idOf(4).String())), []int{4, 2, 1}},
+		{"related to nothing", f.tom, withFilter(condition(issues.PropertyRelations, issues.OperatorIs, issues.ValueNone)), []int{}},
 		{"an issue I don't read counts as none", tess, withFilter(condition(issues.PropertyRelations, issues.OperatorIsNotSet)), []int{3}},
 		{"naming it matches nothing", tess, withFilter(condition(issues.PropertyRelations, issues.OperatorIs, idOf(4).String())), []int{}},
 	} {
@@ -178,7 +181,7 @@ func TestListByBranches(t *testing.T) {
 		{"naming one I don't read", withFilter(condition(issues.PropertyBranches, issues.OperatorIs, branches[1].ID.String())), []int{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			page, err := f.service.List(ctx, f.max, f.acme.ID, tc.req)
+			page, err := f.service.List(ctx, f.tom, f.acme.ID, tc.req)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -199,31 +202,31 @@ func TestListRefuses(t *testing.T) {
 		req    issues.ListRequest
 		want   error
 	}{
-		{"a property that isn't", f.max, withFilter(condition("colour", issues.OperatorIs, "red")), refused("filter.invalid")},
-		{"an operator the property doesn't take", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIsSet)), refused("filter.invalid")},
-		{"a status that isn't", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "doing")), refused("filter.invalid")},
-		{"me for a label", f.max, withFilter(condition(issues.PropertyLabels, issues.OperatorIs, issues.ValueMe)), refused("filter.invalid")},
-		{"two values for is", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "todo", "backlog")), refused("filter.invalid")},
-		{"an identifier without a number", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIs, "ACME")), refused("filter.invalid")},
-		{"a number too large for an issue", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIs, "ACME-2147483648")),
+		{"a property that isn't", f.tom, withFilter(condition("colour", issues.OperatorIs, "red")), refused("filter.invalid")},
+		{"an operator the property doesn't take", f.tom, withFilter(condition(issues.PropertyStatus, issues.OperatorIsSet)), refused("filter.invalid")},
+		{"a status that isn't", f.tom, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "doing")), refused("filter.invalid")},
+		{"me for a label", f.tom, withFilter(condition(issues.PropertyLabels, issues.OperatorIs, issues.ValueMe)), refused("filter.invalid")},
+		{"two values for is", f.tom, withFilter(condition(issues.PropertyStatus, issues.OperatorIs, "todo", "backlog")), refused("filter.invalid")},
+		{"an identifier without a number", f.tom, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIs, "ACME")), refused("filter.invalid")},
+		{"a number too large for an issue", f.tom, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIs, "ACME-2147483648")),
 			refused("filter.invalid")},
-		{"an identifier that is set", f.max, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIsSet)), refused("filter.invalid")},
-		{"blank text", f.max, withFilter(condition(issues.PropertyText, issues.OperatorContains, " \t")), refused("filter.invalid")},
-		{"a time that isn't", f.max, withFilter(condition(issues.PropertyCreated, issues.OperatorBefore, "yesterday")), refused("filter.invalid")},
-		{"too many conditions", f.max, withFilter(slices.Repeat([]issues.Condition{condition(issues.PropertyClosed, issues.OperatorIsSet)}, 21)...),
+		{"an identifier that is set", f.tom, withFilter(condition(issues.PropertyIdentifier, issues.OperatorIsSet)), refused("filter.invalid")},
+		{"blank text", f.tom, withFilter(condition(issues.PropertyText, issues.OperatorContains, " \t")), refused("filter.invalid")},
+		{"a time that isn't", f.tom, withFilter(condition(issues.PropertyCreated, issues.OperatorBefore, "yesterday")), refused("filter.invalid")},
+		{"too many conditions", f.tom, withFilter(slices.Repeat([]issues.Condition{condition(issues.PropertyClosed, issues.OperatorIsSet)}, 21)...),
 			refused("filter.invalid")},
-		{"too many values", f.max, withFilter(condition(issues.PropertyStatus, issues.OperatorAnyOf, slices.Repeat([]string{"todo"}, 101)...)),
+		{"too many values", f.tom, withFilter(condition(issues.PropertyStatus, issues.OperatorAnyOf, slices.Repeat([]string{"todo"}, 101)...)),
 			refused("filter.invalid")},
-		{"a grouping by one property twice", f.max, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyStatus, issues.PropertyStatus}},
+		{"a grouping by one property twice", f.tom, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyStatus, issues.PropertyStatus}},
 			refused("group_by.invalid")},
-		{"a sort by text", f.max, issues.ListRequest{Sort: &[]issues.SortKey{{Property: issues.PropertyText}}}, refused("sort.invalid")},
-		{"a group in capitals", f.max, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyStatus}, Group: []string{"TODO"}}, refused("group.invalid")},
-		{"a group of people that names one", f.max, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyStatus, issues.PropertyAssignee},
+		{"a sort by text", f.tom, issues.ListRequest{Sort: &[]issues.SortKey{{Property: issues.PropertyText}}}, refused("sort.invalid")},
+		{"a group in capitals", f.tom, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyStatus}, Group: []string{"TODO"}}, refused("group.invalid")},
+		{"a group of people that names one", f.tom, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyStatus, issues.PropertyAssignee},
 			Group: []string{"todo", "max"}}, refused("group.invalid")},
-		{"a group without a grouping", f.max, issues.ListRequest{Group: []string{"todo"}}, refused("group.invalid")},
-		{"a cursor that isn't", f.max, issues.ListRequest{Cursor: "nope"}, refused("cursor.invalid")},
-		{"too large a page", f.max, issues.ListRequest{Limit: 101}, refused("limit.invalid")},
-		{"a view that isn't", f.max, issues.ListRequest{View: "theirs"}, issues.ErrViewNotFound},
+		{"a group without a grouping", f.tom, issues.ListRequest{Group: []string{"todo"}}, refused("group.invalid")},
+		{"a cursor that isn't", f.tom, issues.ListRequest{Cursor: "nope"}, refused("cursor.invalid")},
+		{"too large a page", f.tom, issues.ListRequest{Limit: 101}, refused("limit.invalid")},
+		{"a view that isn't", f.tom, issues.ListRequest{View: "theirs"}, issues.ErrViewNotFound},
 		{"an outsider", f.nia, issues.ListRequest{}, orgs.ErrNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -236,11 +239,11 @@ func TestListRefuses(t *testing.T) {
 func TestListPages(t *testing.T) {
 	f, _, _ := listFixture(t)
 	ctx := context.Background()
-	page, err := f.service.List(ctx, f.max, f.acme.ID, issues.ListRequest{Limit: 3})
+	page, err := f.service.List(ctx, f.tom, f.acme.ID, issues.ListRequest{Limit: 3})
 	if err != nil || !slices.Equal(numbersOf(page.Issues), []int{4, 3, 2}) || page.Next == "" {
 		t.Fatalf("List(limit 3) = %+v, %v; want ACME-4 to ACME-2, then more", page, err)
 	}
-	rest, err := f.service.List(ctx, f.max, f.acme.ID, issues.ListRequest{Limit: 3, Cursor: page.Next})
+	rest, err := f.service.List(ctx, f.tom, f.acme.ID, issues.ListRequest{Limit: 3, Cursor: page.Next})
 	if err != nil || !slices.Equal(numbersOf(rest.Issues), []int{1}) || rest.Next != "" {
 		t.Errorf("List(next) = %+v, %v; want ACME-1 alone", rest, err)
 	}
@@ -258,26 +261,26 @@ func TestGroups(t *testing.T) {
 		listed  int
 		grouped [][]string
 	}{
-		{"every issue, once in each of its labels' groups", f.max, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyLabels}}, 4,
+		{"every issue, once in each of its labels' groups", f.tom, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyLabels}}, 4,
 			[]groupCount{{ui.ID.String(), 2}, {bug.ID.String(), 1}, {issues.ValueNone, 2}}, 5, nil},
-		{"the open ones by status", f.max, func() issues.ListRequest {
+		{"the open ones by status", f.tom, func() issues.ListRequest {
 			req := openIssues()
 			req.GroupBy = &[]issues.Property{issues.PropertyStatus}
 			return req
 		}(), 3, []groupCount{{"backlog", 1}, {"todo", 1}, {"merged", 1}}, 3, nil},
-		{"by a repository I don't read", f.max, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyRepository}}, 4,
+		{"by a repository I don't read", f.tom, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyRepository}}, 4,
 			[]groupCount{{issues.ValueNone, 3}, {f.website.ID.String(), 1}}, 4, nil},
-		{"one group of the view of my issues", f.max, issues.ListRequest{View: "mine", Group: []string{"backlog"}}, 1, []groupCount{{"backlog", 1}}, 1,
+		{"one group of the view of my issues", f.tom, issues.ListRequest{View: "mine", Group: []string{"backlog"}}, 1, []groupCount{{"backlog", 1}}, 1,
 			[][]string{{"backlog"}}},
-		{"a whole group of the first level", f.max,
+		{"a whole group of the first level", f.tom,
 			issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyLabels, issues.PropertyAssignee}, Group: []string{ui.ID.String()}}, 4,
 			[]groupCount{{ui.ID.String(), 2}, {bug.ID.String(), 1}, {issues.ValueNone, 2}}, 2,
-			[][]string{{ui.ID.String(), f.max.ID.String()}, {ui.ID.String(), f.olivia.ID.String()}}},
-		{"my group, by me and by my ID in capitals", f.max,
+			[][]string{{ui.ID.String(), f.olivia.ID.String()}, {ui.ID.String(), f.tom.ID.String()}}},
+		{"my group, by me and by my ID in capitals", f.tom,
 			issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyAssignee, issues.PropertyCreator},
-				Group: []string{issues.ValueMe, strings.ToUpper(f.max.ID.String())}}, 4,
-			[]groupCount{{f.max.ID.String(), 1}, {f.olivia.ID.String(), 1}, {issues.ValueNone, 2}}, 1,
-			[][]string{{f.max.ID.String(), f.max.ID.String()}}},
+				Group: []string{issues.ValueMe, strings.ToUpper(f.tom.ID.String())}}, 4,
+			[]groupCount{{f.tom.ID.String(), 1}, {f.olivia.ID.String(), 1}, {issues.ValueNone, 2}}, 1,
+			[][]string{{f.tom.ID.String(), f.tom.ID.String()}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			groups, err := f.service.Groups(ctx, tc.viewer, f.acme.ID, tc.req)
@@ -309,7 +312,7 @@ func TestGroupsOfARenamedLabel(t *testing.T) {
 	if _, err := f.service.UpdateLabel(ctx, f.olivia, f.acme.ID, ui.ID, issues.LabelPatch{Name: &name}); err != nil {
 		t.Fatal(err)
 	}
-	groups, err := f.service.Groups(ctx, f.max, f.acme.ID, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyLabels}})
+	groups, err := f.service.Groups(ctx, f.tom, f.acme.ID, issues.ListRequest{GroupBy: &[]issues.Property{issues.PropertyLabels}})
 	if err != nil {
 		t.Fatal(err)
 	}

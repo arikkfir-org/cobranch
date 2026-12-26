@@ -256,7 +256,13 @@ func (a api) withPermissions(ctx context.Context, v orgs.Viewer, org orgs.Organi
 	if err != nil {
 		return Organization{}, fail(err, "organization")
 	}
-	return organization(org, permissions), nil
+	issuePermissions, err := a.issues.ViewerPermissions(ctx, v, org.ID)
+	if err != nil {
+		return Organization{}, fail(err, "organization")
+	}
+	apiOrganization := organization(org, permissions)
+	apiOrganization.ViewerIssuePermissions = &issuePermissions
+	return apiOrganization, nil
 }
 
 // org finds the organization the path names, for a viewer with org.view.

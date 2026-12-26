@@ -95,21 +95,22 @@ VALUES (@id, @org_id, @number, @agent_id, @kind, sqlc.narg(assigned_by), @title,
 SELECT number FROM agent_tasks WHERE thread_id = $1 AND state IN ('queued', 'running', 'waiting') ORDER BY number LIMIT 1;
 
 -- Tasks lists at most lim of an organization's tasks, newest first, numbered below before when it isn't null, of the
--- agent, the states and the repository when they're given, naming no repository or one of readable_repo_ids, and of none of
--- the kinds in hidden_kinds, with the names of their agents, assigners, cancellers, repositories and branches, their runs'
--- numbers, what each spent and the most it may spend: its agent's cap, or 0 for none; what its pod waits for; and the
--- organization's slug.
+-- agent, the states and the repository when they're given, naming no repository or one of readable_repo_ids, and, of
+-- the kinds in issue_kinds, only those about an issue of one of issue_repo_ids, with the names of their agents,
+-- assigners, cancellers, repositories and branches, their runs' numbers, what each spent and the most it may spend: its
+-- agent's cap, or 0 for none; what its pod waits for; and the organization's slug.
 -- name: Tasks :many
 SELECT sqlc.embed(t), ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
     cn.display_name AS canceller_name, cn.username AS canceller_username,
     rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens, sp.cache_read_tokens, sp.cache_write_tokens,
-    coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number, o.slug AS org_slug,
+    coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number, o.slug AS org_slug, i.repo_id AS issue_repo_id,
     tp.wait_since, tp.wait_reason, tp.wait_fails_at, tp.wait_stalled_at
 FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
     JOIN organizations o ON o.id = t.org_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
     LEFT JOIN job_runs jr ON jr.id = t.run_id LEFT JOIN agent_task_pods tp ON tp.task_id = t.id
+    LEFT JOIN chat_threads ct ON ct.id = t.thread_id LEFT JOIN issues i ON i.id = coalesce(t.issue_id, ct.issue_id)
     CROSS JOIN LATERAL (
         SELECT coalesce(sum(s.cost), 0)::bigint AS spent, coalesce(sum(s.input_tokens), 0)::bigint AS input_tokens,
             coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens,
@@ -123,7 +124,7 @@ WHERE t.org_id = @org_id
     AND (sqlc.narg(repo_id)::uuid IS NULL OR t.repo_id = sqlc.narg(repo_id)::uuid)
     AND (sqlc.narg(branch_id)::uuid IS NULL OR t.branch_id = sqlc.narg(branch_id)::uuid)
     AND (t.repo_id IS NULL OR t.repo_id = ANY (@readable_repo_ids::uuid[]))
-    AND NOT (t.kind = ANY (@hidden_kinds::text[]))
+    AND (NOT (t.kind = ANY (@issue_kinds::text[])) OR coalesce(i.repo_id = ANY (@issue_repo_ids::uuid[]), false))
     AND (sqlc.narg(before)::bigint IS NULL OR t.number < sqlc.narg(before)::bigint)
 ORDER BY t.number DESC LIMIT @lim;
 
@@ -134,13 +135,14 @@ ORDER BY t.number DESC LIMIT @lim;
 SELECT sqlc.embed(t), ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
     cn.display_name AS canceller_name, cn.username AS canceller_username,
     rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens, sp.cache_read_tokens, sp.cache_write_tokens,
-    coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number, o.slug AS org_slug,
+    coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number, o.slug AS org_slug, i.repo_id AS issue_repo_id,
     tp.wait_since, tp.wait_reason, tp.wait_fails_at, tp.wait_stalled_at
 FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
     JOIN organizations o ON o.id = t.org_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
     LEFT JOIN job_runs jr ON jr.id = t.run_id LEFT JOIN agent_task_pods tp ON tp.task_id = t.id
+    LEFT JOIN chat_threads ct ON ct.id = t.thread_id LEFT JOIN issues i ON i.id = coalesce(t.issue_id, ct.issue_id)
     CROSS JOIN LATERAL (
         SELECT coalesce(sum(s.cost), 0)::bigint AS spent, coalesce(sum(s.input_tokens), 0)::bigint AS input_tokens,
             coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens,

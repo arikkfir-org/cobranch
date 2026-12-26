@@ -174,7 +174,9 @@ type Issue struct {
 	// Task is the task its assignee works on it in, when its assignee is an agent; nil otherwise, and for a viewer who
 	// doesn't read the repository the task works in.
 	Task *Task
-	// Repository is the repository it is about; nil for none, or for a viewer who doesn't read it.
+	// Repository is the repository it belongs to, whose permissions say who reads and changes it; nil for a viewer who
+	// doesn't read it, and for an issue from before each had one, which only who holds issues.read at the organization
+	// reads.
 	Repository *Repository
 	// Branches are the branches linked to it, in the repositories the viewer reads: the live ones first, and of each kind
 	// the one linked last first.
@@ -227,7 +229,7 @@ func (i Issue) LiveBranch() *BranchSummary {
 }
 
 // Input is what creates an issue. A zero Kind is an issue, and a zero Status is Backlog; a nil AssigneeID or
-// RepositoryID, or an EpicNumber of 0, is none.
+// an EpicNumber of 0 is none. RepositoryID is the repository it belongs to, which every new issue names.
 type Input struct {
 	Kind         Kind
 	Title        string
@@ -243,7 +245,8 @@ type Input struct {
 	LabelIDs []uuid.UUID
 }
 
-// Patch is what changes an issue: each field that isn't nil. uuid.Nil unassigns it, or makes it about no repository.
+// Patch is what changes an issue: each field that isn't nil. A uuid.Nil AssigneeID unassigns it; a uuid.Nil
+// RepositoryID is refused, since an issue belongs to a repository.
 type Patch struct {
 	Title        *string
 	Description  *string

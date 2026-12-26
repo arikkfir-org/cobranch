@@ -37,7 +37,7 @@ func newLeakStack(t *testing.T) *leakStack {
 	t.Helper()
 	s := &leakStack{Stack: stacktest.New(t)}
 	s.archived = s.PushCode(t)
-	s.tokens = map[string]string{"nia": s.Token(t, stacktest.Nia), "max": s.Token(t, stacktest.Max)}
+	s.tokens = map[string]string{"nia": s.Token(t, stacktest.Nia), "max": s.Token(t, stacktest.Max), "olivia": s.Token(t, stacktest.Olivia)}
 	s.handler = server.Authenticate("cobranch-session", s.Sessions, "", NewHandler("v1", s.Sessions, s.Orgs, s.Repos, s.Code, s.Issues, s.Chats,
 		s.Agents, s.Secrets, s.Mirrors, s.Publication, s.Artifacts, s.Overview))
 	return s

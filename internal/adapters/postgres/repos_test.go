@@ -116,13 +116,12 @@ func TestRepoStorePermissions(t *testing.T) {
 		}
 		return p
 	}
-	// Olivia is Owner and Maintainer; Max, a Member, holds no repository permission at Acme but issues.read, which at
-	// the organization reads the issues of every repository.
+	// Olivia is Owner and Maintainer; Max, a Member, holds no repository permission at Acme.
 	if got := held(f.olivia, f.secret.ID); !slices.Equal(got, slices.Sorted(slices.Values(auth.RepositoryPermissions))) {
 		t.Errorf("Olivia holds %v on secret, want every repository permission and no organization one", got)
 	}
-	if got := held(f.max, f.website.ID); !slices.Equal(got, []string{"issues.read"}) {
-		t.Errorf("Max holds %v on website, want issues.read alone", got)
+	if got := held(f.max, f.website.ID); len(got) != 0 {
+		t.Errorf("Max holds %v on website, want none", got)
 	}
 	if err := f.r.Grant(ctx, f.olivia, f.website, f.max, auth.RoleDeveloper); err != nil {
 		t.Fatal(err)
@@ -130,11 +129,11 @@ func TestRepoStorePermissions(t *testing.T) {
 	if err := f.r.Grant(ctx, f.olivia, f.website, f.max, auth.RoleDeveloper); !errors.Is(err, repos.ErrGranted) {
 		t.Errorf("Grant() again = %v, want %v", err, repos.ErrGranted)
 	}
-	if got := held(f.max, f.website.ID); !slices.Contains(got, "repo.push") || slices.Contains(got, "repo.manage") {
+	if got := held(f.max, f.website.ID); !slices.Contains(got, "repo.push") || !slices.Contains(got, "issues.write") || slices.Contains(got, "repo.manage") {
 		t.Errorf("Max holds %v on website, want Developer's", got)
 	}
-	if got := held(f.max, f.secret.ID); !slices.Equal(got, []string{"issues.read"}) {
-		t.Errorf("Max holds %v on secret, want issues.read alone", got)
+	if got := held(f.max, f.secret.ID); len(got) != 0 {
+		t.Errorf("Max holds %v on secret, want none", got)
 	}
 	ids, err := f.s.Repositories(ctx, f.max, f.acme.ID, "repo.read")
 	if err != nil || !slices.Equal(ids, []uuid.UUID{f.website.ID}) {
@@ -154,8 +153,8 @@ func TestRepoStorePermissions(t *testing.T) {
 	if err := f.r.Revoke(ctx, f.olivia, f.website, f.max, auth.RoleDeveloper); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("Revoke() again = %v, want %v", err, repos.ErrNotFound)
 	}
-	if got := held(f.max, f.website.ID); !slices.Equal(got, []string{"issues.read"}) {
-		t.Errorf("Max holds %v on website after the revocation, want issues.read alone", got)
+	if got := held(f.max, f.website.ID); len(got) != 0 {
+		t.Errorf("Max holds %v on website after the revocation, want none", got)
 	}
 }
 

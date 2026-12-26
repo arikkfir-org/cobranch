@@ -147,9 +147,9 @@ func (s *Service) attachedArtifact(ctx context.Context, v Viewer, issue Issue, a
 	return list[i], nil
 }
 
-// writable finds the issue for v, who must read it and hold issues.write.
+// writable finds the issue for v, who must read it and hold issues.write on it.
 func (s *Service) writable(ctx context.Context, v Viewer, orgID uuid.UUID, number int) (Issue, error) {
-	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
+	if _, _, err := s.allowed(ctx, v, orgID, number, PermWrite); err != nil {
 		return Issue{}, err
 	}
 	return s.get(ctx, v, orgID, number)

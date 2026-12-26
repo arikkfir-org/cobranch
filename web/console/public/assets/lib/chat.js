@@ -115,7 +115,7 @@ export const archivedSubject = (org, repo, path, at, b, can) => ({
 });
 
 // issueSubject is an issue's conversation, its comments: shared with everyone who may see the issue, agents
-// included, to which a viewer with issues.write posts, and which one with issues.manage moderates.
+// included, to which a viewer with issues.write on it posts, and which one with issues.manage moderates.
 export const issueSubject = (org, number, identifier, can) => ({
   key: "issue:" + org.slug + "/" + number, title: identifier, code: true, scope: "Shared with everyone who can see the issue",
   chat: "/orgs/" + org.slug + "/issues/" + number + "/chat", post: can("issues.write"), moderate: can("issues.manage"),

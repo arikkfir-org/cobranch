@@ -80,7 +80,7 @@ const orgSubject = (org, can) => privateSubject("org:" + org.slug, org.name, fal
 // none.
 function tabsOf(org, can, part, m) {
   const parent = m.nav && m.nav.under ? m.nav.under : part;
-  const allowed = (p) => !p.allowed || p.allowed(can, "");
+  const allowed = (p) => !p.allowed || p.allowed(can, "", org);
   const under = [...orgPages].filter(([, p]) => p.nav && p.nav.under === parent && allowed(p)).sort(([, a], [, b]) => a.nav.order - b.nav.order);
   const top = orgPages.get(parent);
   if (!under.length || !top || !top.nav) return null;
@@ -92,7 +92,7 @@ function tabsOf(org, can, part, m) {
 // shell (lib/layout.js). A page's module draws it into main from its default export, given the organization, main,
 // can, the route's part after its own (sub) and the parts after that (rest); its nav places it in the sidebar
 // ({ label, order, icon }, with items for a section and place "foot" for the sidebar's foot) or under another page,
-// as one of its tabs ({ label, order, under }); its allowed(can, sub), when it has one, says whether the viewer may
+// as one of its tabs ({ label, order, under }); its allowed(can, sub, org), when it has one, says whether the viewer may
 // open it (with sub, the part it shows, "" for its own), which sends anyone else to the organization's home; its crumbs name it in the breadcrumbs after the
 // organization, its heading(ctx), when it has one, draws the heading above it (a page whose views are tabs of its
 // own, lib/tabs.js), which its default export is given too, and its subject the conversation the pane shows
@@ -124,7 +124,7 @@ export async function showOrganization(slug, page, sub, rest) {
   const can = (p) => org.viewerPermissions.includes(p);
   const home = !page && visitor;
   const pageModule = orgPages.get(home ? "repos" : page);
-  if (pageModule && pageModule.allowed && !pageModule.allowed(can, sub)) return go("/" + org.slug);
+  if (pageModule && pageModule.allowed && !pageModule.allowed(can, sub, org)) return go("/" + org.slug);
   const crumb = { label: org.name, href: base + org.slug };
   if (!pageModule) return showRepository(org, can, crumb, orgSubject(org, can), page, sub, rest);
   const ctx = { org, can, sub, rest, root: base + org.slug };

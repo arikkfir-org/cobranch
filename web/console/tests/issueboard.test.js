@@ -43,6 +43,8 @@ class Element {
     this.parentElement?.childNodes.splice(this.parentElement.childNodes.indexOf(this), 1);
     this.parentElement = null;
   }
+  showModal() {}
+  close() { this.remove(); }
   contains(el) { return el === this || this.children.some((c) => c.contains(el)); }
   matches(selector) {
     if (selector.startsWith("[data-number]")) return "number" in this.dataset && !(selector.endsWith(":not([hidden])") && this.hidden);
@@ -53,7 +55,7 @@ class Element {
 }
 
 globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), createElementNS: (_, tag) => new Element(tag), addEventListener() {},
-  querySelector: () => null, hidden: false, activeElement: null };
+  querySelector: () => null, body: new Element("body"), hidden: false, activeElement: null };
 globalThis.window = globalThis;
 globalThis.location = new URL("https://cobranch.test/acme/issues");
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
@@ -70,6 +72,7 @@ globalThis.IntersectionObserver = class {
 };
 
 const { setConfig } = await import("../public/assets/lib/state.js");
+const { issueCan } = await import("../public/assets/lib/issues.js");
 const { issueBoard } = await import("../public/assets/lib/issueboard.js");
 setConfig({ restURL: "https://api.cobranch.test" });
 
@@ -89,6 +92,7 @@ const issue = (number, more) => ({ number, version: 1, identifier: "ACME-" + num
 const groupsOfIssue = {
   status: (i) => [{ value: i.status }], priority: (i) => [{ value: i.priority }],
   assignee: (i) => [{ value: i.assignee?.id || "none", principal: i.assignee }],
+  repository: (i) => [{ value: i.repository.id, repository: i.repository }],
   labels: (i) => (i.labels.length ? i.labels.map((label) => ({ value: label.id, label })) : [{ value: "none" }]),
 };
 
@@ -166,5 +170,32 @@ test("a dropped card moves at once, and goes back when the API refuses the chang
         board.stop();
       });
     }
+  }
+});
+
+test("a card dropped on another repository moves once the viewer agrees, and only where they write issues", async (t) => {
+  const repositories = ["web", "api", "docs"].map((slug) => ({ id: slug, slug, name: slug, visibility: "private", viewerPermissions: slug === "docs" ? [] : ["issues.write"] }));
+  const [web, shared, docs] = repositories;
+  for (const c of [{ to: "api", asks: true }, { to: "docs", asks: false }]) {
+    await t.test(c.to, async () => {
+      const answerChange = serveIssues([issue(1, { repository: web }), issue(2, { repository: shared }), issue(3, { repository: docs })], ["repository"]);
+      const board = issueBoard({ org: { slug: "acme" }, choices: { members: [], agents: [], labels: [], repositories }, can: issueCan(() => false, repositories), onCount() {},
+        empty: () => new Element("p"), fail: (err) => assert.fail(err) });
+      await board.show({ filter: { match: "all", conditions: [] }, groupBy: ["repository"], sort: [], properties: [] }, "");
+      const box = (name) => board.el.querySelectorAll(".board-cell").find((b) => b.attributes["aria-label"] === name);
+      await until(() => ["web", "api", "docs"].every((name) => box(name)?.children.length), "the cards show");
+      const event = (target) => ({ target, preventDefault() {}, dataTransfer: { setData() {} } });
+      const dialogs = () => document.body.children.filter((el) => el.tag === "dialog");
+      board.el.listeners.dragstart(event(box("web").children[0]));
+      board.el.listeners.drop(event(box(c.to)));
+      assert.deepEqual(cardsOf(board.el), { web: "1", api: "2", docs: "3" });
+      assert.equal(dialogs().length, c.asks ? 1 : 0);
+      if (!c.asks) return board.stop();
+      await dialogs()[0].querySelectorAll("form")[0].listeners.submit({ preventDefault() {} });
+      assert.deepEqual(cardsOf(board.el), { api: "1… 2", docs: "3" });
+      answerChange(200);
+      await until(() => cardsOf(board.el).api === "1 2", "the change is answered");
+      board.stop();
+    });
   }
 });

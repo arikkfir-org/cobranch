@@ -50,7 +50,7 @@ extend type Organization {
 }
 
 extend type Organization {
-  "How the organization's work stands, and what it did over the days from from to to, both included, written as 2026-11-01, in the IANA time zone zone: to is today there when absent, from the first day of to's month, and zone UTC. At most 92 days; takes org.read. Branches and repositories are those the viewer reads, issues show only to a viewer holding issues.read, and the days count every task and job run of the organization, as its usage counts every repository."
+  "How the organization's work stands, and what it did over the days from from to to, both included, written as 2026-11-01, in the IANA time zone zone: to is today there when absent, from the first day of to's month, and zone UTC. At most 92 days; takes org.read. Branches, repositories and issues are those the viewer reads, a viewer who reads no issues gets no count of them, and the days count every task and job run of the organization, as its usage counts every repository."
   overview(from: String, to: String, zone: String): OrganizationOverview!
 }
 
@@ -68,7 +68,7 @@ type OrganizationOverview {
   repositories: Int64!
   "The organization's agents."
   agents: Int64!
-  "Its open issues, and those opened in the period, epics left out; null for a viewer who may not read its issues."
+  "Its open issues, and those opened in the period, of those the viewer reads and epics left out; null for a viewer who reads none of its issues."
   issues: OverviewIssues
   "The live branches, but main, of the repositories the viewer reads that are Ready."
   readyBranches: Int64!

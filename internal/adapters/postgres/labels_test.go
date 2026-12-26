@@ -36,7 +36,7 @@ func TestLabelStore(t *testing.T) {
 		t.Fatalf("Create() labels = %+v, want Bug and ui", created.Labels)
 	}
 	f.create(t, f.newIssue("Write docs"))
-	labels, err := f.is.Labels(ctx, f.acme.ID)
+	labels, err := f.is.Labels(ctx, f.acme.ID, nil)
 	if err != nil || len(labels) != 2 || labels[0].ID != bug.ID || labels[0].IssueCount != 1 || labels[1].ID != ui.ID {
 		t.Fatalf("Labels() = %+v, %v; want Bug and ui, on one issue each", labels, err)
 	}
@@ -74,6 +74,39 @@ func TestLabelStore(t *testing.T) {
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name = 'issue_labels' AND principal_id = $1", f.max); n != 1 {
 		t.Errorf("%d audit rows of issue_labels by Max, want 1", n)
+	}
+}
+
+// TestLabelCounts checks that a label counts the issues of the repositories asked for alone, one without a repository
+// only when every issue counts.
+func TestLabelCounts(t *testing.T) {
+	t.Parallel()
+	f := newIssueFixture(t)
+	ctx := context.Background()
+	bug := f.newLabel(t, "Bug", issues.ColorRed)
+	for _, repository := range []*issues.Repository{{ID: f.website.ID}, nil} {
+		issue := f.newIssue("Fix the footer")
+		issue.Repository, issue.Labels = repository, []issues.IssueLabel{{ID: bug.ID}}
+		f.create(t, issue)
+	}
+	for _, tc := range []struct {
+		name         string
+		issueRepoIDs []uuid.UUID
+		want         int
+	}{
+		{"every issue", nil, 2},
+		{"website's", []uuid.UUID{f.website.ID}, 1},
+		{"another repository's", []uuid.UUID{uuid.New()}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			labels, err := f.is.Labels(ctx, f.acme.ID, tc.issueRepoIDs)
+			if err != nil || len(labels) != 1 || labels[0].IssueCount != tc.want {
+				t.Errorf("Labels() = %+v, %v; want Bug on %d issues", labels, err, tc.want)
+			}
+			if label, err := f.is.Label(ctx, f.acme.ID, bug.ID, tc.issueRepoIDs); err != nil || label.IssueCount != tc.want {
+				t.Errorf("Label() = %+v, %v; want it on %d issues", label, err, tc.want)
+			}
+		})
 	}
 }
 
@@ -123,7 +156,7 @@ func TestLabelStoreChanges(t *testing.T) {
 	if err := f.is.DeleteLabel(ctx, f.olivia, renamed, 3); !errors.Is(err, issues.ErrLabelNotFound) {
 		t.Errorf("DeleteLabel() again = %v, want %v", err, issues.ErrLabelNotFound)
 	}
-	if _, err := f.is.Label(ctx, f.acme.ID, renamed.ID); !errors.Is(err, issues.ErrLabelNotFound) {
+	if _, err := f.is.Label(ctx, f.acme.ID, renamed.ID, nil); !errors.Is(err, issues.ErrLabelNotFound) {
 		t.Errorf("Label() after DeleteLabel() = %v, want %v", err, issues.ErrLabelNotFound)
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE kind LIKE 'label.%' AND org_id = $1 AND actor_id = $2", f.acme.ID, f.olivia); n != 5 {

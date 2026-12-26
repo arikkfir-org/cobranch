@@ -155,9 +155,7 @@ func (s *Service) query(ctx context.Context, v Viewer, orgID uuid.UUID, req List
 	if q.ReadableIDs == nil {
 		q.ReadableIDs = []uuid.UUID{}
 	}
-	if !r.everyIssue {
-		q.RepositoryIDs = r.repoIDs
-	}
+	q.RepositoryIDs = r.repositories()
 	if id := q.RepositoryID; id != nil && (!slices.Contains(q.ReadableIDs, *id) || (!r.everyIssue && !slices.Contains(r.repoIDs, *id))) {
 		return q, r, true, nil
 	}

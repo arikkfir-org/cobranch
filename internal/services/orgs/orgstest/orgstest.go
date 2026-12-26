@@ -21,14 +21,14 @@ import (
 // The built-in organization roles, as migration 2 writes them.
 var (
 	Owner  = orgs.Role{ID: auth.RoleOwner, Name: "Owner", BuiltIn: true, Permissions: orgs.RolePermissions()}
-	Member = orgs.Role{ID: auth.RoleMember, Name: "Member", BuiltIn: true, Permissions: []string{"org.view", "org.read", "repos.create", "agents.create", "agents.assign", "issues.read", "issues.write"}}
+	Member = orgs.Role{ID: auth.RoleMember, Name: "Member", BuiltIn: true, Permissions: []string{"org.view", "org.read", "repos.create", "agents.create", "agents.assign"}}
 	Guest  = orgs.Role{ID: auth.RoleGuest, Name: "Guest", BuiltIn: true, Permissions: []string{"org.view", "org.read"}}
 	// Manager is a custom role for tests: it manages members but holds no grants.
 	Manager = orgs.Role{ID: uuid.MustParse("00000000-0000-7000-8000-000000000f01"), Name: "Manager", Permissions: []string{"org.view", "org.read", "org.members.manage"}}
 	// The built-in repository roles, as migration 2 writes them.
-	Reader     = orgs.Role{ID: auth.RoleReader, Name: "Reader", BuiltIn: true, Permissions: []string{"repo.read"}}
-	Developer  = orgs.Role{ID: auth.RoleDeveloper, Name: "Developer", BuiltIn: true, Permissions: []string{"annotations.write", "artifacts.create", "delivery.run", "jobs.run", "messages.post", "repo.merge", "repo.push", "repo.read", "reviews.submit"}}
-	Maintainer = orgs.Role{ID: auth.RoleMaintainer, Name: "Maintainer", BuiltIn: true, Permissions: slices.DeleteFunc(slices.Clone(auth.RepositoryPermissions), func(p string) bool { return p == "issues.read" })}
+	Reader     = orgs.Role{ID: auth.RoleReader, Name: "Reader", BuiltIn: true, Permissions: []string{"issues.read", "repo.read"}}
+	Developer  = orgs.Role{ID: auth.RoleDeveloper, Name: "Developer", BuiltIn: true, Permissions: []string{"annotations.write", "artifacts.create", "delivery.run", "issues.read", "issues.write", "jobs.run", "messages.post", "repo.merge", "repo.push", "repo.read", "reviews.submit"}}
+	Maintainer = orgs.Role{ID: auth.RoleMaintainer, Name: "Maintainer", BuiltIn: true, Permissions: auth.RepositoryPermissions}
 	Automation = orgs.Role{ID: auth.RoleAutomation, Name: "Automation", BuiltIn: true, Permissions: []string{"annotations.write", "messages.post", "repo.read", "reviews.submit"}}
 	// SecretReader is the built-in role migration 30 writes.
 	SecretReader = orgs.Role{ID: auth.RoleSecretReader, Name: "Secret reader", BuiltIn: true, Permissions: []string{"secrets.read"}}

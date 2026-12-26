@@ -64,7 +64,7 @@ func TestLabelsAPI(t *testing.T) {
 					t.Errorf("label = %s", body)
 				}
 			}},
-		{name: "a member creates none", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/labels"), body: `{"name":"Docs"}`,
+		{name: "a member creates none", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/labels"), body: `{"name":"Docs"}`,
 			wantStatus: 403},
 		{name: "a name another has", viewer: withLabels(olivia), method: http.MethodPost, path: fixed("/v1/orgs/acme/labels"), body: `{"name":"bug"}`,
 			wantStatus: 409, wantCode: "label.taken"},
@@ -76,7 +76,7 @@ func TestLabelsAPI(t *testing.T) {
 			header: http.Header{"If-None-Match": {`"1-0"`}}, wantStatus: 304},
 		{name: "one an issue took since the caller read it", viewer: withLabels(maxim), method: http.MethodGet, path: labelPath("Bug"),
 			header: http.Header{"If-None-Match": {`"1-0"`}}, wantStatus: 200, wantHeader: http.Header{"Etag": {`"1-1"`}}},
-		{name: "one that isn't there", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/labels/" + uuid.NewString()),
+		{name: "one that isn't there", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/labels/" + uuid.NewString()),
 			wantStatus: 404, wantCode: "label.not_found"},
 		{name: "an outsider learns nothing", viewer: nia, method: http.MethodGet, path: fixed("/v1/orgs/acme/labels"), wantStatus: 404,
 			wantCode: "organization.not_found"},
@@ -139,14 +139,16 @@ func TestIssueLabelsAPI(t *testing.T) {
 				}
 			}},
 		{name: "a member creates one labelled", viewer: withLabels(maxim), method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"), wantStatus: 201,
-			bodyOf: func(f *orgFixture) string { return `{"title":"Fix it","labelIDs":["` + labelID(f, "Bug") + `"]}` },
+			bodyOf: func(f *orgFixture) string {
+				return `{"title":"Fix it","repositoryID":"` + f.website.ID.String() + `","labelIDs":["` + labelID(f, "Bug") + `"]}`
+			},
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); len(i.Labels) != 1 || i.Labels[0].Name != "Bug" {
 					t.Errorf("issue = %s", body)
 				}
 			}},
 		{name: "another organization's label", viewer: withLabels(maxim), method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
-			body: `{"title":"Fix it","labelIDs":["` + uuid.NewString() + `"]}`, wantStatus: 400, wantCode: "labels.invalid"},
+			bodyOf: onWebsite(`{"repositoryID":"$repo","title":"Fix it","labelIDs":["` + uuid.NewString() + `"]}`), wantStatus: 400, wantCode: "labels.invalid"},
 		{name: "those carrying a label", viewer: withLabels(maxim), method: http.MethodGet,
 			path: func(f *orgFixture) string {
 				return "/v1/orgs/acme/issues?" + filtered(`{"conditions":[{"property":"labels","operator":"is","values":["`+labelID(f, "Bug")+`"]}]}`)
@@ -156,7 +158,7 @@ func TestIssueLabelsAPI(t *testing.T) {
 					t.Errorf("issues = %s", body)
 				}
 			}},
-		{name: "a label that isn't an ID", viewer: maxim, method: http.MethodGet,
+		{name: "a label that isn't an ID", viewer: developer, method: http.MethodGet,
 			path:       fixed("/v1/orgs/acme/issues?" + filtered(`{"conditions":[{"property":"labels","operator":"is","values":["bug"]}]}`)),
 			wantStatus: 400, wantCode: "filter.invalid"},
 		{name: "grouped by label, each group naming its label", viewer: withLabels(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/groups?groupBy=labels"),

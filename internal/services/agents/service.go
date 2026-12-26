@@ -53,9 +53,9 @@ type Store interface {
 	ArchivedBranch(ctx context.Context, repoID, id uuid.UUID) (string, string, error)
 	// ThreadBranch answers the branch a chat thread belongs to; uuid.Nil for one of an issue's chat, which belongs to none.
 	ThreadBranch(ctx context.Context, threadID uuid.UUID) (uuid.UUID, error)
-	// Tasks lists a page of at most limit of the organization's tasks, newest first, that match the filter, either
-	// name no repository or one of readable, and are of none of the kinds in hidden.
-	Tasks(ctx context.Context, orgID uuid.UUID, f TaskFilter, readable []uuid.UUID, hidden []string, limit int) ([]Task, error)
+	// Tasks lists a page of at most limit of the organization's tasks, newest first, that match the filter and that
+	// readable lets their reader see.
+	Tasks(ctx context.Context, orgID uuid.UUID, f TaskFilter, readable ReadableTasks, limit int) ([]Task, error)
 	// Task finds one of the organization's tasks by its number.
 	Task(ctx context.Context, orgID uuid.UUID, number int64) (Task, error)
 	// TaskByID finds a task by its ID, with its organization's slug, its agent's standing instructions and email, and
@@ -116,13 +116,14 @@ type Store interface {
 // Service keeps an organization's agents and tasks for the viewers who read the organization: every operation checks
 // org.read through the authorizer first, and answers orgs.ErrNotFound without it, as for an organization that isn't
 // there. A task that names a repository is the same to a viewer who doesn't read the repository, and a task of a
-// guarded kind to a viewer who lacks the kind's permission (Guard).
+// guarded kind to a viewer who doesn't read the issue it is about (Guard).
 type Service struct {
 	store Store
 	authz *auth.Authorizer
 	// providers are the names of the model providers the installation knows, sorted.
-	providers       []string
-	kindPermissions map[string]string
+	providers []string
+	// issueKinds are the kinds of the tasks that are about an issue (Guard).
+	issueKinds []string
 	// notifier says when an organization's settings or tasks may have changed, for those who follow them; nil, which
 	// never says, leaves followers to read again once a minute.
 	notifier live.Notifier
@@ -132,27 +133,50 @@ type Service struct {
 
 // NewService returns a Service over store that checks permissions with authz.
 func NewService(store Store, authz *auth.Authorizer) *Service {
-	return &Service{store: store, authz: authz, kindPermissions: map[string]string{}}
+	return &Service{store: store, authz: authz}
 }
 
-// Guard has the service show a task of kind only to viewers who hold permission at its organization, beside repo.read
-// on the repository it names. A slice whose tasks carry what one of its permissions guards, such as an issue's title
-// and description, guards their kind with it, so the tasks show no more than the slice does. Call it while wiring,
-// before the service serves.
-func (s *Service) Guard(kind, permission string) {
-	s.kindPermissions[kind] = permission
+// Guard has the service show a task of kind, which is about an issue, only to viewers who read that issue, beside
+// repo.read on the repository it names: they hold issues.read at the organization, or on the repository the issue
+// belongs to now. A slice whose tasks carry an issue's title, description or chat guards their kind, so the tasks show
+// no more than the issue does. Call it while wiring, before the service serves.
+func (s *Service) Guard(kind string) {
+	s.issueKinds = append(s.issueKinds, kind)
 }
 
-// hidden lists the guarded kinds whose permission held lacks, in order.
-func (s *Service) hidden(permissions []string) []string {
-	out := []string{}
-	for kind, permission := range s.kindPermissions {
-		if !slices.Contains(permissions, permission) {
-			out = append(out, kind)
-		}
+// ReadableTasks says which of an organization's tasks a viewer may read: those that name no repository or one of
+// RepoIDs, and, of the kinds in IssueKinds, only those about an issue of one of IssueRepoIDs. IssueKinds is empty for a
+// viewer who reads every issue of the organization.
+type ReadableTasks struct {
+	RepoIDs      []uuid.UUID
+	IssueKinds   []string
+	IssueRepoIDs []uuid.UUID
+}
+
+// Reads reports whether the viewer may read the task.
+func (r ReadableTasks) Reads(t Task) bool {
+	if t.RepoID != uuid.Nil && !slices.Contains(r.RepoIDs, t.RepoID) {
+		return false
 	}
-	slices.Sort(out)
-	return out
+	return !slices.Contains(r.IssueKinds, t.Kind) || slices.Contains(r.IssueRepoIDs, t.IssueRepoID)
+}
+
+// readableTasks says which of the organization's tasks v, who holds permissions there, may read.
+func (s *Service) readableTasks(ctx context.Context, v Viewer, orgID uuid.UUID, permissions []string) (ReadableTasks, error) {
+	repoIDs, err := s.authz.Repositories(ctx, v.ID, orgID, repos.PermRead)
+	if err != nil {
+		return ReadableTasks{}, fmt.Errorf("listing the repositories the viewer reads: %w", err)
+	}
+	out := ReadableTasks{RepoIDs: repoIDs}
+	if len(s.issueKinds) == 0 || slices.Contains(permissions, permIssuesRead) {
+		return out, nil
+	}
+	out.IssueKinds = s.issueKinds
+	out.IssueRepoIDs, err = s.authz.Repositories(ctx, v.ID, orgID, permIssuesRead)
+	if err != nil {
+		return ReadableTasks{}, fmt.Errorf("listing the repositories whose issues the viewer reads: %w", err)
+	}
+	return out, nil
 }
 
 // orgPermissions returns what v holds at the organization, or orgs.ErrNotFound without org.read.

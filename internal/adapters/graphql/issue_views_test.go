@@ -13,6 +13,7 @@ import (
 // grouped by assignee. Its ID stands for $view in a document.
 func withSavedView(shared bool, viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {
+		f.store.Grant(f.max.User.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
 		in := issues.ViewInput{Name: "Todo", Shared: shared, Definition: issues.Definition{GroupBy: []issues.Property{issues.PropertyAssignee},
 			Filter: issues.Filter{Conditions: []issues.Condition{{Property: issues.PropertyStatus, Operator: issues.OperatorIs, Values: []string{"todo"}}}}}}
 		view, err := f.issues.CreateView(context.Background(), f.max.User, f.acme.ID, in)
@@ -63,16 +64,16 @@ func TestIssueViews(t *testing.T) {
 				`"name":"Todo","builtIn":false,"shared":true,"owner":{"displayName":"Max"},"definition":{"layout":"TABLE","groupBy":["ASSIGNEE"],"filter":{"match":"ALL","conditions":[{"property":"STATUS","operator":"IS","values":["TODO"]}]}}}`}},
 		{name: "not someone else's own", viewer: withSavedView(false, olivia), document: onView(`{ organization(slug: "acme") { issueView(id: "$view") { name } } }`),
 			want: []string{`"issueView":null`}},
-		{name: "a member saves one of their own", viewer: maxim,
+		{name: "a member saves one of their own", viewer: developer,
 			document: onAcme(`mutation { createIssueView(organizationID: "$org", input: {name: "Mine", definition: {layout: BOARD, sort: [{property: PRIORITY, descending: true}], filter: {conditions: [{property: ASSIGNEE, operator: IS, values: ["ME"]}]}}}) { name shared pinned version definition { layout groupBy sort { property descending } } } }`),
 			want:     []string{`"name":"Mine","shared":false,"pinned":false,"version":1,"definition":{"layout":"BOARD","groupBy":["STATUS"],"sort":[{"property":"PRIORITY","descending":true}]}`}},
-		{name: "a member saves a tree that shows its empty groups", viewer: maxim,
+		{name: "a member saves a tree that shows its empty groups", viewer: developer,
 			document: onAcme(`mutation { createIssueView(organizationID: "$org", input: {name: "Tree", definition: {groupBy: [STATUS, ASSIGNEE], groupLayout: TREE, emptyGroupsShown: true}}) { definition { groupLayout emptyGroupsShown } } }`),
 			want:     []string{`"definition":{"groupLayout":"TREE","emptyGroupsShown":true}`}},
-		{name: "a view that names no group layout draws separate grids", viewer: maxim,
+		{name: "a view that names no group layout draws separate grids", viewer: developer,
 			document: onAcme(`mutation { createIssueView(organizationID: "$org", input: {name: "Grids"}) { definition { groupLayout emptyGroupsShown } } }`),
 			want:     []string{`"definition":{"groupLayout":"GRIDS","emptyGroupsShown":false}`}},
-		{name: "a board of creators", viewer: maxim,
+		{name: "a board of creators", viewer: developer,
 			document: onAcme(`mutation { createIssueView(organizationID: "$org", input: {name: "x", definition: {layout: BOARD, groupBy: [CREATOR]}}) { id } }`),
 			wantCode: badUserInput, wantReason: "group_by.invalid"},
 		{name: "its owner changes its sort, keeping its filter", viewer: withSavedView(false, maxim),

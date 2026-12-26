@@ -14,7 +14,7 @@ import (
 // Spend reports what the organization's agents spent from since until until, naming as an agent's costliest task only
 // one the viewer v describes sees (agents.Store).
 func (s *AgentStore) Spend(ctx context.Context, orgID uuid.UUID, since, until time.Time, v agents.SpendVisibility) (agents.Report, error) {
-	rows, err := s.db.In(orgID).AgentSpend(ctx, queries.AgentSpendParams{OrgID: orgID, Readable: v.ReadableRepoIDs, Hidden: v.HiddenKinds, PrivateFor: v.PrivateFor,
+	rows, err := s.db.In(orgID).AgentSpend(ctx, queries.AgentSpendParams{OrgID: orgID, Readable: v.RepoIDs, IssueKinds: arrayOf(v.IssueKinds), IssueRepoIDs: v.IssueRepoIDs, PrivateFor: v.PrivateFor,
 		Since: since, Until: until})
 	if err != nil {
 		return agents.Report{}, fmt.Errorf("summing the agents' spend: %w", err)

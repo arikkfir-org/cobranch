@@ -159,16 +159,19 @@ test("the Status menu's Duplicate asks which issue the issue duplicates", async 
   });
 });
 
-test("the activity says what was done to a relation", async (t) => {
+test("the activity says what was done to a relation, and to the repository", async (t) => {
   const cases = [
     { name: "blocked by, added", e: { kind: "issue.relation_added", relation: { kind: "blocked_by", identifier: "ACME-5" } }, want: "marked it blocked by ACME-5" },
     { name: "duplicates, removed", e: { kind: "issue.relation_removed", relation: { kind: "duplicates", identifier: "ACME-1" } }, want: "unmarked it a duplicate of ACME-1" },
     { name: "related, the other issue deleted since", e: { kind: "issue.relation_removed", relation: { kind: "related", identifier: "ACME-3", deleted: true } },
       want: "unrelated it from ACME-3, since deleted," },
+    ...[["from one repository to another", "web", "api", "moved it from web to api"], ["to a repository, from none or from one the viewer doesn't read", "", "api", "moved it to api"],
+      ["to a repository the viewer doesn't read", "web", "", "moved it out of web"], ["between two they don't read", "", "", "moved it to another repository"]]
+      .map(([name, from, to, want]) => ({ name: "moved " + name, e: { kind: "issue.changed", changes: [{ field: "repository", from, to }] }, want })),
     { name: "a relation to an issue the viewer doesn't read", e: { kind: "issue.relation_added" }, want: "changed its relations" },
   ];
   for (const c of cases) {
-    await t.test(c.name, () => assert.equal(eventWords(issue, c.e), c.want));
+    await t.test(c.name, () => assert.deepEqual([eventWords(issue, c.e)].flat(), [c.want]));
   }
 });
 

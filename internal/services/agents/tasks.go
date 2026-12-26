@@ -11,33 +11,26 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
-	"cobranch.dev/internal/services/repos"
 )
 
-// visible answers orgs.ErrNotFound for a task that names a repository v doesn't read, of a kind whose guard held
-// lacks, or private to another than v, as for a task that isn't there.
+// visible answers orgs.ErrNotFound for a task that names a repository v doesn't read, is about an issue v doesn't
+// read, or is private to another than v, as for a task that isn't there.
 func (s *Service) visible(ctx context.Context, v Viewer, permissions []string, t Task) error {
-	if permission, ok := s.kindPermissions[t.Kind]; ok && !slices.Contains(permissions, permission) {
-		return orgs.ErrNotFound
-	}
 	if t.HiddenFrom(auth.PrivateFor(ctx, v.ID)) {
 		return orgs.ErrNotFound
 	}
-	if t.RepoID == uuid.Nil {
-		return nil
-	}
-	ok, err := s.reads(ctx, v, t.RepoID)
+	readable, err := s.readableTasks(ctx, v, t.OrgID, permissions)
 	switch {
 	case err != nil:
 		return err
-	case !ok:
+	case !readable.Reads(t):
 		return orgs.ErrNotFound
 	}
 	return nil
 }
 
 // Tasks lists a page of at most limit, 1 to MaxPage, of the organization's tasks that match the filter, newest first,
-// leaving out those on repositories v doesn't read and those of kinds whose guard v lacks; it takes org.read. A task
+// leaving out those on repositories v doesn't read and those about issues v doesn't read; it takes org.read. A task
 // private to another than v comes Redacted, holding its place in its agent's queue, unless the filter names a
 // repository, which would tell where it works.
 func (s *Service) Tasks(ctx context.Context, v Viewer, orgID uuid.UUID, f TaskFilter, limit int) (TaskPage, error) {
@@ -55,11 +48,11 @@ func (s *Service) Tasks(ctx context.Context, v Viewer, orgID uuid.UUID, f TaskFi
 	if err != nil {
 		return TaskPage{}, recordFailure(span, "listing the tasks", err)
 	}
-	readable, err := s.authz.Repositories(ctx, v.ID, orgID, repos.PermRead)
+	readable, err := s.readableTasks(ctx, v, orgID, permissions)
 	if err != nil {
-		return TaskPage{}, recordFailure(span, "listing the repositories the viewer reads", err)
+		return TaskPage{}, recordFailure(span, "listing the tasks", err)
 	}
-	tasks, err := s.store.Tasks(ctx, orgID, f, readable, s.hidden(permissions), limit+1)
+	tasks, err := s.store.Tasks(ctx, orgID, f, readable, limit+1)
 	if err != nil {
 		return TaskPage{}, recordFailure(span, "listing the tasks", err)
 	}
@@ -92,7 +85,7 @@ func redact(tasks []Task, viewer uuid.UUID, drop bool) []Task {
 }
 
 // Task finds one of the organization's tasks by its number; it takes org.read, repo.read on the repository it names,
-// and its kind's guard.
+// and reading the issue it is about.
 func (s *Service) Task(ctx context.Context, v Viewer, orgID uuid.UUID, number int64) (Task, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.Task", onOrg(orgID, attribute.Int64("cobranch.task.number", number)))
 	defer span.End()

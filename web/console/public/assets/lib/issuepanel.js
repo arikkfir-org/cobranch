@@ -153,7 +153,7 @@ async function drawIssue(p, number, signal, notice) {
     ["notice", message, () => (message ? note(banner("warning", null, message)) : null)],
     ["error", "", () => note(p.error.el)],
     ["facts", issue, () => h("div", { class: "facts" }, issueFacts(page))],
-    ["description", [issue.description, issue.descriptionHTML], () => h("div", { class: "issue-panel-description" }, descriptionView(org, issue, noDescription(can)))],
+    ["description", [issue.description, issue.descriptionHTML], () => h("div", { class: "issue-panel-description" }, descriptionView(org, issue, noDescription(page.can)))],
     ["epic issues", [issue.kind], () => p.epicIssues?.el],
     ["relations", [issue.identifier, read.relations], () => relationsCard(page, read.relations)],
     ["branches", [issue.identifier, read.branches], () => (issue.kind === "epic" ? null : branchesCard(org, issue, read.branches))],
@@ -161,7 +161,7 @@ async function drawIssue(p, number, signal, notice) {
     ["activity", read.events, () => issueActivity(issue, read.events)],
   ]);
   p.onName(issue.identifier);
-  const subject = issueSubject(org, issue.number, issue.identifier, can);
+  const subject = issueSubject(org, issue.number, issue.identifier, page.can);
   converse(p, number, visiting(org) ? readOnly(subject, org) : subject, can("agents.assign"));
   return read.lists;
 }
@@ -219,18 +219,19 @@ const mixed = () => [icon("ellipsis"), h("span", { class: "fact-mixed" }, "Mixed
 const propertyOf = (issue, field) => (field === "assigneeID" ? issue.assignee?.id ?? null : field === "epicNumber" ? issue.epic?.number ?? null : issue[field]);
 
 // sharedFacts are the properties of issues that a change of several takes, as Fact rows: the value they share, or
-// Mixed. For a viewer with issues.write each opens the menu that an issue's own does, but Status offers no Duplicate,
+// Mixed. For a viewer with issues.write on them all each opens the menu that an issue's own does, but Status offers no Duplicate,
 // since a duplicate names its original, and Assignee only the agents who work on what each of the issues is about,
 // whom the viewer assigns with agents.assign, beside the one they are all assigned to now. Epic shows for issues alone,
 // since an epic is in none.
 function sharedFacts(p, issues) {
   const { can, choices } = p;
   if (!issues.length) return [];
+  const write = issues.every((i) => can("issues.write", i));
   const statusChoices = Object.fromEntries(Object.entries(propertyChoices.status).filter(([status]) => status !== "duplicate"));
   const row = (label, property, field, items) => {
     const shared = issues.every((i) => propertyOf(i, field) === propertyOf(issues[0], field));
     const value = shared ? propertyValue(property, issues[0]) : mixed();
-    return can("issues.write") ? factMenu(label, value, (choose) => items(shared ? propertyOf(issues[0], field) : undefined, choose),
+    return write ? factMenu(label, value, (choose) => items(shared ? propertyOf(issues[0], field) : undefined, choose),
       (patch) => changeAll(p, issues, (i) => (patch[field] === propertyOf(i, field) ? null : patch))) : factRow(label, value);
   };
   const listRow = (label, property, offered = propertyChoices[property]) => row(label, property, property, (value, choose) => choiceItems(property, offered, value, choose));
@@ -249,7 +250,7 @@ function labelsRow(p, issues) {
   const carried = (id) => issues.filter((i) => labelIDs(i).includes(id)).length;
   const shared = issues.every((i) => labelIDs(i).every((id) => carried(id) === issues.length));
   const value = shared ? [issues[0].labels.map((l) => l.name).join(", ") || "None"] : mixed();
-  if (!p.can("issues.write") || !p.choices.labels.length) return factRow("Labels", value);
+  if (!issues.every((i) => p.can("issues.write", i)) || !p.choices.labels.length) return factRow("Labels", value);
   const button = h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-haspopup": "menu", "aria-label": "Labels: change them" }, value, icon("chevron-down"));
   button.addEventListener("click", () => saving(button) || checkMenu(button, "start",
     labelChoices(p.choices.labels, ({ id }) => ({ checked: carried(id) === issues.length, mixed: carried(id) > 0 && carried(id) < issues.length })),

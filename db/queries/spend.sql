@@ -35,16 +35,18 @@ UPDATE agent_tasks SET cap_reached = true WHERE id = @id;
 
 -- AgentSpend answers each of an organization's agents, by name, with its model and cap and what it spent in
 -- [since, until): its tasks queued then, of every repository and kind, counted by how they stand, what its calls then
--- cost, and the costliest of those tasks that names no repository or one of readable, is of none of the kinds in
--- hidden, and isn't private to another than private_for, with what it spent in all, number 0 for none. A task failed on its cap when it reached its agent's cap then,
--- whatever the cap is now.
+-- cost, and the costliest of those tasks that names no repository or one of readable, is about an issue of one of
+-- issue_repo_ids when it is of one of issue_kinds, and isn't private to another than private_for, with what it spent
+-- in all, number 0 for none. A task failed on its cap when it reached its agent's cap then, whatever the cap is now.
 -- name: AgentSpend :many
 WITH queued AS (
     SELECT t.agent_id, t.number, t.title, t.state, t.cap_reached,
         (SELECT coalesce(sum(s.cost), 0) FROM task_spend s WHERE s.task_id = t.id)::bigint AS spent,
-        ((t.repo_id IS NULL OR t.repo_id = ANY (@readable::uuid[])) AND NOT (t.kind = ANY (@hidden::text[]))
+        ((t.repo_id IS NULL OR t.repo_id = ANY (@readable::uuid[]))
+            AND (NOT (t.kind = ANY (@issue_kinds::text[])) OR coalesce(i.repo_id = ANY (@issue_repo_ids::uuid[]), false))
             AND (NOT t.private OR coalesce(t.assigned_by = @private_for::uuid, false)))::boolean AS shown
     FROM agent_tasks t
+        LEFT JOIN chat_threads ct ON ct.id = t.thread_id LEFT JOIN issues i ON i.id = coalesce(t.issue_id, ct.issue_id)
     WHERE t.org_id = @org_id AND t.created_at >= @since AND t.created_at < @until
 ), calls AS (
     SELECT s.agent_id, sum(s.cost)::bigint AS spent

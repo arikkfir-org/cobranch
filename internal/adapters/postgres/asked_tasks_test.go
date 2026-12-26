@@ -131,7 +131,7 @@ func TestAgentStorePrivateTask(t *testing.T) {
 	if got, err := f.a.Task(ctx, f.acme.ID, number); err != nil || !got.Private || got.ThreadID != thread {
 		t.Errorf("Task() = %+v, %v; want private, in the conversation's thread", got, err)
 	}
-	listed, err := f.a.Tasks(ctx, f.acme.ID, agents.TaskFilter{}, nil, nil, 10)
+	listed, err := f.a.Tasks(ctx, f.acme.ID, agents.TaskFilter{}, agents.ReadableTasks{}, 10)
 	if err != nil || len(listed) != 2 || listed[0].Private || !listed[1].Private {
 		t.Errorf("Tasks() = %+v, %v; want the open task, then the private one", listed, err)
 	}

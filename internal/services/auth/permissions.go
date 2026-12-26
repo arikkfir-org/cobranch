@@ -14,7 +14,8 @@ var (
 		"repo.read", "repo.push", "repo.merge", "repo.bypass", "repo.manage", "repo.mirrors.manage",
 		"annotations.write", "annotations.delete_any", "reviews.submit", "messages.post", "messages.moderate", "jobs.run",
 		"secrets.manage", "secrets.read", "delivery.run", "webhooks.manage",
-		"artifacts.create", "artifacts.list", "artifacts.read", "artifacts.write", "artifacts.manage", "issues.read",
+		"artifacts.create", "artifacts.list", "artifacts.read", "artifacts.write", "artifacts.manage",
+		"issues.read", "issues.write", "issues.manage",
 	}
 	// SecretPermissions are the repository permissions a grant on one secret may give.
 	SecretPermissions = []string{"secrets.manage", "secrets.read"}
@@ -30,8 +31,8 @@ var (
 	VisitorPermissions = []string{"org.view", "repo.read", "issues.read", "artifacts.list", "artifacts.read"}
 )
 
-// Permissions is every permission of the catalog, each once: issues.read is an organization permission and a
-// repository one.
+// Permissions is every permission of the catalog, each once: issues.read, issues.write and issues.manage are
+// organization permissions and repository ones.
 func Permissions() []string {
 	all := make([]string, 0, len(InstallationPermissions)+len(OrganizationPermissions)+len(RepositoryPermissions))
 	all = append(all, InstallationPermissions...)

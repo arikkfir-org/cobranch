@@ -8,7 +8,7 @@ import (
 
 // TestVisitorsReadIssues checks what a visitor, and someone signed in who belongs to neither organization, read of
 // Acme's issues through the API: those attached to website, with their activity, branches and relations, and the issue
-// website's branches work on, but not those attached to handbook or to no repository, nor Globex's; and that they change
+// website's branches work on, but not those attached to handbook, nor Globex's; and that they change
 // none.
 func TestVisitorsReadIssues(t *testing.T) {
 	t.Parallel()
@@ -17,7 +17,7 @@ func TestVisitorsReadIssues(t *testing.T) {
 		t.Run(caller, func(t *testing.T) {
 			s.checkReads(t, caller, issuesReads(s))
 			s.checkChanges(t, caller, []string{
-				`createIssue(organizationID: ` + acmeID + `, input: {title: "Spam"}) { number }`,
+				`createIssue(organizationID: ` + acmeID + `, input: {title: "Spam", repositoryID: ` + websiteID + `}) { number }`,
 				`updateIssue(organizationID: ` + acmeID + `, number: 1, input: {title: "Spam"}) { number }`,
 				`deleteIssue(organizationID: ` + acmeID + `, number: 1)`,
 				`linkBranch(organizationID: ` + acmeID + `, repositoryID: ` + websiteID + `, branch: "feature", number: 1) { __typename }`,
@@ -34,7 +34,7 @@ func TestVisitorsReadIssues(t *testing.T) {
 	t.Run("a visitor reads the artifacts open on an issue they read", func(t *testing.T) { visitorsReadIssueArtifacts(t, s) })
 	t.Run("a visitor lists website's issues alone", func(t *testing.T) {
 		document := acme(`issues { issues { number } }`)
-		for caller, want := range map[string][]any{"anyone": numbers(8, 7, 3, 2, 1), "nia": numbers(8, 7, 3, 2, 1), "max": numbers(8, 7, 6, 5, 4, 3, 2, 1)} {
+		for caller, want := range map[string][]any{"anyone": numbers(8, 7, 3, 2, 1), "nia": numbers(8, 7, 3, 2, 1), "max": numbers(8, 7, 3, 2, 1), "olivia": numbers(8, 7, 6, 5, 4, 3, 2, 1)} {
 			got := s.query(t, caller, document)
 			var listed []any
 			issues, _ := lookup(got.Data, "organization", "issues", "issues").([]any)
@@ -49,7 +49,8 @@ func TestVisitorsReadIssues(t *testing.T) {
 }
 
 // visitorsReadRelations relates Acme's ACME-1, website's, to ACME-2, website's too, and to ACME-4, handbook's, and
-// checks that a visitor and someone of neither organization read the first relation alone, and a member both.
+// checks that a visitor and someone of neither organization read the first relation alone, as website's Developer does, and the Owner
+// both.
 func visitorsReadRelations(t *testing.T, s *leakStack) {
 	for kind, other := range map[string]int{"blocks": 2, "related": 4} {
 		s.Exec(t, `INSERT INTO issue_relations (from_issue_id, to_issue_id, org_id, kind)
@@ -57,7 +58,7 @@ func visitorsReadRelations(t *testing.T, s *leakStack) {
 			WHERE org.slug = 'acme' AND i.number = 1 AND o.number = $2`, kind, other)
 	}
 	document := acme(`issue(number: 1) { relations { issue { number } } }`)
-	for caller, want := range map[string][]any{"anyone": numbers(2), "nia": numbers(2), "max": numbers(2, 4)} {
+	for caller, want := range map[string][]any{"anyone": numbers(2), "nia": numbers(2), "max": numbers(2), "olivia": numbers(2, 4)} {
 		got := s.query(t, caller, document)
 		var related []any
 		relations, _ := lookup(got.Data, "organization", "issue", "relations").([]any) // no relations reads as none
@@ -101,8 +102,9 @@ func visitorsReadIssueArtifacts(t *testing.T, s *leakStack) {
 	}{
 		"anyone": {opened, 1, nil},
 		"nia":    {opened, 1, nil},
-		// Max, a Member, reads ACME-4 too, where the other is open.
-		"max": {append(opened, map[string]any{"title": "Closed", "readable": true}), 2, map[string]any{"title": "Closed"}},
+		// Max, a Member with a role on website, sees that the other is there. Olivia reads ACME-4 too, where it is open.
+		"max":    {append(slices.Clone(opened), map[string]any{"title": "Closed", "readable": false}), 2, nil},
+		"olivia": {append(slices.Clone(opened), map[string]any{"title": "Closed", "readable": true}), 2, map[string]any{"title": "Closed"}},
 	} {
 		got := s.query(t, caller, document)
 		named := 0
@@ -142,7 +144,7 @@ func numbers(of ...float64) []any {
 }
 
 // issuesReads are the reads of Acme's issues: website's 1 and 2, the issue website's feature and archived old work
-// on, which a visitor reads, and handbook's 4, 6, attached to none, and Globex's, which they don't.
+// on, which a visitor reads, and handbook's 4 and 6 and Globex's, which they don't.
 func issuesReads(s *leakStack) []read {
 	issue := func(number, selection string) string {
 		return acme(`issue(number: ` + number + `) { ` + selection + ` }`)

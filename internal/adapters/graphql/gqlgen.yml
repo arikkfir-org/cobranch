@@ -39,6 +39,7 @@ models:
   Organization:
     fields:
       viewerPermissions: { resolver: true }
+      viewerIssuePermissions: { resolver: true }
       publicationChecks: { resolver: true }
       publicationCheck: { resolver: true }
       members: { resolver: true }

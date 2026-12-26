@@ -6,12 +6,16 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"cobranch.dev/internal/services/auth"
 )
 
-// withIssue creates Acme's first issue, ACME-1, whose chat the fixture's chats' store knows.
+// withIssue creates Acme's first issue, ACME-1, of website, which Max develops, and whose chat the fixture's chats'
+// store knows.
 func withIssue(t *testing.T, f *orgFixture) {
 	t.Helper()
-	if body := f.query(&f.olivia, `mutation { createIssue(organizationID: "`+f.acme.ID.String()+`", input: {title: "Safari"}) { identifier } }`); !strings.Contains(body, `"ACME-1"`) {
+	f.store.Grant(f.max.User.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
+	if body := f.query(&f.olivia, `mutation { createIssue(organizationID: "`+f.acme.ID.String()+`", input: {title: "Safari", repositoryID: "`+f.website.ID.String()+`"}) { identifier } }`); !strings.Contains(body, `"ACME-1"`) {
 		t.Fatal(body)
 	}
 }

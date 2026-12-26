@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
@@ -118,7 +117,7 @@ func (s *Service) view(ctx context.Context, v Viewer, orgID uuid.UUID, key strin
 }
 
 // CreateView saves a view of the organization's issues, owned by v. A personal view takes issues.read, and a shared
-// one issues.write at the organization. A visitor saves none.
+// one issues.write, at the organization or on any of its repositories. A visitor saves none.
 func (s *Service) CreateView(ctx context.Context, v Viewer, orgID uuid.UUID, in ViewInput) (View, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.CreateView")
 	defer span.End()
@@ -150,7 +149,8 @@ func (s *Service) CreateView(ctx context.Context, v Viewer, orgID uuid.UUID, in 
 }
 
 // maySave checks that v may save a view of the organization's issues: one that reaches them, and is no visitor. A
-// shared view also takes issues.write at the organization.
+// shared view also takes issues.write, at the organization or on any of its repositories: everyone sees in it only the
+// issues they read.
 func (s *Service) maySave(ctx context.Context, v Viewer, orgID uuid.UUID, shared bool) error {
 	if _, err := s.reaches(ctx, v, orgID); err != nil {
 		return err
@@ -159,14 +159,17 @@ func (s *Service) maySave(ctx context.Context, v Viewer, orgID uuid.UUID, shared
 		return err
 	}
 	if shared {
-		return s.require(ctx, v, orgID, PermWrite)
+		_, err := s.reachOf(ctx, v, orgID, PermWrite)
+		return err
 	}
 	return nil
 }
 
 // UpdateView changes one of the organization's saved views, made from version, or from any version for 0. A
-// personal view is its owner's alone to change. A shared view takes issues.write for its owner and issues.manage for
-// anyone else. Sharing a personal view takes issues.write. A view made personal stays its owner's, and leaves
+// personal view is its owner's alone to change. A shared view takes issues.write for its owner, as sharing one does,
+// and issues.manage at
+// the organization for anyone else. Sharing a personal view takes issues.write. A view made personal stays its owner's,
+// and leaves
 // everyone else's pins. A view whose owner was deleted stays shared, since nobody could read it as a personal one.
 func (s *Service) UpdateView(ctx context.Context, v Viewer, orgID uuid.UUID, key string, p ViewPatch, version int64) (View, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.UpdateView")
@@ -198,7 +201,7 @@ func (s *Service) patched(ctx context.Context, v Viewer, orgID uuid.UUID, view V
 		return View{}, err
 	}
 	if p.Shared != nil && *p.Shared && !view.Shared {
-		if err := s.require(ctx, v, orgID, PermWrite); err != nil {
+		if _, err := s.reachOf(ctx, v, orgID, PermWrite); err != nil {
 			return View{}, err
 		}
 	}
@@ -234,18 +237,19 @@ func (s *Service) changeable(ctx context.Context, v Viewer, orgID uuid.UUID, key
 	if err != nil {
 		return View{}, err
 	}
-	own := view.Owner != nil && view.Owner.ID == v.ID
 	if !view.Shared {
 		return view, nil
 	}
-	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
-	if err != nil {
-		return View{}, fmt.Errorf("reading the viewer's permissions: %w", err)
-	}
-	if slices.Contains(permissions, PermManage) || (own && slices.Contains(permissions, PermWrite)) {
+	if err = s.require(ctx, v, orgID, PermManage); err == nil {
 		return view, nil
 	}
-	return View{}, fmt.Errorf("%w: %s on a shared view of your own, or %s at the organization", auth.ErrForbidden, PermWrite, PermManage)
+	if errors.Is(err, auth.ErrForbidden) && view.Owner != nil && view.Owner.ID == v.ID {
+		_, err = s.reachOf(ctx, v, orgID, PermWrite)
+	}
+	if err != nil {
+		return View{}, err
+	}
+	return view, nil
 }
 
 // saved finds a saved view that v reads, and no visitor: a built-in view is ErrBuiltInView.

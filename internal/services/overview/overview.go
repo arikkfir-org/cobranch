@@ -88,7 +88,8 @@ type Overview struct {
 	MemberCount     int64
 	RepositoryCount int64
 	AgentCount      int64
-	// Issues counts its open issues and those opened in the period; nil for a viewer who may not read its issues.
+	// Issues counts its open issues and those opened in the period, among those the viewer reads; nil for a viewer who
+	// reads none.
 	Issues *Issues
 	// ReadyBranches and BlockedBranches count the live branches, but main, of the repositories the viewer reads that are
 	// Ready and Blocked.
