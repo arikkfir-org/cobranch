@@ -218,7 +218,8 @@ a.tag:hover { text-decoration: underline; }
 .inline-code { font: var(--text-code-medium); }
 
 /* Branch link: a branch cited by its number in written text (lib/branchlinks.js), a link after icon/git-branch at 14px in
-   the tone of the branch's status, space/4 apart; the icon stays with the words when the line wraps. */
+   the tone of the branch's status, space/4 apart; the icon stays with the words when the line wraps. Issue link is
+   the same for an issue cited by its key, after its Status icon. */
 .branch-link { display: inline-flex; align-items: baseline; gap: var(--space-4); max-width: 100%; }
 .branch-link > .icon { align-self: center; }
 .branch-link > .icon svg { width: calc(var(--space-12) + var(--space-2)); height: calc(var(--space-12) + var(--space-2)); }

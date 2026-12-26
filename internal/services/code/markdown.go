@@ -48,7 +48,14 @@ type CitedBranch struct {
 	Name   string
 }
 
-// References finds what texts refer to, the people and agents they mention and the branches they cite, which a
+// CitedIssue is an issue or an epic that a text of its organization cites by its key: the organization's issue key and
+// the issue's number, ACME and 42 for ACME-42.
+type CitedIssue struct {
+	Key    string
+	Number int32
+}
+
+// References finds what texts refer to, the people and agents they mention and the branches and issues they cite, which a
 // Renderer asks while it renders one: an adapter implements it over the database.
 type References interface {
 	// Mentionable answers who of usernames, each lower case, are organization orgID's own: its members and its
@@ -58,6 +65,9 @@ type References interface {
 	// CitedBranches answers which of numbers are of a branch, live or archived, of organization orgID's repository of
 	// slug repo. A number no branch has is left out.
 	CitedBranches(ctx context.Context, orgID uuid.UUID, repo string, numbers []int32) ([]CitedBranch, error)
+	// CitedIssues answers which of cited are issues of organization orgID, by the key it has now. One with another key,
+	// or whose number no issue has, is left out.
+	CitedIssues(ctx context.Context, orgID uuid.UUID, cited []CitedIssue) ([]CitedIssue, error)
 }
 
 // RepoSlugs is where a repository is: its organization's ID and slug, and its own slug.

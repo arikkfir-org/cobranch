@@ -121,7 +121,7 @@ flowchart LR
 - **No code runs.** MDX can hold JavaScript. Cobranch's reading of it can't. The renderer only parses the description, and never compiles it. A component's properties are data: text, numbers, lists and objects. A property that holds anything else, such as a variable or a function, stops the description from showing.
 - **Drawn where Mermaid is drawn.** The renderer frame runs script, has no origin and reaches no network ([Mermaid diagrams](./mermaid-diagrams.mdx)). It turns the description into HTML. The page shows that HTML as it shows a Markdown description: sanitized, in a frame that runs no script. The page that holds the session runs none of the description.
 - **Links work as in a Markdown description.** `ACME-4` opens that issue, a relative path opens a page of the organization, and a path from `/` opens that path in the Console. A relative image shows nothing, as in Markdown.
-- **A mention is text, and so is a branch's number.** `@name` and `acme/website#412` link only in a Markdown description.
+- **A mention is text, and so are a branch's number and an issue's key.** `@name`, `acme/website#412` and `ACME-42` link only in a Markdown description. Here, link an issue with `[ACME-42](ACME-42)`.
 - **The editor previews what it will save.** The editor stays a text box, and its help names the components. Beside it, Write and Preview switch between the text and the draft as the page will show it ([below](#previewing-a-draft)).
 - **In Figma:** Issue · MDX description, its Dark, Can't be shown, its Dark, and the Steps component, in the [design system](./design-system.mdx).
 
@@ -647,13 +647,35 @@ flowchart LR
 - **A branch's icon is its branch icon in the colour of its status.** A branch cited in a text shows the same icon ([branch numbers](./branch-numbers.mdx#the-status-of-a-cited-branch)). Merged and archived are violet. Ready is green, Blocked is red, and Processing and In queue are blue. An empty branch and `main` are grey.
 - **The icons show in every place that links an issue or a branch.** These are the sidebar's issue rows and the Issues table. They are an issue's page header, where the status Tag leads with the icon, and its Relations card. They are a branch's meta line, the issues it fixes or is part of. And they are the branch of a commit, a run, a delivery, an environment, a task and a publication finding.
 - **A row that already shows the status in words keeps the plain branch icon.** These are the branch rows of a repository's overview and of Needs your attention, and an issue's Fixed by card. Their Branch status badge says the status. The merge queue's rows, buttons, tabs and the Link to an issue dialog keep it too.
-- **Written text shows the status of the branches it cites,** such as `#412`, and nothing more. An issue's key in a text, such as ACME-42, isn't a link yet, so it shows no icon.
+- **Written text shows the status of the branches and the issues it cites,** such as `#412` and `ACME-42` ([below](#a-key-in-a-text)).
 - **The icons stay current.** A page follows one list for each organization whose issues it links. It reads them by their numbers, a hundred to a list, with a condition on identifiers ([Filters](#filters-grouping-and-sorting)). It follows one list of live branches for each repository whose branches it links. A change draws again only the icons whose status changed.
 - **Before the first read,** an issue's icon keeps its room blank, so the link doesn't move. A branch's icon is grey. A page that read the status already, such as the Issues table, draws it at once.
 - **A branch that leaves its repository's list was archived,** so its icon turns violet and its word says Archived. A branch the list didn't hold at its last read, such as one pushed since, makes the page read the list again at once. An issue that is gone, or that the viewer can no longer read, loses its icon.
 - **A list the viewer may not read is not asked for again,** and its icons stay as they are. A list that answers without an ETag is read once, since a read can't wait for it to change. An icon drawn later reads it again.
 - **An icon changes in place.** A page may draw an icon, then put it on the page once its other reads are done. The icon is the same element all along, so it shows the latest status when it lands. An icon that leaves the page, or doesn't land within a minute, is no longer followed.
 - **In Figma:** the [Status icon](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=763-2505) component, Kind=Issue and Kind=Branch, and the screens Issues · Status icons, Issue · Status icons and Branch · Status icons, each with its Dark, in the [design system](./design-system.mdx#screens).
+
+### A key in a text
+
+```mermaid
+flowchart LR
+  text["A message, a review or<br/>a description says ACME-42"] --> server{"Does the organization<br/>have that issue?"}
+  server -->|yes| link["The key links to it"]
+  server -->|no| plain["The text stays as written"]
+  link --> read{"May the reader<br/>read the issue?"}
+  read -->|yes| icon["The Console adds its status icon,<br/>and keeps it current"]
+  read -->|no| empty["The icon's room stays empty,<br/>and the page answers not found"]
+```
+
+- **A key links wherever people and agents write.** These are the messages and comments of every chat, reviews, and the Markdown descriptions of branches and issues. A repository's files cite no issue. Built in [KFIRS-732](https://cobranch.app/kfirs/issues/KFIRS-732).
+- **Only the organization's own key counts,** in capitals and as a word of its own. `UTF-8`, `acme-42` and `ACME-42-login` stay text, and so does a key in code or in another link.
+- **It links when read,** as [a branch's number](./branch-numbers.mdx#citing-a-branch) does. Nothing is stored, so older texts link too. After the organization changes its key, the old key is text again.
+- **A link says only that the number exists.** The server renders a text once for everyone who reads it, so it links an issue that a member may not read. The link holds the key its writer typed, and no title or status. The status comes from the list of issues the reader may read. Numbers run in order, so that one exists is no secret among members. Someone who isn't a member gets links only to issues about public repositories.
+- **In Figma:** the [Issue link](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=836-2624) component.
+
+**An issue's description and conversation, light above dark**
+
+[![An issue's page: the keys in its description and its conversation link to their issues, each after its status icon, light and dark](./issue-management/keys-in-text.webp)](./issue-management/keys-in-text.webp)
 
 #### Status icons beside Figma
 

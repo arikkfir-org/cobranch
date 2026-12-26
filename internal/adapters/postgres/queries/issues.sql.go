@@ -436,6 +436,40 @@ func (q *Queries) IssueTasks(ctx context.Context, issueIds []uuid.UUID) ([]Issue
 	return items, nil
 }
 
+const issuesNumbered = `-- name: IssuesNumbered :many
+SELECT i.number::integer AS number, o.issue_key
+FROM issues i
+JOIN organizations o ON o.id = i.org_id
+WHERE i.org_id = $1 AND i.number = ANY ($2::integer[])
+`
+
+type IssuesNumberedRow struct {
+	Number   int32
+	IssueKey string
+}
+
+// IssuesNumbered finds the issues, epics included, that a text of an organization cites by their keys: each of the
+// numbers that an issue has, with the organization's key.
+func (q *Queries) IssuesNumbered(ctx context.Context, orgID uuid.UUID, numbers []int32) ([]IssuesNumberedRow, error) {
+	rows, err := q.db.Query(ctx, issuesNumbered, orgID, numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IssuesNumberedRow
+	for rows.Next() {
+		var i IssuesNumberedRow
+		if err := rows.Scan(&i.Number, &i.IssueKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIssues = `-- name: ListIssues :many
 SELECT i.id, i.org_id, i.number, i.title, i.description, i.status, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, i.estimate, i.status_origin, i.kind, i.epic_id, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
        c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,

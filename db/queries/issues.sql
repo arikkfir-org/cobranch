@@ -167,3 +167,11 @@ WHERE p.id = @principal_id
 -- OrganizationRepository finds one of an organization's repositories.
 -- name: OrganizationRepository :one
 SELECT id, slug, name FROM repositories WHERE org_id = $1 AND id = $2;
+
+-- IssuesNumbered finds the issues, epics included, that a text of an organization cites by their keys: each of the
+-- numbers that an issue has, with the organization's key.
+-- name: IssuesNumbered :many
+SELECT i.number::integer AS number, o.issue_key
+FROM issues i
+JOIN organizations o ON o.id = i.org_id
+WHERE i.org_id = @org_id AND i.number = ANY (@numbers::integer[]);

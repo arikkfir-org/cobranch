@@ -1,15 +1,17 @@
-// The links that cite a branch by its number in what people and agents write, #412 or acme/website#412: a small branch
-// icon in the colour of the branch's status stands before each, and follows the status while the link is on the page
-// (docs/cobranch/designs/branch-numbers.mdx).
+// The links that cite a branch or an issue in what people and agents write. A branch is cited by its number, #412 or
+// acme/website#412: a small branch icon in the colour of the branch's status stands before each, and follows the status
+// while the link is on the page (docs/cobranch/designs/branch-numbers.mdx). An issue is cited by its key, ACME-42: its
+// live status icon stands before it (lib/statusicons.js).
 //
-// The status comes from the repository's branches, which the viewer reads as themself. So a branch they may not read,
+// A branch's status comes from the repository's branches, which the viewer reads as themself. So a branch they may not read,
 // like one that isn't there, keeps the icon grey and says nothing else.
 
 import { api } from "./api.js";
-import { branchLinkStatus, citedBranch } from "./branchdata.js";
+import { branchLinkStatus, citedBranch, citedIssue } from "./branchdata.js";
 import { icon } from "./icons.js";
 import { pause, readTagged, untilShown } from "./live.js";
 import { base } from "./state.js";
+import { issueIcon } from "./statusicons.js";
 
 // lateMillis is how long, in milliseconds, a link may take to enter the page after it was drawn: a page draws its
 // parts, then shows them once it read everything.
@@ -18,6 +20,16 @@ const lateMillis = 60000;
 // followed are the repositories the page's links cite, by their API path, each with its links; its live branches by
 // their number, once read; and its archived ones among those cited, by their number, null for a number no branch has.
 const followed = new Map();
+
+// citationLink makes a, a link in rendered text, show the status of the issue or the branch it cites, if it cites one,
+// and answers a. A link in a rendered document's frame (lib/markdown.js) names its frame.
+export function citationLink(a, frame = null) {
+  const cited = a.origin === location.origin ? citedIssue(a.pathname, base, a.textContent) : null;
+  if (!cited) return branchLink(a, frame);
+  a.classList.add("branch-link");
+  a.prepend(issueIcon(cited.org, cited));
+  return a;
+}
 
 // branchLink makes a, a link in rendered text, show the status of the branch it cites, if it cites one, and answers a.
 // A link in a rendered document's frame (lib/markdown.js) names its frame.
@@ -41,8 +53,8 @@ export function branchLink(a, frame = null) {
   return a;
 }
 
-// branchLinksIn makes the links in a rendered document's frame show the status of the branches they cite.
-export const branchLinksIn = (frame) => frame.contentDocument.querySelectorAll("a[href]").forEach((a) => branchLink(a, frame));
+// citationLinksIn makes the links in a rendered document's frame show the status of the issues and branches they cite.
+export const citationLinksIn = (frame) => frame.contentDocument.querySelectorAll("a[href]").forEach((a) => citationLink(a, frame));
 
 // onPage is whether link is on the page, or may yet enter it: one that was there and left was replaced, or its page
 // was. The document of a frame that left the page, or loaded anew, still holds its links.
