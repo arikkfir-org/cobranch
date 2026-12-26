@@ -1,0 +1,215 @@
+---
+title: Files on issues
+description: An issue holds files of any kind. Each file is an artifact, and whoever adds it says whether the issue's readers may open it.
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+<Badge text="Proposed 2026-12-26" variant="caution" /> · Extends [artifacts](./artifacts.mdx) and [issues](./issues.mdx) · Part of [issue management](./issue-management.mdx) · [KFIRS-733](https://cobranch.app/kfirs/issues/KFIRS-733)
+
+A bug report often needs a screenshot or a log. Today an issue holds text alone, and an artifact holds text alone, up to 1 MiB. This design lets an issue hold files of any kind. Each file is an artifact with an artifact's own permissions. Whoever adds one is asked whether everyone who can read the issue may open it.
+
+```mermaid
+flowchart LR
+  who["A person or an agent<br/>adds shot.png to ACME-3"] --> ask{"Who may open it?"}
+  ask -->|"Everyone who can<br/>read ACME-3"| open["Open<br/>the picture shows in the issue"]
+  ask -->|"Only me, until<br/>I share it"| closed["Closed<br/>readers see its name and a lock"]
+  closed -.->|"its owner opens it later"| open
+  open -.->|"its owner closes it,<br/>or it leaves the issue"| closed
+```
+
+[![An issue with a picture in its description and a Files card. Two files are open to everyone who reads the issue, and the third keeps its own access](./issue-files/issue.webp)](./issue-files/issue.webp)
+
+The pictures on this page are sketches. The screens are drawn in Figma before they are built.
+
+## Five choices
+
+Each is proposed. The third touches an agreed decision.
+
+| # | Question                                           | Proposed                                                                                            | The other way                                                                                                                    |
+| - | -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | What does opening a file do?                       | The file follows the issue. Whoever can read the issue now can open it, and loses it with the issue | Share the file with the organization, as artifacts can be today. [Guests would open it](#who-can-open-a-file) without the issue  |
+| 2 | What do readers see of a file that isn't open?     | Its name, size and who added it, with a lock                                                        | Nothing. Then nobody knows to ask for it                                                                                         |
+| 3 | On a public issue, are visitors among its readers? | Yes. The question says so in plain words                                                            | No. A visitor needs the file's own [public audience](./public-access.mdx) too, and the pictures of a public issue show as broken |
+| 4 | Who answers when an agent adds a file?             | The agent, in the same call. The answer is required and has no default                              | Always closed. A person then opens each screenshot an agent adds                                                                 |
+| 5 | How much may be stored?                            | 25 MiB a file and 1 GiB of artifacts an organization, both settable                                 | No limit. One organization could fill the installation's store                                                                   |
+
+## The question
+
+[![Add 2 files to ACME-3. Who may open them? Everyone who can read ACME-3, or only me until I share them](./issue-files/ask.webp)](./issue-files/ask.webp)
+
+- **It is asked every time, once for all the files added together.** Neither answer is picked beforehand. Cancel adds nothing.
+- **It says who the readers are now.** On an issue of a public repository it reads as below.
+- **It can be changed later,** on the file's row, by whoever holds `artifacts.manage` on the file. That is its owner, unless the owner shared that right.
+- **It also comes with an artifact that already exists,** such as a report an agent wrote. Someone who can't manage that artifact can still attach it, but isn't offered the first answer. The owner can open it later.
+
+[![The same question on a public issue: website is public, so this is anyone on the internet, signed in or not](./issue-files/ask-public.webp)](./issue-files/ask-public.webp)
+
+## Who can open a file
+
+A file's own permissions stay as they are: its owner, and whoever it is shared with. An open file on an issue is one more way in, beside the grants and audiences an artifact has today.
+
+```mermaid
+flowchart LR
+  p["Someone opens a file"] --> own{"Own access?<br/>owner, shared with them,<br/>or an audience"}
+  own -->|yes| ok["It opens"]
+  own -->|no| att{"Open on an issue<br/>they can read?"}
+  att -->|yes| ok
+  att -->|no| no["404, as if it<br/>weren't there"]
+```
+
+| Who, on an issue of a private repository        | Open file | Closed file | Shared with the organization instead |
+| ----------------------------------------------- | --------- | ----------- | ------------------------------------ |
+| Its owner                                       | Opens     | Opens       | Opens                                |
+| A member, who can read the issue                | Opens     | Name only   | Opens                                |
+| A Guest, who can't read the issue               | No        | No          | **Opens**                            |
+| A Guest who reads the issues of this repository | Opens     | Name only   | Opens                                |
+| Someone outside the organization                | No        | No          | No                                   |
+
+- **It is worked out at each read, never copied.** When someone loses the issue, the issue moves to another repository, or the file leaves the issue, access ends at once.
+- **It gives reading alone.** Editing, sharing and deleting still take the file's own permissions.
+- **Adding and removing** a file takes `issues.write` on the issue. Attaching an existing artifact also takes `artifacts.read` on it.
+- **Removing a file from an issue doesn't delete it.** It stays among its owner's artifacts. The same goes when the issue is deleted.
+
+### Visitors
+
+Public access decided that [sharing with a team never becomes sharing with the world](./public-access.mdx#decisions) (D7). That is why an artifact has a public audience of its own. Choice 3 departs from it for open files on issues alone, because a file someone adds to a public issue is part of what the issue says, as its text is.
+
+The risk is a private repository that turns public later. Its open files turn public with its issues. So the [publication check](./publication-check.mdx) scans the text of open files as it does an issue's, and names the pictures and other files it can't scan for a person to look at.
+
+## How a file travels
+
+```mermaid
+sequenceDiagram
+  participant C as Browser, script or agent
+  participant R as REST server
+  participant T as Its temporary disk
+  participant S as Object store
+  participant D as PostgreSQL
+  C->>R: The file's bytes, its name, open or closed
+  R->>D: May they write the issue? Is there room?
+  R->>T: The bytes as they arrive
+  R->>S: The whole file
+  R->>D: The artifact, its version and its link to the issue
+  R-->>C: 201, with the file's address
+```
+
+- **The bytes go to the [object store](./git-object-storage.mdx) the installation already has.** By default that is the same PostgreSQL, so there is nothing to set up. Text artifacts stay where they are.
+- **The temporary disk is needed.** A slow upload written straight to the default store holds a database connection until it ends. In a test, four slow uploads stopped the server from answering anyone.
+- **A file that fails midway leaves nothing to see.** Maintenance deletes stored bytes that no artifact names, and those of deleted artifacts.
+
+### How a file is shown
+
+| File                                    | In the issue            | Opened on its own     |
+| --------------------------------------- | ----------------------- | --------------------- |
+| PNG, JPEG, GIF, WebP, AVIF, BMP and SVG | The picture             | The picture           |
+| Text, logs, source code and HTML        | A row in the Files card | Plain text, never run |
+| Anything else, such as PDF or video     | A row in the Files card | Downloads             |
+
+The name decides the type, by the rules a repository's raw files already follow. Every answer forbids scripts and forbids the browser from guessing another type, so an HTML page named `shot.png` shows as a broken picture and runs nothing.
+
+A picture dropped or pasted into a description or a comment is added to the issue, and the text gets a Markdown image with its address. Someone who can't open it sees its alternative text.
+
+## Agents and scripts
+
+People and agents do the same thing and answer the same question. Only the way the bytes get there differs.
+
+```mermaid
+flowchart TB
+  s["A script<br/>with a token"] -->|"sends the file"| api["REST API"]
+  h["An agent in a Cobranch task"] -->|"names a file of its workspace"| api
+  m["Claude Code, through<br/>the MCP server"] -->|"1. asks for an upload address:<br/>name, issue, open or closed"| api
+  api -->|"2. an address for one file,<br/>good for an hour"| m
+  m -->|"3. curl sends the file there"| api
+```
+
+- **A call without the answer is refused** with 400, so no script opens or hides a file without saying so.
+- **An MCP tool can't carry a file.** Its arguments pass through the model, as text. So the tool answers an address, as `create_git_credential` answers a password for Git.
+- **The address itself is the credential.** It takes one upload, for the issue, name and answer it was made for. A header wouldn't do: some networks that agents run in replace the `Authorization` header on its way.
+- **An agent that adds a file for someone** makes them its owner, as with artifacts today. The agent answers the question for the file it adds, and can't open one that exists.
+- **Agents in Cobranch's own tasks can't look at a picture yet.** They can add one and download one, but Cobranch sends models text alone. That is a piece of work of its own.
+
+## Limits
+
+| Limit                       | Default | Why this number                                                                                                |
+| --------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| One file                    | 25 MiB  | Fits screenshots, logs and short recordings. Within a gateway that cuts a request at 60 s, it needs 3.5 Mbit/s |
+| An organization's artifacts | 1 GiB   | The same as its Git data. It counts every version of every artifact, text included                             |
+| One upload                  | 10 min  | A connection that stalls doesn't stay open for good                                                            |
+
+The first two join the [quotas](./quotas.mdx): the chart sets them, the Back-office changes them, and Usage shows the second. A file over a limit is refused with 413 and the limit that refused it.
+
+## What is stored
+
+```mermaid
+erDiagram
+  issues ||--o{ issue_artifacts : has
+  artifacts ||--o{ issue_artifacts : "is on"
+  artifacts ||--|{ artifact_versions : has
+  issue_artifacts {
+    uuid issue_id
+    uuid artifact_id
+    boolean open_to_readers
+    uuid attached_by
+    timestamptz attached_at
+  }
+  artifact_versions {
+    text media_type
+    bigint size
+    text body "empty for a file"
+    text object_key "a file's bytes"
+  }
+```
+
+An artifact gets a fifth kind, `file`, whose version keeps its bytes in the object store. A file has one version. A new screenshot is a new file.
+
+| Call                                                   | Does                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------ |
+| `GET /v1/orgs/{org}/issues/{number}/artifacts`         | Lists them, closed ones too, and says which the caller can open    |
+| `POST /v1/orgs/{org}/issues/{number}/artifacts`        | Attaches an existing artifact, with the answer                     |
+| `POST /v1/orgs/{org}/issues/{number}/files`            | Adds a file: the bytes as the body, its name and the answer beside |
+| `POST /v1/orgs/{org}/issues/{number}/file-uploads`     | Answers an address that takes one file                             |
+| `PATCH …/artifacts/{id}` and `DELETE …/artifacts/{id}` | Opens or closes it, and takes it off the issue                     |
+
+The bytes are read where an artifact's are today, at its version's `/raw`. The activity log says who added, opened, closed or removed a file.
+
+## What was tested
+
+On 2026-12-26, against `main`, PostgreSQL 18 and Chromium.
+
+| Claim                                            | Result                                                                                                   |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| The organization audience is the issue's readers | False. A Guest opens such a file and can't read the issue. So opening needs a way in of its own          |
+| One more way in gives the table above            | True, in SQL on the seeded database. Moving the issue to another repository took the access away at once |
+| The default store can hold files                 | True. 25 MiB writes in 0.26 s and reads in 0.04 s, and memory stays under 21 MiB up to 100 MiB            |
+| An upload can go straight to the store           | False. Four stalled uploads used all four database connections, and the next query timed out             |
+| A gateway lets a slow upload finish              | Not always. Traefik 3.7 with its defaults cut one off after 60 s                                         |
+| A browser runs nothing in a served file          | True for 13 files, among them an SVG with a script, and HTML under its own name and as `.png`            |
+| A private picture shows in a description         | True for whoever can open it. Another member sees its alternative text                                   |
+| An agent can send a token in a header            | Not everywhere. In one cloud environment, a made-up token was replaced on the way and the call succeeded |
+
+Not tested: an upload through the MCP server from end to end, and files in a bucket. The visitors' rows weren't tried against the database role that visitors read as.
+
+## Decisions
+
+| Decision                            | Why                                                                                    | Rejected                                                                                                       |
+| ----------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| A file is an artifact               | It gets an owner, sharing, a page and a place in lists at no cost                      | Attachments as a thing of their own, with a second set of permissions                                          |
+| Being open is kept on the link      | One artifact can be open on one issue and closed on another. Removing the link ends it | A grant for each reader. It goes stale as people come and go                                                   |
+| Bytes pass through the server       | It works with every store, and the server checks size and access                       | The browser writes to the bucket. The default store has no such address, and a bucket needs rules for browsers |
+| Files keep their bytes as they came | A log or a picture stays evidence. That includes the place a phone writes into a photo | Rewriting pictures to strip such data                                                                          |
+
+Left out until someone needs them: thumbnails, playing video, virus scans, new versions of a file, and files on branches.
+
+## Slices
+
+```mermaid
+flowchart LR
+  a["1. Files in the API<br/>store, link, access, limits,<br/>publication check"] --> b["2. Files in the Console<br/>Figma first: the card,<br/>the question, paste and drop"]
+  a --> c["3. Files for agents<br/>the MCP tool, the task's tool,<br/>the plugin's skills"]
+  c --> d["4. Move our two pictures"]
+```
+
+The fourth is housekeeping on our own installation. Two issues there show a PNG wrapped by hand in an SVG artifact. Both PNGs were taken out whole, so they can be added as files without loss. The old artifacts are deleted once their owner agrees.
+
+Cobranch is a Kfirs project, created by Arik Kfir.
