@@ -74,7 +74,7 @@ func TestPlace(t *testing.T) {
 			if failed(t, "Place", err, tc.err) {
 				return
 			}
-			if got := f.listed(t, f.olivia, issues.ListRequest{EpicNumber: 4}); !slices.Equal(got, tc.want) {
+			if got := f.listed(t, f.olivia, issues.ListRequest{EpicNumber: ptr(4)}); !slices.Equal(got, tc.want) {
 				t.Errorf("the epic lists %v, want %v", got, tc.want)
 			}
 		})
@@ -95,14 +95,15 @@ func TestListAnEpic(t *testing.T) {
 		req    issues.ListRequest
 		want   []int
 	}{
-		{"in the epic's order", f.max, issues.ListRequest{EpicNumber: 4}, []int{10, 6, 7, 9}},
-		{"within the groups", f.max, issues.ListRequest{EpicNumber: 4, GroupBy: byStatus}, []int{10, 9, 7, 6}},
-		{"sorted", f.max, issues.ListRequest{EpicNumber: 4, Sort: &[]issues.SortKey{{Property: issues.PropertyIdentifier}}}, []int{6, 7, 9, 10}},
-		{"in a view without a sort", f.max, issues.ListRequest{EpicNumber: 4, View: "all"}, []int{10, 9, 7, 6}},
-		{"by who doesn't read them all", rae, issues.ListRequest{EpicNumber: 4}, []int{10, 6, 9}},
-		{"of an epic they don't read", rae, issues.ListRequest{EpicNumber: 5}, []int{}},
-		{"of an issue", f.max, issues.ListRequest{EpicNumber: 6}, []int{}},
-		{"of nothing", f.max, issues.ListRequest{EpicNumber: 42}, []int{}},
+		{"in the epic's order", f.max, issues.ListRequest{EpicNumber: ptr(4)}, []int{10, 6, 7, 9}},
+		{"within the groups", f.max, issues.ListRequest{EpicNumber: ptr(4), GroupBy: byStatus}, []int{10, 9, 7, 6}},
+		{"sorted", f.max, issues.ListRequest{EpicNumber: ptr(4), Sort: &[]issues.SortKey{{Property: issues.PropertyIdentifier}}}, []int{6, 7, 9, 10}},
+		{"in a view without a sort", f.max, issues.ListRequest{EpicNumber: ptr(4), View: "all"}, []int{10, 9, 7, 6}},
+		{"by who doesn't read them all", rae, issues.ListRequest{EpicNumber: ptr(4)}, []int{10, 6, 9}},
+		{"of an epic they don't read", rae, issues.ListRequest{EpicNumber: ptr(5)}, []int{}},
+		{"of an issue", f.max, issues.ListRequest{EpicNumber: ptr(6)}, []int{}},
+		{"of nothing", f.max, issues.ListRequest{EpicNumber: ptr(42)}, []int{}},
+		{"of number 0", f.max, issues.ListRequest{EpicNumber: ptr(0)}, []int{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

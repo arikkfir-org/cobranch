@@ -26,10 +26,7 @@ type listParams struct {
 
 // listRequest is the request a list's parameters make, with the group, cursor and limit of a page of it.
 func listRequest(p listParams, group, cursor *string, limit *int) issues.ListRequest {
-	req := issues.ListRequest{RepositoryID: p.repository}
-	if p.epicNumber != nil {
-		req.EpicNumber = *p.epicNumber
-	}
+	req := issues.ListRequest{RepositoryID: p.repository, EpicNumber: p.epicNumber}
 	if p.view != nil {
 		req.View = *p.view
 	}

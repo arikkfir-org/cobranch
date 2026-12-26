@@ -175,7 +175,7 @@ func TestEpicOrderAPI(t *testing.T) {
 	order := func(want ...int) func(t *testing.T, f *orgFixture, body []byte) {
 		return func(t *testing.T, f *orgFixture, _ []byte) {
 			t.Helper()
-			page, err := f.issues.List(context.Background(), f.olivia.User, f.acme.ID, issues.ListRequest{EpicNumber: 4})
+			page, err := f.issues.List(context.Background(), f.olivia.User, f.acme.ID, issues.ListRequest{EpicNumber: new(4)})
 			var got []int
 			for _, i := range page.Issues {
 				got = append(got, i.Number)
@@ -203,6 +203,8 @@ func TestEpicOrderAPI(t *testing.T) {
 			wantHeader: http.Header{"Link": {`<?cursor=bzE&epicNumber=4&limit=1>; rel="next"`}}, check: numbers(1)},
 		{name: "the issues of an issue", viewer: withEpics(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?epicNumber=1"), wantStatus: 200,
 			check: numbers()},
+		{name: "the issues of number 0, which no epic has", viewer: withEpics(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues?epicNumber=0"),
+			wantStatus: 200, check: numbers()},
 		placed(place("placed before another", "4/order/5", `{"beforeNumber":1}`), 5, 1),
 		placed(place("placed after another", "4/order/1", `{"afterNumber":5}`), 5, 1),
 		placed(place("placed where it stands", "4/order/1", `{"beforeNumber":5}`), 1, 5),

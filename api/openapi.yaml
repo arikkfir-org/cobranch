@@ -5454,8 +5454,18 @@ paths:
         place.outside_epic, and a number that is no epic's 400 epic.invalid.
       parameters:
         - $ref: "#/components/parameters/org"
-        - $ref: "#/components/parameters/number"
-        - $ref: "#/components/parameters/otherIssue"
+        - name: number
+          in: path
+          required: true
+          description: The epic's number in its organization, such as 70 for ACME-70.
+          schema:
+            type: integer
+        - name: other
+          in: path
+          required: true
+          description: The number of the issue to place, one of the epic's, such as 42 for ACME-42.
+          schema:
+            type: integer
       requestBody:
         required: true
         content:

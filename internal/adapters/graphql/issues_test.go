@@ -138,7 +138,7 @@ func TestEpicOrder(t *testing.T) {
 	order := func(want ...int) func(t *testing.T, f *orgFixture, body string) {
 		return func(t *testing.T, f *orgFixture, body string) {
 			t.Helper()
-			page, err := f.issues.List(context.Background(), f.olivia.User, f.acme.ID, issues.ListRequest{EpicNumber: 4})
+			page, err := f.issues.List(context.Background(), f.olivia.User, f.acme.ID, issues.ListRequest{EpicNumber: new(4)})
 			var got []int
 			for _, i := range page.Issues {
 				got = append(got, i.Number)
@@ -150,8 +150,8 @@ func TestEpicOrder(t *testing.T) {
 	}
 	runOrgCases(t, []orgCase{
 		{name: "an epic's issues, listed and counted", viewer: withFullEpic(maxim),
-			document: fixed(`{ organization(slug: "acme") { issues(epicNumber: 4) { issues { number } } issueGroups(epicNumber: 4) { count } none: issueGroups(epicNumber: 1) { count } } }`),
-			want:     []string{`"issues":[{"number":1},{"number":2},{"number":3}]`, `"issueGroups":{"count":3}`, `"none":{"count":0}`}},
+			document: fixed(`{ organization(slug: "acme") { issues(epicNumber: 4) { issues { number } } issueGroups(epicNumber: 4) { count } none: issueGroups(epicNumber: 1) { count } zero: issueGroups(epicNumber: 0) { count } } }`),
+			want:     []string{`"issues":[{"number":1},{"number":2},{"number":3}]`, `"issueGroups":{"count":3}`, `"none":{"count":0}`, `"zero":{"count":0}`}},
 		{name: "a member places one before another", viewer: withFullEpic(maxim),
 			document: onAcme(`mutation { placeIssueInEpic(organizationID: "$org", epicNumber: 4, number: 3, beforeNumber: 1) }`), check: order(3, 1, 2)},
 		{name: "and after another", viewer: withFullEpic(maxim),

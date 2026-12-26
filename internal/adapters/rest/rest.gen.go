@@ -11599,7 +11599,7 @@ type ServerInterface interface {
 	ListIssueChatUpdates(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueChatUpdatesParams)
 	// PlaceIssueInEpic Places an issue in the order of the epic it is in, right before or right after another issue of the epic, for the viewer. number is the epic's, and other the issue's. Takes issues.write, and the viewer reads all three. The order is the epic's, the same for everyone: listIssues lists the epic's issues in it when it is asked for no sort. Placing an issue where it stands changes nothing. An issue or a neighbour of no such epic answers 400 place.outside_epic, and a number that is no epic's 400 epic.invalid.
 	// (PUT /orgs/{org}/issues/{number}/order/{other})
-	PlaceIssueInEpic(w http.ResponseWriter, r *http.Request, org Org, number Number, other OtherIssue)
+	PlaceIssueInEpic(w http.ResponseWriter, r *http.Request, org Org, number int, other int)
 	// ListIssueRelations The relations of one of the organization's issues to its other issues, each named as this issue shows it: by name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes issues.read, at the organization or on the issue's repository, and lists only the relations to issues the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/relations)
 	ListIssueRelations(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueRelationsParams)
@@ -17739,7 +17739,7 @@ func (siw *ServerInterfaceWrapper) PlaceIssueInEpic(w http.ResponseWriter, r *ht
 	}
 
 	// ------------- Path parameter "number" -------------
-	var number Number
+	var number int
 
 	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -17748,7 +17748,7 @@ func (siw *ServerInterfaceWrapper) PlaceIssueInEpic(w http.ResponseWriter, r *ht
 	}
 
 	// ------------- Path parameter "other" -------------
-	var other OtherIssue
+	var other int
 
 	err = runtime.BindStyledParameterWithOptions("simple", "other", r.PathValue("other"), &other, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -43883,9 +43883,9 @@ func (response ListIssueChatUpdatesdefaultApplicationProblemPlusJSONResponse) Vi
 }
 
 type PlaceIssueInEpicRequestObject struct {
-	Org    Org        `json:"org"`
-	Number Number     `json:"number"`
-	Other  OtherIssue `json:"other"`
+	Org    Org `json:"org"`
+	Number int `json:"number"`
+	Other  int `json:"other"`
 	Body   *PlaceIssueInEpicJSONRequestBody
 }
 
@@ -72768,7 +72768,7 @@ func (sh *strictHandler) ListIssueChatUpdates(w http.ResponseWriter, r *http.Req
 }
 
 // PlaceIssueInEpic operation middleware
-func (sh *strictHandler) PlaceIssueInEpic(w http.ResponseWriter, r *http.Request, org Org, number Number, other OtherIssue) {
+func (sh *strictHandler) PlaceIssueInEpic(w http.ResponseWriter, r *http.Request, org Org, number int, other int) {
 	var request PlaceIssueInEpicRequestObject
 
 	request.Org = org

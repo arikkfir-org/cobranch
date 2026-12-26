@@ -16,8 +16,8 @@ import (
 // ListRequest is what a list of issues asks for. It names a view, or none. Its own filter, grouping and sort, each
 // when set, replace the view's: an empty one replaces it with none. RepositoryID keeps the list to one repository, as
 // a repository's Issues tab does. EpicNumber keeps it to one epic, as the epic's page does: without a sort it is then
-// in the order people gave the epic's issues. Group keeps it to one group, by its value at each level of the grouping. Cursor and
-// Limit say which page.
+// in the order people gave the epic's issues. Group keeps it to one group, by its value at each level of the grouping.
+// Cursor and Limit say which page.
 type ListRequest struct {
 	// View is a built-in view's name or a saved view's ID; "" for none, which shows every issue.
 	View         string
@@ -26,8 +26,9 @@ type ListRequest struct {
 	Sort         *[]SortKey
 	Group        []string
 	RepositoryID *uuid.UUID
-	// EpicNumber is the number of the epic whose issues are listed; 0 for no epic in particular.
-	EpicNumber int
+	// EpicNumber is the number of the epic whose issues are listed; nil for no epic in particular. A number that
+	// is no epic's that the viewer reads lists nothing, 0 too.
+	EpicNumber *int
 	// Cursor is where the page starts: a page's Next; "" for the first. It counts the rows before the page, one for
 	// each group an issue is listed under, so when the list changes between two pages, the next page can repeat an
 	// issue or skip one.
@@ -168,16 +169,17 @@ func (s *Service) query(ctx context.Context, v Viewer, orgID uuid.UUID, req List
 	if id := q.RepositoryID; id != nil && (!slices.Contains(q.ReadableIDs, *id) || (!r.everyIssue && !slices.Contains(r.repoIDs, *id))) {
 		return q, r, true, nil
 	}
-	epic, err := s.epicOf(ctx, orgID, KindIssue, req.EpicNumber, r)
-	if errors.Is(err, ErrInvalidEpic) {
+	if req.EpicNumber == nil {
+		return q, r, false, nil
+	}
+	epic, err := s.epicOf(ctx, orgID, KindIssue, *req.EpicNumber, r)
+	if errors.Is(err, ErrInvalidEpic) || (err == nil && epic == nil) {
 		return q, r, true, nil
 	}
 	if err != nil {
 		return Query{}, reach{}, false, err
 	}
-	if epic != nil {
-		q.EpicID, q.OrderedByHand = &epic.ID, len(q.Sort) == 0
-	}
+	q.EpicID, q.OrderedByHand = &epic.ID, len(q.Sort) == 0
 	return q, r, false, nil
 }
 

@@ -67,10 +67,7 @@ func sortOf(sort []*IssueSortKey) []issues.SortKey {
 // values may be in capitals, as a filter's may: a list groups only by namedValues.
 func listRequest(ctx context.Context, view *string, filter *IssueFilter, groupBy []IssueGroupProperty, sort []*IssueSortKey, group []string,
 	repositoryID *string, epicNumber *int) (issues.ListRequest, error) {
-	req := issues.ListRequest{Group: mapAll(group, strings.ToLower)}
-	if epicNumber != nil {
-		req.EpicNumber = *epicNumber
-	}
+	req := issues.ListRequest{Group: mapAll(group, strings.ToLower), EpicNumber: epicNumber}
 	if view != nil {
 		req.View = *view
 	}
