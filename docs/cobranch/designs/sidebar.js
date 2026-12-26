@@ -59,6 +59,7 @@ export default [
   ] },
   { label: 'Agents', designs: [
     ['Agents', 'agents'],
+    ['Agents use the MCP server', 'agent-tools'],
     ['Repository agents', 'repo-agents'],
     ['Model catalog', 'model-catalog'],
   ] },

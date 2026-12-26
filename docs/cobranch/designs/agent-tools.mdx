@@ -1,0 +1,157 @@
+---
+title: Agents use the MCP server
+description: An agent working a task gets every tool of Cobranch's MCP server, and does what both it and its assigner may.
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+<Badge text="Agreed 2026-12-26" variant="success" />. Nothing here is built · Extends [agents](./agents.mdx) and [the MCP server](./mcp-server.mdx) · [KFIRS-744](https://cobranch.app/kfirs/issues/KFIRS-744)
+
+Claude, connected from outside, can do everything in Cobranch through its MCP server. An agent that works a task inside Cobranch can't. It has a few tools written by hand, and the MCP server refuses its token. This design gives it the same server.
+
+```mermaid
+flowchart LR
+  subgraph today["Today"]
+    a1["Agent in a task"] --> h["A few tools<br/>written by hand"] --> r1["REST API"]
+    a1 -. "refused" .-> m1["MCP server<br/>about 310 tools"]
+  end
+```
+
+```mermaid
+flowchart LR
+  subgraph then["With this design"]
+    c["Claude, or any<br/>MCP client"] --> m["MCP server<br/>about 310 tools"]
+    a["Agent in a task"] --> m
+    m --> r["REST API<br/>checks every call"]
+    a --> w["Its workspace<br/>and its own thread"]
+  end
+```
+
+## What the owner agreed
+
+| Question                             | Answer                                                                                                         |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Which tools does an agent get?       | All of the REST API's, in every task but a review, within its permissions. A new tool reaches agents by itself |
+| What may a review do?                | Read, submit its review, comment and reply. Nothing else, whatever the agent's roles allow                     |
+| May an agent make an API key?        | No, as it makes no agents and assigns no tasks. A key would keep its roles once the task ends                  |
+| Does a person confirm what destroys? | No. Roles decide, as they do for a person. Give an agent the roles it needs and no more                        |
+
+## What an agent may do
+
+A task's token holds what the agent may do and its assigner may do too, checked at every call. That rule [exists today](./agents.mdx), and this design adds no permission.
+
+```mermaid
+flowchart LR
+  call["The agent calls<br/>create_repository"] --> a{"May the<br/>agent?"}
+  a -- yes --> b{"May whoever<br/>assigned it?"}
+  b -- yes --> done["Done, in the<br/>agent's name"]
+  a -- no --> no["Refused, saying<br/>which it lacks"]
+  b -- no --> no
+```
+
+An agent can already reach the whole REST API. Its shell can read the task's token, because Git needs it to push. So the tools make easy what was already possible.
+
+## What a review may do
+
+A reviewer judges a change and never makes one. An agent may hold wide roles because it also works other tasks, so the limit is on the review's token, and it holds for the review's shell as well as its tools.
+
+```mermaid
+flowchart LR
+  call["A review's call"] --> read{"Does it<br/>only read?"}
+  read -- yes --> cap{"May the<br/>agent?"}
+  read -- no --> kind{"Submit its review,<br/>comment or reply?"}
+  kind -- yes --> cap
+  kind -- no --> no["Refused"]
+  cap -- yes --> done["Done"]
+  cap -- no --> no
+```
+
+- **It is two rules that exist for other tokens.** An app that its person let only read holds a short list of permissions, and every change it asks for is refused. A review gets the same list with `reviews.submit` and `messages.post`, and the same refusal but for those calls.
+- **It still resolves and reopens the threads it opened,** as [reviews do today](./review-agents.mdx). That is how it accepts a fix. It can't touch anyone else's.
+- **It can't annotate a commit, start a run, change an issue or make an artifact,** even if the agent may in other tasks.
+- **Its list of tools holds only what it may call,** so the model doesn't try the rest.
+
+## How the agent finds a tool
+
+All of its tools at once are too many, about 310 of them. Their descriptions take about 80,000 tokens on every turn, and [Google](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/function-calling) takes 128 at most in a request. So the agent gets two tools that reach the rest:
+
+| Tool             | Takes                   | Answers                                                                                          |
+| ---------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `cobranch_tools` | Names of tools          | What each does and takes. Its own description lists all the names, which take about 1,600 tokens |
+| `cobranch`       | A tool's name and input | What the MCP server answers                                                                      |
+
+```mermaid
+sequenceDiagram
+  participant M as The agent's model
+  participant H as Harness, in the pod
+  participant S as MCP server
+  H->>S: List the tools, once as the pod starts
+  M->>H: cobranch_tools: create_issue, list_labels
+  H-->>M: What each takes
+  M->>H: cobranch: create_issue, with its input
+  H->>S: create_issue, with the task's token
+  S-->>H: ACME-43
+  H-->>M: ACME-43
+```
+
+There is no search to build. The names say what the tools do, and the model picks from them. The Admin API's tools, `admin_*`, are left out: they take an installation's role, which no agent holds.
+
+## Which tools stay
+
+A tool stays only when it needs the pod or the task's own thread.
+
+| Tools                                                                                         | From now on                                  |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Files and `shell`                                                                             | Stay. They work in the pod                   |
+| `add_issue_file`, `save_artifact`, which [files for agents](./issue-files.mdx) adds           | Stay. They move files in and out of the pod  |
+| `read_thread`, `post_message`, `ask`, `finish`                                                | Stay. They are the task's own thread and end |
+| A review's own tools                                                                          | Stay. A review reaches people through them   |
+| `branches`, `tasks`, `describe_branch`, `create_artifact`, `read_artifact`, `update_artifact` | Go. The MCP server does all six              |
+
+About 1,000 lines go with those six, tests apart.
+
+## When a pod dies during a call
+
+Today the next pod runs an unfinished call again. The tools written by hand are safe to run twice, and `create_issue` isn't: it would file a second issue. The MCP server already marks each tool that only reads or that can be repeated. The harness runs those again. For any other, it tells the model that the call may have happened, and to look before it calls again.
+
+## What changes
+
+| Where            | Change                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| MCP server       | Takes a task's token, beside API keys, personal tokens and apps' tokens                            |
+| Controller       | Gives the pod the server's address, `urls.mcp`, and its network rule lets the pod reach the server |
+| Harness          | The two tools, and the rule for a pod that dies                                                    |
+| A review's token | Reads, submits, comments and replies. Any other change is refused with 403                         |
+| API keys         | An agent can't make one, give one a role or replace its secret                                     |
+| An installation  | Without `urls.mcp`, its agents have the tools that stay, as without `urls.git` they have no clone  |
+
+## Tested
+
+On a local installation, with an MCP server changed to take a task's token, on 2026-12-26. It listed 312 tools: `main`'s 311 and the one that [files for agents](./issue-files.mdx) adds. The Admin API's 21 are not among them.
+
+| Claim                                         | What happened                                                                                             |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| The server refuses a task's token today       | True: 401. The REST API takes the same token                                                              |
+| Taking it is enough                           | True. The task listed the tools, and filed an issue and made a repository, a role, a secret and a webhook |
+| An assigner's limits hold                     | True. With an Owner agent and a Guest assigner, reading worked and all of those were refused              |
+| An agent can't make an agent or assign a task | True: refused, even as an Owner assigned by an Owner                                                      |
+| All the tools are too large to send           | 324 KB, about 80,000 tokens at 4 bytes each. The names alone are 6 KB, and the median tool is 830 bytes   |
+
+Not tested yet, and tried as each is built: a review's token against every tool that changes something, in slice 1, and a model that picks from the names, in slice 2.
+
+## Decisions
+
+| Decision                                    | Why                                                                           | Rejected                                                                      |
+| ------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| The agent calls the server over the network | One server to build, run and test. Agents and outside clients get equal tools | The same code inside the pod. It would serve installations without `urls.mcp` |
+| The names are listed, and nothing searches  | Nothing to rank, and the same for every provider                              | A search over descriptions, or a provider's own, which others lack            |
+| A review's limit is on its token            | The shell can read the token, so a limit on the tools alone would not hold    | Only offering a review fewer tools                                            |
+| No agent makes an API key                   | A key outlives the task and its assigner's limits                             | Letting roles decide, as for a person                                         |
+
+## Slices
+
+1. A review's token only reads, submits its review, comments and replies, and no agent makes an API key.
+2. The agent gets the server's tools, beside those it has.
+3. The six tools written by hand go, once agents work well without them.
+
+Cobranch is a Kfirs project, created by Arik Kfir.
