@@ -44,6 +44,8 @@ type options struct {
 	// getInstallation names; nil and empty name none.
 	consoleURL *url.URL
 	gitSSHURL  string
+	// restURL is the REST API's public URL, which upload passwords' addresses start with.
+	restURL *url.URL
 }
 
 // WithMeterProvider records the handler's metrics with mp instead of the process's meter provider.

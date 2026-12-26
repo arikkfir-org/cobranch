@@ -77,8 +77,9 @@ type ArtifactStore interface {
 }
 
 // Files stores the bytes of a file and answers the artifact to write for them, with the most bytes the organization's
-// artifacts may take: *artifacts.Service.
+// artifacts may take: *artifacts.Service. CheckFile refuses what StoreFile would, before there are bytes.
 type Files interface {
+	CheckFile(ctx context.Context, v artifacts.Viewer, orgID uuid.UUID, name string) error
 	StoreFile(ctx context.Context, v artifacts.Viewer, orgID uuid.UUID, up artifacts.Upload) (artifacts.NewArtifact, int64, error)
 }
 
@@ -225,7 +226,7 @@ func (s *Service) AddFile(ctx context.Context, v Viewer, orgID uuid.UUID, number
 	}
 	file, limit, err := s.files.StoreFile(ctx, v, orgID, up)
 	if err != nil {
-		return AttachedArtifact{}, fmt.Errorf("storing the file: %w", err)
+		return AttachedArtifact{}, recordFailure(span, "storing the file", err)
 	}
 	span.SetAttributes(attribute.String("cobranch.artifact.id", file.Artifact.ID.String()))
 	if err := s.store.AddFile(ctx, v.ID, issue, file, limit, *openToReaders); err != nil {

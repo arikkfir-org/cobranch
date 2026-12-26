@@ -58,6 +58,10 @@ func (r *run) where() string {
 	if !r.kit.Quiet {
 		out += "\n\nWhen someone asks for a document, a diagram, a report or a page, write it as an artifact with " +
 			"create_artifact, rather than in a message or a commit; revise one with update_artifact, after read_artifact."
+		if r.checkout != nil {
+			out += " When an issue should hold a file of the workspace, such as a screenshot or a log, add it there with add_issue_file. " +
+				"To look into a file that an issue holds, save it with save_artifact."
+		}
 	}
 	if repo := r.branchesRepo(); repo != "" {
 		out += "\n\nBefore you answer why something is as it is, or how it came to be, trace its lines to the commits " +

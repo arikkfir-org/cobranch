@@ -160,9 +160,10 @@ flowchart TB
 - **A call without the answer is refused** with 400, so no script opens or hides a file without saying so.
 - **An MCP tool can't carry a file.** Its arguments pass through the model, as text. So the tool answers an address and a password for one upload, as `create_git_credential` does for Git.
 - **The password is good once,** for the issue, name and answer it was made for. Cobranch keeps its hash with who asked for it, and the upload acts as them. It ends with the session or token that asked for it, as a Git password does. So it needs no other credential, and it checks again that they may still write the issue and that there is room.
-- **It travels in a header of its own.** Some networks that agents run in replace the `Authorization` header on its way. In the address it would end up in the logs of servers and gateways.
+- **It travels in a header of its own,** `Cobranch-Upload-Password`. Some networks that agents run in replace the `Authorization` header on its way. In the address it would end up in the logs of servers and gateways.
 - **An agent that adds a file for someone** makes them its owner, as with artifacts today. The agent answers the question for the file it adds, and can't open one that exists.
-- **Agents in Cobranch's own tasks can't look at a picture yet.** They can add one and download one, but Cobranch sends models text alone. That is a piece of work of its own.
+- **An agent in Cobranch's own tasks moves files between its workspace and the issue.** `add_issue_file` adds one, with the answer, and whoever assigned the task owns it. `save_artifact` saves one that the agent may read, so it can search a log that an issue links.
+- **It can't look at a picture yet,** since Cobranch sends models text alone. That is a piece of work of its own.
 
 ## Limits
 
@@ -216,6 +217,7 @@ A row of `file_uploads` is an upload password. An upload deletes it as it starts
 | `POST /v1/orgs/{org}/issues/{number}/artifacts`                | Attaches an existing artifact, with the answer                            | `issues.write`, and `artifacts.read` on it, or `artifacts.manage` to attach it open |
 | `POST /v1/orgs/{org}/issues/{number}/files`                    | Adds a file: the bytes as the body, its name and the answer beside        | `issues.write`                                                                      |
 | `POST /v1/orgs/{org}/issues/{number}/file-uploads`             | Answers an address and a password that take one file                      | `issues.write`                                                                      |
+| `POST /v1/file-uploads`                                        | Takes that file: the bytes as the body, and the password in its header    | The password                                                                        |
 | `PATCH /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}`  | Opens it to the issue's readers, or closes it                             | `artifacts.manage` on it, and the link's `If-Match`                                 |
 | `DELETE /v1/orgs/{org}/issues/{number}/artifacts/{artifactID}` | Takes it off the issue. The artifact stays                                | `issues.write`, and the link's `If-Match`                                           |
 
@@ -227,21 +229,22 @@ The bytes are read where an artifact's are today, at its version's `/raw`. The i
 
 On 2026-12-26, against `main`, PostgreSQL 18 and Chromium.
 
-| Claim                                            | Result                                                                                                                                     |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| The organization audience is the issue's readers | False. A Guest opens such a file and can't read the issue. So opening needs a way in of its own                                            |
-| One more way in gives the table above            | True, in SQL on the seeded database. Moving the issue to another repository took the access away at once                                   |
-| Each issue's answer stands alone                 | True, in SQL on the seeded database, with one artifact open on one issue and closed on another. Taking it off one left the other as it was |
-| The default store can hold files                 | True. 25 MiB writes in 0.26 s and reads in 0.04 s, and memory stays under 21 MiB up to 100 MiB                                             |
-| An upload can go straight to the store           | False. Four stalled uploads used all four database connections, and the next query timed out                                               |
-| A gateway lets a slow upload finish              | Not always. Traefik 3.7 with its defaults cut one off after 60 s                                                                           |
-| A browser runs nothing in a served file          | True for 13 files, among them an SVG with a script, and HTML under its own name and as `.png`                                              |
-| A private picture shows in a description         | True for whoever can open it. Another member sees its alternative text                                                                     |
-| `Authorization` reaches Cobranch as sent         | Not everywhere. In one cloud environment a made-up token was replaced on the way. Another header passed                                    |
+| Claim                                            | Result                                                                                                                                             |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The organization audience is the issue's readers | False. A Guest opens such a file and can't read the issue. So opening needs a way in of its own                                                    |
+| One more way in gives the table above            | True, in SQL on the seeded database. Moving the issue to another repository took the access away at once                                           |
+| Each issue's answer stands alone                 | True, in SQL on the seeded database, with one artifact open on one issue and closed on another. Taking it off one left the other as it was         |
+| The default store can hold files                 | True. 25 MiB writes in 0.26 s and reads in 0.04 s, and memory stays under 21 MiB up to 100 MiB                                                     |
+| An upload can go straight to the store           | False. Four stalled uploads used all four database connections, and the next query timed out                                                       |
+| A gateway lets a slow upload finish              | Not always. Traefik 3.7 with its defaults cut one off after 60 s                                                                                   |
+| A browser runs nothing in a served file          | True for 13 files, among them an SVG with a script, and HTML under its own name and as `.png`                                                      |
+| A private picture shows in a description         | True for whoever can open it. Another member sees its alternative text                                                                             |
+| `Authorization` reaches Cobranch as sent         | Not everywhere. In one cloud environment a made-up token was replaced on the way. Another header passed                                            |
+| An agent adds a file through the MCP server      | True, with a local installation and `curl`. The password took one file. A second use, a made-up one, and one whose file was too large were refused |
 
 Since then, tests on PostgreSQL 18 hold the first table under [Who can open a file](#who-can-open-a-file), the two issues that share an artifact, and what a visitor reads, as the database role that visitors read as.
 
-Not tested: an upload through the MCP server from end to end, and files in a bucket.
+Not tested: files in a bucket.
 
 ## Decisions
 
@@ -263,7 +266,7 @@ flowchart LR
   c --> d["4. Move our two pictures"]
 ```
 
-The first two slices are built, except the upload with a password, which comes with the third.
+The first three slices are built.
 
 The first slice also widens what the [database lets visitors read](./public-access.mdx#three-layers), for open files and their links to issues. Before it, a visitor read only the artifacts that are public themselves. That slice corrects the designs it changes too: [artifacts](./artifacts.mdx), with its kinds and where a body is kept, [issues](./issues.mdx), [public access](./public-access.mdx) with what visitors read, [quotas](./quotas.mdx) with the two limits, and the [publication check](./publication-check.mdx).
 

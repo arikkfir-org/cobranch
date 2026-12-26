@@ -30,6 +30,8 @@ const (
 	PrefixWebhookSecret = "cbw_"
 	// PrefixGitCredential starts a Git credential, a password for one repository's Git that ends within the hour.
 	PrefixGitCredential = "cbg_"
+	// PrefixFileUpload starts an upload password, which adds one file to one issue within the hour.
+	PrefixFileUpload = "cbu_"
 )
 
 const (

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -52,11 +53,31 @@ type checkout struct {
 	clone    harness.Clone
 	err      error
 	prepared []agents.Work
+	// saved are the files the task saved, each its path and its bytes.
+	saved []string
 }
 
 func (k *checkout) Prepare(_ context.Context, w agents.Work) (harness.Clone, error) {
 	k.prepared = append(k.prepared, w)
 	return k.clone, k.err
+}
+
+// Open opens screen.png, the workspace's one file.
+func (k *checkout) Open(path string) (io.ReadCloser, int64, error) {
+	if path != "shots/screen.png" {
+		return nil, 0, errors.New("no such file")
+	}
+	return io.NopCloser(strings.NewReader("PNG")), 3, nil
+}
+
+// Save keeps what the task saved, its path and its bytes, unless it is outside.
+func (k *checkout) Save(path string, body io.Reader) (int64, error) {
+	data, err := io.ReadAll(body)
+	if err != nil || strings.HasPrefix(path, "../") {
+		return 0, errors.Join(errors.New(path+" is outside the workspace"), err)
+	}
+	k.saved = append(k.saved, path+" "+string(data))
+	return int64(len(data)), nil
 }
 
 // keyed is a call with a key of its own, as the harness records it.
@@ -67,7 +88,7 @@ func keyed(c harness.Call, key uuid.UUID) harness.Call {
 
 func TestChat(t *testing.T) {
 	for _, tc := range slices.Concat(threadCases(), postCases(), checkoutCases(), archivedCases(), askCases(), askFailureCases(), conversationCases(),
-		createArtifactCases(), changeArtifactCases(), queueCases(), findBranchesCases(), filterBranchesCases(), readBranchCases(), readArchivedBranchCases(), describeCases()) {
+		createArtifactCases(), changeArtifactCases(), issueFileCases(), saveArtifactCases(), queueCases(), findBranchesCases(), filterBranchesCases(), readBranchCases(), readArchivedBranchCases(), describeCases()) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			runChat(t, tc)

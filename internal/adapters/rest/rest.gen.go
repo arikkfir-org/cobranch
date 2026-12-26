@@ -5721,6 +5721,27 @@ type IssueEventTask struct {
 	Number int64 `json:"number"`
 }
 
+// IssueFileUpload An upload password, which adds one file to one issue, shown here and never again.
+type IssueFileUpload struct {
+	// ExpiresAt When it stops working, an hour after it was made at most; ask for another then.
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Password The password, to send in header Cobranch-Upload-Password.
+	Password string `json:"password"`
+
+	// Url The address to send the file to, with POST, as application/octet-stream.
+	Url string `json:"url"`
+}
+
+// IssueFileUploadInput A file to upload to an issue.
+type IssueFileUploadInput struct {
+	// Name The file's name, 1 to 200 characters, which its extension picks its media type by. It is the artifact's title.
+	Name string `json:"name"`
+
+	// OpenToReaders Whether everyone who can read the issue may open it, now and later. It has no default.
+	OpenToReaders *bool `json:"openToReaders"`
+}
+
 // IssueFilter Which issues a list shows: those that meet all of its conditions, or any of them. Without conditions it shows every issue. Epics show only when a condition is on kind or on identifier. Conditions don't nest.
 type IssueFilter struct {
 	Conditions *[]IssueCondition `json:"conditions,omitempty"`
@@ -9225,6 +9246,12 @@ type WebhookEventWait = int
 // WebhookID defines model for webhookID.
 type WebhookID = openapi_types.UUID
 
+// UploadIssueFileParams defines parameters for UploadIssueFile.
+type UploadIssueFileParams struct {
+	// CobranchUploadPassword The upload password. It has a header of its own, since some networks replace Authorization on its way.
+	CobranchUploadPassword string `json:"Cobranch-Upload-Password"`
+}
+
 // GetHomeParams defines parameters for GetHome.
 type GetHomeParams struct {
 	// YoursAfter The cursor yours answered as next, for the page after it; a value that isn't a cursor of yours is refused (400 cursor.invalid).
@@ -11268,6 +11295,9 @@ type PostIssueChatMessageJSONRequestBody = ChatMessageInput
 // EditIssueChatMessageApplicationMergePatchPlusJSONRequestBody defines body for EditIssueChatMessage for application/merge-patch+json ContentType.
 type EditIssueChatMessageApplicationMergePatchPlusJSONRequestBody = ChatMessagePatch
 
+// CreateIssueFileUploadJSONRequestBody defines body for CreateIssueFileUpload for application/json ContentType.
+type CreateIssueFileUploadJSONRequestBody = IssueFileUploadInput
+
 // PlaceIssueInEpicJSONRequestBody defines body for PlaceIssueInEpic for application/json ContentType.
 type PlaceIssueInEpicJSONRequestBody = IssuePlace
 
@@ -11456,6 +11486,9 @@ type ReportPageViewsJSONRequestBody = PageViews
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// UploadIssueFile Adds the file that createIssueFileUpload made an upload password for, as whoever asked for the password, whatever credential the request carries. The body is the file's bytes, as they are. The password is spent as the upload starts, so one that breaks off needs another: one that is unknown, spent or expired, or whose maker no longer acts, answers 401 file_upload.password_invalid. The other refusals are addIssueFile's.
+	// (POST /file-uploads)
+	UploadIssueFile(w http.ResponseWriter, r *http.Request, params UploadIssueFileParams)
 	// GetHome The installation's home as the viewer sees it, in two groups, a page of 12 each: yours, the repositories the viewer reads through a grant of their own, and public, the public repositories of public organizations without those. Each is ordered by latest push, newest first, those never pushed to last, then by organization slug and repository slug. Open to visitors, who have none of their own; with no credential while the installation forbids public access, 401.
 	// (GET /home)
 	GetHome(w http.ResponseWriter, r *http.Request, params GetHomeParams)
@@ -11816,6 +11849,9 @@ type ServerInterface interface {
 	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, on the issue, its repository or the organization, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	// (GET /orgs/{org}/issues/{number}/chat/updates)
 	ListIssueChatUpdates(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueChatUpdatesParams)
+	// CreateIssueFileUpload Makes an upload password, for a client that can't send a file with the credential it calls with, such as an agent whose tools carry only text: one use of it adds the file it names to the issue, with the answer it was made with, as addIssueFile adds one. It answers the address to send the file to, uploadIssueFile's, and the password, shown once. The upload acts as the caller, through the credential they called with, and checks again what the file takes. The password ends an hour after it was made, and sooner when that credential does. Takes issues.write. Without openToReaders, the answer is 400 artifact.open_to_readers_required, and one the organization has no room for 409 limit.artifacts.
+	// (POST /orgs/{org}/issues/{number}/file-uploads)
+	CreateIssueFileUpload(w http.ResponseWriter, r *http.Request, org Org, number Number)
 	// AddIssueFile Adds a file of any kind to one of the organization's issues: an artifact of kind file that the viewer owns, or whoever assigned the agent's task that adds it, attached to no repository. The body is the file's bytes, as they are. The viewer says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write. A file over the installation's limit answers 413 limit.artifact_file, one the organization has no room for 409 limit.artifacts, one that stops before its end 408 artifact.upload_interrupted, and one more than the server takes at once 503 artifact.uploads_busy, with when to try again in Retry-After. An upload lasts 10 minutes at most.
 	// (POST /orgs/{org}/issues/{number}/files)
 	AddIssueFile(w http.ResponseWriter, r *http.Request, org Org, number Number, params AddIssueFileParams)
@@ -12492,6 +12528,51 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// UploadIssueFile operation middleware
+func (siw *ServerInterfaceWrapper) UploadIssueFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UploadIssueFileParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Cobranch-Upload-Password" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Cobranch-Upload-Password")]; found {
+		var CobranchUploadPassword string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Cobranch-Upload-Password", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Cobranch-Upload-Password", valueList[0], &CobranchUploadPassword, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Cobranch-Upload-Password", Err: err})
+			return
+		}
+
+		params.CobranchUploadPassword = CobranchUploadPassword
+
+	} else {
+		err := fmt.Errorf("Header parameter Cobranch-Upload-Password is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Cobranch-Upload-Password", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadIssueFile(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetHome operation middleware
 func (siw *ServerInterfaceWrapper) GetHome(w http.ResponseWriter, r *http.Request) {
@@ -18330,6 +18411,41 @@ func (siw *ServerInterfaceWrapper) ListIssueChatUpdates(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListIssueChatUpdates(w, r, org, number, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateIssueFileUpload operation middleware
+func (siw *ServerInterfaceWrapper) CreateIssueFileUpload(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIssueFileUpload(w, r, org, number)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -32576,6 +32692,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts", wrapper.ListIssueArtifacts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts", wrapper.AttachIssueArtifact)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/{number}/files", wrapper.AddIssueFile)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/{number}/file-uploads", wrapper.CreateIssueFileUpload)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/file-uploads", wrapper.UploadIssueFile)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts/{artifactID}", wrapper.DetachIssueArtifact)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts/{artifactID}", wrapper.UpdateIssueArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/access", wrapper.GetIssueAccess)
@@ -32758,6 +32876,170 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type UploadIssueFileRequestObject struct {
+	Params UploadIssueFileParams
+	Body   io.Reader
+}
+
+type UploadIssueFileResponseObject interface {
+	VisitUploadIssueFileResponse(w http.ResponseWriter) error
+}
+
+type UploadIssueFile201ResponseHeaders struct {
+	ETag     string
+	Location string
+}
+
+type UploadIssueFile201JSONResponse struct {
+	Body    IssueArtifact
+	Headers UploadIssueFile201ResponseHeaders
+}
+
+func (response UploadIssueFile201JSONResponse) VisitUploadIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadIssueFile400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UploadIssueFile400ApplicationProblemPlusJSONResponse) VisitUploadIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadIssueFile401ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadIssueFile401ApplicationProblemPlusJSONResponse) VisitUploadIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadIssueFile403ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadIssueFile403ApplicationProblemPlusJSONResponse) VisitUploadIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadIssueFile404ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadIssueFile404ApplicationProblemPlusJSONResponse) VisitUploadIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadIssueFile408ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadIssueFile408ApplicationProblemPlusJSONResponse) VisitUploadIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(408)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadIssueFile409ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadIssueFile409ApplicationProblemPlusJSONResponse) VisitUploadIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadIssueFile413ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadIssueFile413ApplicationProblemPlusJSONResponse) VisitUploadIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadIssueFile503ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadIssueFile503ApplicationProblemPlusJSONResponse) VisitUploadIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadIssueFiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UploadIssueFiledefaultApplicationProblemPlusJSONResponse) VisitUploadIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetHomeRequestObject struct {
 	Params GetHomeParams
@@ -45329,6 +45611,141 @@ type ListIssueChatUpdatesdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListIssueChatUpdatesdefaultApplicationProblemPlusJSONResponse) VisitListIssueChatUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueFileUploadRequestObject struct {
+	Org    Org    `json:"org"`
+	Number Number `json:"number"`
+	Body   *CreateIssueFileUploadJSONRequestBody
+}
+
+type CreateIssueFileUploadResponseObject interface {
+	VisitCreateIssueFileUploadResponse(w http.ResponseWriter) error
+}
+
+type CreateIssueFileUpload201ResponseHeaders struct {
+	CacheControl string
+}
+
+type CreateIssueFileUpload201JSONResponse struct {
+	Body    IssueFileUpload
+	Headers CreateIssueFileUpload201ResponseHeaders
+}
+
+func (response CreateIssueFileUpload201JSONResponse) VisitCreateIssueFileUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueFileUpload400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateIssueFileUpload400ApplicationProblemPlusJSONResponse) VisitCreateIssueFileUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueFileUpload401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIssueFileUpload401ApplicationProblemPlusJSONResponse) VisitCreateIssueFileUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueFileUpload403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIssueFileUpload403ApplicationProblemPlusJSONResponse) VisitCreateIssueFileUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueFileUpload404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIssueFileUpload404ApplicationProblemPlusJSONResponse) VisitCreateIssueFileUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueFileUpload409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIssueFileUpload409ApplicationProblemPlusJSONResponse) VisitCreateIssueFileUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueFileUpload503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIssueFileUpload503ApplicationProblemPlusJSONResponse) VisitCreateIssueFileUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIssueFileUploaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateIssueFileUploaddefaultApplicationProblemPlusJSONResponse) VisitCreateIssueFileUploadResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -70007,6 +70424,9 @@ func (response GetVersiondefaultApplicationProblemPlusJSONResponse) VisitGetVers
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// UploadIssueFile Adds the file that createIssueFileUpload made an upload password for, as whoever asked for the password, whatever credential the request carries. The body is the file's bytes, as they are. The password is spent as the upload starts, so one that breaks off needs another: one that is unknown, spent or expired, or whose maker no longer acts, answers 401 file_upload.password_invalid. The other refusals are addIssueFile's.
+	// (POST /file-uploads)
+	UploadIssueFile(ctx context.Context, request UploadIssueFileRequestObject) (UploadIssueFileResponseObject, error)
 	// GetHome The installation's home as the viewer sees it, in two groups, a page of 12 each: yours, the repositories the viewer reads through a grant of their own, and public, the public repositories of public organizations without those. Each is ordered by latest push, newest first, those never pushed to last, then by organization slug and repository slug. Open to visitors, who have none of their own; with no credential while the installation forbids public access, 401.
 	// (GET /home)
 	GetHome(ctx context.Context, request GetHomeRequestObject) (GetHomeResponseObject, error)
@@ -70367,6 +70787,9 @@ type StrictServerInterface interface {
 	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, on the issue, its repository or the organization, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	// (GET /orgs/{org}/issues/{number}/chat/updates)
 	ListIssueChatUpdates(ctx context.Context, request ListIssueChatUpdatesRequestObject) (ListIssueChatUpdatesResponseObject, error)
+	// CreateIssueFileUpload Makes an upload password, for a client that can't send a file with the credential it calls with, such as an agent whose tools carry only text: one use of it adds the file it names to the issue, with the answer it was made with, as addIssueFile adds one. It answers the address to send the file to, uploadIssueFile's, and the password, shown once. The upload acts as the caller, through the credential they called with, and checks again what the file takes. The password ends an hour after it was made, and sooner when that credential does. Takes issues.write. Without openToReaders, the answer is 400 artifact.open_to_readers_required, and one the organization has no room for 409 limit.artifacts.
+	// (POST /orgs/{org}/issues/{number}/file-uploads)
+	CreateIssueFileUpload(ctx context.Context, request CreateIssueFileUploadRequestObject) (CreateIssueFileUploadResponseObject, error)
 	// AddIssueFile Adds a file of any kind to one of the organization's issues: an artifact of kind file that the viewer owns, or whoever assigned the agent's task that adds it, attached to no repository. The body is the file's bytes, as they are. The viewer says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write. A file over the installation's limit answers 413 limit.artifact_file, one the organization has no room for 409 limit.artifacts, one that stops before its end 408 artifact.upload_interrupted, and one more than the server takes at once 503 artifact.uploads_busy, with when to try again in Retry-After. An upload lasts 10 minutes at most.
 	// (POST /orgs/{org}/issues/{number}/files)
 	AddIssueFile(ctx context.Context, request AddIssueFileRequestObject) (AddIssueFileResponseObject, error)
@@ -71072,6 +71495,34 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// UploadIssueFile operation middleware
+func (sh *strictHandler) UploadIssueFile(w http.ResponseWriter, r *http.Request, params UploadIssueFileParams) {
+	var request UploadIssueFileRequestObject
+
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UploadIssueFile(ctx, request.(UploadIssueFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadIssueFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadIssueFileResponseObject); ok {
+		if err := validResponse.VisitUploadIssueFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetHome operation middleware
@@ -74625,6 +75076,40 @@ func (sh *strictHandler) ListIssueChatUpdates(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListIssueChatUpdatesResponseObject); ok {
 		if err := validResponse.VisitListIssueChatUpdatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateIssueFileUpload operation middleware
+func (sh *strictHandler) CreateIssueFileUpload(w http.ResponseWriter, r *http.Request, org Org, number Number) {
+	var request CreateIssueFileUploadRequestObject
+
+	request.Org = org
+	request.Number = number
+
+	var body CreateIssueFileUploadJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateIssueFileUpload(ctx, request.(CreateIssueFileUploadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIssueFileUpload")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIssueFileUploadResponseObject); ok {
+		if err := validResponse.VisitCreateIssueFileUploadResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

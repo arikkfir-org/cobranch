@@ -433,6 +433,7 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 			wantAnswered: "issues"},
 		{tool: "get_issue_access", wantRequired: []string{"number", "org"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true, wantAnswered: "grants"},
 		{tool: "attach_issue_artifact", wantRequired: []string{"artifactID", "number", "openToReaders", "org"}, wantAnswered: "readable"},
+		{tool: "create_issue_file_upload", wantRequired: []string{"name", "number", "openToReaders", "org"}, wantAnswered: "password"},
 		{tool: "update_issue_artifact", wantRequired: []string{"artifactID", "ifMatch", "number", "org"}, wantOptional: []string{"openToReaders"}, wantAnswered: "version"},
 		{tool: "create_label", wantRequired: []string{"name", "org"}, wantOptional: []string{"color", "description"}, wantAnswered: "issues"},
 	}

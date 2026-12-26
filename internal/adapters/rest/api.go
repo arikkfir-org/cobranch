@@ -58,6 +58,8 @@ type api struct {
 	// with gitURL; nil and empty answer none.
 	consoleURL *url.URL
 	gitSSHURL  string
+	// restURL is the REST API's public URL, which each upload password's answer names its address under; nil makes none.
+	restURL *url.URL
 	// pages records the Console's page views.
 	pages pageMetrics
 }
@@ -82,7 +84,7 @@ func NewHandler(version string, sessions Sessions, organizations Organizations, 
 	}
 	a := api{version: version, sessions: sessions, orgs: organizations, repos: repositories, code: code, issues: issues, chats: chats, agents: agents,
 		secrets: secrets, mirrors: mirrors, publication: publication, artifacts: artifacts, overview: overview, idTokens: o.idTokens, webhooks: o.webhooks, reviewers: o.reviewers,
-		gitURL: o.gitURL, consoleURL: o.consoleURL, gitSSHURL: o.gitSSHURL, pages: newPageMetrics(o.meter)}
+		gitURL: o.gitURL, consoleURL: o.consoleURL, gitSSHURL: o.gitSSHURL, restURL: o.restURL, pages: newPageMetrics(o.meter)}
 	strict := NewStrictHandlerWithOptions(a, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  badRequest,
 		ResponseErrorHandlerFunc: internalError,

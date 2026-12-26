@@ -159,7 +159,7 @@ func modelCatalogService(catalogURL config.URL, pool *pgxpool.Pool) *modelcatalo
 const modelCatalogTimeout = 2 * time.Minute
 
 // deleteExpired deletes the sign-in flows, sessions, task tokens, apps' requests and tokens, Git credentials,
-// invitations and join requests that expired.
+// upload passwords, invitations and join requests that expired.
 func deleteExpired(ctx context.Context, pool *pgxpool.Pool) error {
 	signIn := auth.NewService(postgres.NewAuthStore(pool), nil, auth.Settings{})
 	flows, sessions, err := signIn.DeleteExpired(ctx)
@@ -178,13 +178,17 @@ func deleteExpired(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return fmt.Errorf("maintaining the database: %w", err)
 	}
+	fileUploads, err := signIn.DeleteExpiredFileUploads(ctx)
+	if err != nil {
+		return fmt.Errorf("maintaining the database: %w", err)
+	}
 	orgStore := postgres.NewOrgStore(pool)
 	invitations, requests, err := orgs.NewService(orgStore, auth.NewAuthorizer(orgStore)).DeleteExpired(ctx)
 	if err != nil {
 		return fmt.Errorf("maintaining the database: %w", err)
 	}
 	slog.InfoContext(ctx, "Deleted what expired", "signInFlows", flows, "sessions", sessions, "taskTokens", taskTokens, "oauthRows", oauthRows, "gitCredentials", gitCredentials,
-		"invitations", invitations, "joinRequests", requests)
+		"fileUploads", fileUploads, "invitations", invitations, "joinRequests", requests)
 	return nil
 }
 

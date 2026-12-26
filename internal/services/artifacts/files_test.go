@@ -158,6 +158,20 @@ func TestStoreFileRefusals(t *testing.T) {
 	})
 }
 
+func TestCheckFile(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.service.WithFiles(&artifactstest.Files{})
+	if err := f.service.CheckFile(t.Context(), f.max, f.acme, "a.txt"); err != nil {
+		t.Errorf("CheckFile() = %v", err)
+	}
+	f.service.WithLimits(quotas{ArtifactsPerOrganization: 1})
+	err := f.service.CheckFile(t.Context(), f.max, f.acme, "a.txt")
+	if exceeded, ok := errors.AsType[*limits.ExceededError](err); !ok || exceeded.Kind != limits.KindArtifacts {
+		t.Errorf("CheckFile() without room = %v, want an exceeded limit", err)
+	}
+}
+
 // heldBody is a body of one byte, which says when it is first read and arrives once send closes.
 type heldBody struct {
 	reading chan struct{}

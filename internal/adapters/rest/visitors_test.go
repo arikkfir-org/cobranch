@@ -17,9 +17,9 @@ import (
 	"cobranch.dev/internal/services/auth"
 )
 
-// anyoneReaches are the operations that take no credential and read nothing of an organization's: one more must be
-// named here, so that taking none is a choice someone made.
-var anyoneReaches = []string{"getVersion", "reportPageViews", "getIssuerDiscovery", "getIssuerKeys"}
+// anyoneReaches are the operations that take no credential: they read nothing of an organization's, or take a password
+// of their own. One more must be named here, so that taking none is a choice someone made.
+var anyoneReaches = []string{"getVersion", "reportPageViews", "getIssuerDiscovery", "getIssuerKeys", "uploadIssueFile"}
 
 // visitorsReachEverywhere are the operations marked for visitors that name no organization, which read what is public
 // across them: a caller with no credential reaches one as a visitor, and one with a credential as themselves, since

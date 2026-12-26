@@ -63,6 +63,10 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.chat(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/orgs/acme/tasks":
 		a.tasks(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/orgs/acme/issues/12/files":
+		a.issueFile(w, r)
+	case strings.HasSuffix(r.URL.Path, "/versions/0/raw"):
+		a.raw(w, r)
 	case strings.Contains(r.URL.Path, "/artifacts"):
 		a.artifact(w, r)
 	case r.URL.Path != "/v1/orgs/acme/tasks/7/transcript":

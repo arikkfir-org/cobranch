@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
+	"cobranch.dev/internal/services/artifacts"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/limits"
@@ -135,6 +136,7 @@ type Service struct {
 	tasks    Tasks
 	notifier live.Notifier
 	files    Files
+	uploads  FileUploads
 	now      func() time.Time
 }
 
@@ -650,6 +652,7 @@ func recordFailure(span trace.Span, what string, err error) error {
 		errors.Is(err, ErrLabelTaken), errors.As(err, new(*RelationError)), errors.Is(err, ErrViewNotFound), errors.Is(err, ErrViewChanged),
 		errors.Is(err, ErrTooManyViews), errors.Is(err, ErrBuiltInView), errors.Is(err, ErrNumberTaken),
 		errors.Is(err, ErrArtifactNotFound), errors.Is(err, ErrArtifactAttached), errors.Is(err, ErrArtifactChanged), errors.Is(err, ErrGranteeNotFound),
+		errors.Is(err, artifacts.ErrFilesBusy), errors.Is(err, artifacts.ErrUploadInterrupted), errors.Is(err, auth.ErrUnauthenticated),
 		errors.As(err, new(*limits.ExceededError)):
 		return err
 	}

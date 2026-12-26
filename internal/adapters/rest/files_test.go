@@ -236,10 +236,15 @@ func TestRawCache(t *testing.T) {
 }
 
 // serve serves req to viewer.
-func (f *orgFixture) serve(viewer *auth.Authentication, req *http.Request) *httptest.ResponseRecorder {
+func (f *orgFixture) serve(viewer *auth.Authentication, req *http.Request, opts ...Option) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	as(viewer, NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts, f.overview)).ServeHTTP(rec, req)
+	as(viewer, f.handler(opts...)).ServeHTTP(rec, req)
 	return rec
+}
+
+// handler is the REST API over the fixture's services.
+func (f *orgFixture) handler(opts ...Option) http.Handler {
+	return NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts, f.overview, opts...)
 }
 
 // TestRawAttachment checks that bytes neither text nor an image are an attachment, under their name.

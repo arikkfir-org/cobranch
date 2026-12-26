@@ -42,8 +42,10 @@ type cobranch struct {
 	// artifacts the task's messages named, in the order it posted them.
 	artifacts map[uuid.UUID]*artifact
 	made      []harness.NewArtifact
-	cards     []uuid.UUID
-	queueErr  error
+	// files are the files added to issues, each its name, its bytes, its size and whether it is open.
+	files    []string
+	cards    []uuid.UUID
+	queueErr error
 	// repo is what Cobranch holds of the task's repository's branches; none when nil.
 	repo *repository
 }

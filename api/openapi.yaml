@@ -5704,6 +5704,109 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/issues/{number}/file-uploads:
+    post:
+      operationId: createIssueFileUpload
+      summary: >-
+        Makes an upload password, for a client that can't send a file with the credential it calls with, such as an
+        agent whose tools carry only text: one use of it adds the file it names to the issue, with the answer it was
+        made with, as addIssueFile adds one. It answers the address to send the file to, uploadIssueFile's, and the
+        password, shown once. The upload acts as the caller, through the credential they called with, and checks again
+        what the file takes. The password ends an hour after it was made, and sooner when that credential does. Takes
+        issues.write. Without openToReaders, the answer is 400 artifact.open_to_readers_required, and one the
+        organization has no room for 409 limit.artifacts.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/number"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueFileUploadInput"
+      responses:
+        "201":
+          description: The upload password, which is shown here and never again.
+          headers:
+            Cache-Control:
+              description: no-store, so that nothing between the caller and Cobranch keeps the password.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueFileUpload"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /file-uploads:
+    post:
+      operationId: uploadIssueFile
+      security: []
+      summary: >-
+        Adds the file that createIssueFileUpload made an upload password for, as whoever asked for the password, whatever
+        credential the request carries. The body is the file's bytes, as they are. The password is spent as the upload
+        starts, so one that breaks off needs another: one that is unknown, spent or expired, or whose maker no longer
+        acts, answers 401 file_upload.password_invalid. The other refusals are addIssueFile's.
+      parameters:
+        - name: Cobranch-Upload-Password
+          in: header
+          required: true
+          description: The upload password. It has a header of its own, since some networks replace Authorization on its way.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: The file on the issue.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              description: The artifact's URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueArtifact"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "408":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/issues/{number}/artifacts/{artifactID}:
     patch:
       operationId: updateIssueArtifact
@@ -15230,6 +15333,33 @@ components:
           type: boolean
           x-go-type: "*bool"
           description: Whether everyone who can read the issue may open it, now and later. It has no default.
+    IssueFileUploadInput:
+      type: object
+      description: A file to upload to an issue.
+      required: [name, openToReaders]
+      properties:
+        name:
+          type: string
+          description: The file's name, 1 to 200 characters, which its extension picks its media type by. It is the artifact's title.
+        openToReaders:
+          type: boolean
+          x-go-type: "*bool"
+          description: Whether everyone who can read the issue may open it, now and later. It has no default.
+    IssueFileUpload:
+      type: object
+      description: An upload password, which adds one file to one issue, shown here and never again.
+      required: [url, password, expiresAt]
+      properties:
+        url:
+          type: string
+          description: The address to send the file to, with POST, as application/octet-stream.
+        password:
+          type: string
+          description: The password, to send in header Cobranch-Upload-Password.
+        expiresAt:
+          type: string
+          format: date-time
+          description: When it stops working, an hour after it was made at most; ask for another then.
     IssueArtifactPatch:
       type: object
       description: The changes to an artifact on an issue; what is left out stays.

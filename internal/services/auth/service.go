@@ -117,6 +117,19 @@ type Store interface {
 	SavePreferences(ctx context.Context, userID uuid.UUID, p Preferences, version int64) (Preferences, error)
 	OAuthStore
 	GitCredentialStore
+	FileUploadStore
+}
+
+// FileUploadStore keeps the upload passwords, hashed.
+type FileUploadStore interface {
+	// CreateFileUpload records u, its password hashed to hash, as whoever asked for it.
+	CreateFileUpload(ctx context.Context, u FileUpload, hash []byte) error
+	// FileUpload finds an upload password by its hash, expired or not, or ErrNotFound.
+	FileUpload(ctx context.Context, passwordHash []byte) (FileUpload, error)
+	// SpendFileUpload deletes u as whoever asked for it, or answers ErrNotFound when it is spent already.
+	SpendFileUpload(ctx context.Context, u FileUpload) error
+	// DeleteExpiredFileUploads deletes the upload passwords that expired before now, and returns how many.
+	DeleteExpiredFileUploads(ctx context.Context, now time.Time) (int64, error)
 }
 
 // GitCredentialStore keeps the Git credentials, their secrets hashed.

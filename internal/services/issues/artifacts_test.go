@@ -98,10 +98,14 @@ func TestAttach(t *testing.T) {
 	}
 }
 
-// storing is issues.Files over what it answers, counting the files it is given.
+// storing is issues.Files over what it answers, counting the files it is given; CheckFile refuses with refuses.
 type storing struct {
-	err   error
-	count int
+	err, refuses error
+	count        int
+}
+
+func (s *storing) CheckFile(context.Context, artifacts.Viewer, uuid.UUID, string) error {
+	return s.refuses
 }
 
 func (s *storing) StoreFile(_ context.Context, v artifacts.Viewer, orgID uuid.UUID, up artifacts.Upload) (artifacts.NewArtifact, int64, error) {
