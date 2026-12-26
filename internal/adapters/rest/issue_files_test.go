@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/artifacts"
+	"cobranch.dev/internal/services/artifacts/artifactstest"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/limits"
 )
@@ -51,9 +52,12 @@ func TestAddIssueFileAPI(t *testing.T) {
 		path   string
 		body   io.Reader
 		// size is what the request declares, when it isn't its body's.
-		size       int64
+		size int64
+		// fail is what the object store refuses the bytes with.
+		fail       error
 		wantStatus int
 		wantCode   string
+		wantHeader http.Header
 	}{
 		{name: "open", viewer: maxim, path: files + "?name=crash.log&openToReaders=true", body: strings.NewReader("it broke\n"), wantStatus: 201},
 		{name: "closed, of an unsaid size", viewer: maxim, path: files + "?name=crash.log&openToReaders=false", body: strings.NewReader("it broke\n"), size: -1, wantStatus: 201},
@@ -67,6 +71,8 @@ func TestAddIssueFileAPI(t *testing.T) {
 			wantStatus: 413, wantCode: "limit.artifact_file"},
 		{name: "one that stops", viewer: maxim, path: files + "?name=crash.log&openToReaders=true", size: 9,
 			body: io.MultiReader(strings.NewReader("it"), iotest.ErrReader(errors.New("the connection broke"))), wantStatus: 408, wantCode: "artifact.upload_interrupted"},
+		{name: "one more than the server takes at once", viewer: maxim, path: files + "?name=crash.log&openToReaders=true", body: strings.NewReader("a"), fail: artifacts.ErrFilesBusy,
+			wantStatus: 503, wantCode: "artifact.uploads_busy", wantHeader: http.Header{"Retry-After": {"5"}}},
 		{name: "on an issue that isn't", viewer: maxim, path: "/v1/orgs/acme/issues/99/files?name=crash.log&openToReaders=true", body: strings.NewReader("a"), wantStatus: 404,
 			wantCode: "issue.not_found"},
 		{name: "an outsider's", viewer: nia, path: files + "?name=crash.log&openToReaders=true", body: strings.NewReader("a"), wantStatus: 404},
@@ -76,7 +82,7 @@ func TestAddIssueFileAPI(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newOrgFixture(t)
-			f.artifacts.WithLimits(fileLimits{})
+			f.artifacts.WithLimits(fileLimits{}).WithFiles(&artifactstest.Files{Fail: tc.fail})
 			viewer := withIssues(tc.viewer)(f)
 			req := httptest.NewRequest(http.MethodPost, tc.path, tc.body)
 			if tc.size != 0 {
@@ -84,7 +90,7 @@ func TestAddIssueFileAPI(t *testing.T) {
 			}
 			req.Header.Set("Content-Type", "application/octet-stream")
 			rec := f.serve(viewer, req)
-			orgCase{wantStatus: tc.wantStatus, wantCode: tc.wantCode}.verify(t, f, rec)
+			orgCase{wantStatus: tc.wantStatus, wantCode: tc.wantCode, wantHeader: tc.wantHeader}.verify(t, f, rec)
 			if tc.wantStatus != http.StatusCreated {
 				return
 			}
