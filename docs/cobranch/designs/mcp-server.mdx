@@ -140,7 +140,7 @@ Two ways in, both supported by one server at one URL. A request that carries a c
 - **The key goes in `Authorization: Bearer`,** exactly as the REST API and Git take it. Claude's custom connectors have a sign-in method for this, **API key**, sent as `Authorization: Bearer`; Claude stores the key and never shows it again.
 - **In Claude's apps** (web, desktop, mobile, and Claude Code sessions in the cloud, which use the account's connectors): Connectors, Add custom connector, the MCP server's URL, sign-in method API key.
 - **In Claude Code on a computer:** `claude mcp add --transport http cobranch <URL> --header "Authorization: Bearer cbk_…"`.
-- **A personal token works the same way,** and Claude then acts as that person. A session cookie, a run's token, a task's token and a delivery's token are refused by their form.
+- **A personal token works the same way,** and Claude then acts as that person. A session cookie, a run's token, a task's token and a delivery's token are refused by their form. [Agents use the MCP server](./agent-tools.mdx) proposes taking a task's.
 - **A key belongs to one organization,** which `list_organizations` answers, as it answers a person's. Every tool that works in an organization takes its slug as `org`.
 - **Changing the key** means removing the connector and adding it again, since Claude doesn't let a connector's credential be edited. A key holds two live secrets at once, so the new one can be made before the old one is revoked.
 
