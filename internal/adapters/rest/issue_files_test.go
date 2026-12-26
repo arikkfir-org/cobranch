@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -69,6 +70,8 @@ func TestAddIssueFileAPI(t *testing.T) {
 			wantCode: "limit.artifact_file"},
 		{name: "one too large that doesn't say so", viewer: maxim, path: files + "?name=crash.log&openToReaders=true", body: strings.NewReader(strings.Repeat("a", 90)), size: -1,
 			wantStatus: 413, wantCode: "limit.artifact_file"},
+		{name: "one said to be too large, before its bytes are read", viewer: maxim, path: files + "?name=crash.log&openToReaders=true", size: 1000,
+			body: iotest.ErrReader(errors.New("read")), wantStatus: 413, wantCode: "limit.artifact_file"},
 		{name: "one that stops", viewer: maxim, path: files + "?name=crash.log&openToReaders=true", size: 9,
 			body: io.MultiReader(strings.NewReader("it"), iotest.ErrReader(errors.New("the connection broke"))), wantStatus: 408, wantCode: "artifact.upload_interrupted"},
 		{name: "one more than the server takes at once", viewer: maxim, path: files + "?name=crash.log&openToReaders=true", body: strings.NewReader("a"), fail: artifacts.ErrFilesBusy,
@@ -98,6 +101,53 @@ func TestAddIssueFileAPI(t *testing.T) {
 			if got.Title != "crash.log" || got.Kind != ArtifactKindFile || got.OpenToReaders != strings.Contains(tc.path, "openToReaders=true") || !got.Manageable ||
 				rec.Header().Get("Etag") != `"1"` || rec.Header().Get("Location") != "/v1/orgs/acme/artifacts/"+got.Id.String() {
 				t.Errorf("answered %v %s", rec.Header(), rec.Body)
+			}
+		})
+	}
+}
+
+// deadlineRecorder records the deadline a handler sets for reading the request.
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	readDeadline time.Time
+}
+
+func (d *deadlineRecorder) SetReadDeadline(t time.Time) error {
+	d.readDeadline = t
+	return nil
+}
+
+func TestUploads(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name        string
+		pattern     string
+		wantTimeout time.Duration
+		wantSize    int64
+	}{
+		{name: "a file", pattern: issueFilesPattern, wantTimeout: uploadTimeout, wantSize: 9},
+		{name: "another request", pattern: http.MethodPost + " " + BaseURL + "/orgs/{org}/issues", wantSize: -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var size int64
+			mux := http.NewServeMux()
+			mux.Handle(tc.pattern, uploads(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { size = uploadSize(r.Context()) })))
+			path := strings.NewReplacer(http.MethodPost+" ", "", "{org}", "acme", "{number}", "1").Replace(tc.pattern)
+			rec := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+			before := time.Now()
+			mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, strings.NewReader("it broke\n")))
+			if size != tc.wantSize {
+				t.Errorf("the size is %d, want %d", size, tc.wantSize)
+			}
+			if tc.wantTimeout == 0 {
+				if !rec.readDeadline.IsZero() {
+					t.Errorf("the deadline is %s, want none", rec.readDeadline)
+				}
+				return
+			}
+			if got := rec.readDeadline.Sub(before); got < tc.wantTimeout || got > tc.wantTimeout+time.Minute {
+				t.Errorf("the deadline is in %s, want %s", got, tc.wantTimeout)
 			}
 		})
 	}

@@ -101,6 +101,8 @@ func TestArtifactsAPI(t *testing.T) {
 			body: strings.Replace(notes, notesID.String(), planID.String(), 1)},
 		{name: "make one of an unknown kind", viewer: maxim, method: "POST", path: repoArtifacts(t, ""), wantStatus: 400, wantCode: "artifact.kind_invalid",
 			body: strings.Replace(notes, `"report"`, `"movie"`, 1)},
+		{name: "make one that is a file", viewer: maxim, method: "POST", path: repoArtifacts(t, ""), wantStatus: 400, wantCode: "artifact.kind_invalid",
+			body: strings.Replace(notes, `"report"`, `"file"`, 1)},
 		{name: "make one without artifacts.create", viewer: olivia, method: "POST", wantStatus: 403, wantCode: "auth.forbidden", body: notes,
 			path: func(f *orgFixture) string {
 				p := repoArtifacts(t, "")(f)

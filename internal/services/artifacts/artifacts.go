@@ -349,7 +349,9 @@ func Validate(in Input) (Input, error) {
 		return in, err
 	}
 	switch {
-	case !validKind(in.Kind) || in.Kind == KindFile:
+	case in.Kind == KindFile:
+		return in, invalid("kind", "artifact.kind_invalid", "a file is made by adding it to an issue")
+	case !validKind(in.Kind):
 		return in, invalid("kind", "artifact.kind_invalid", "an artifact is a document, a diagram, a report or a page")
 	case len(in.Branch) > MaxBranchLength || strings.IndexFunc(in.Branch, unicode.IsControl) >= 0:
 		return in, invalid("branch", "artifact.branch_invalid", fmt.Sprintf("a branch's name is at most %d bytes, none of them control characters", MaxBranchLength))
