@@ -245,7 +245,7 @@ test("an artifact that exists is found by a search, and only who manages it open
     const { dialog } = await start([file()]);
     assert.deepEqual(shown(dialog), ["a2", "a4", "a5", "b1", "b2"]);
     assert.ok(textOf(dialog).includes("Noa · just now"));
-    assert.ok(textOf(dialog).includes("5 of 7 artifacts. Type part of a name to find another."), textOf(dialog));
+    assert.ok(textOf(dialog).includes("5 of 7 artifacts. Type to find another."), textOf(dialog));
     for (const [text, ids, says] of [["PUSH", ["a2", "a5"], "2 of 7 artifacts"], ["report b4", ["b4"], "1 of 7 artifacts"], ["nothing", [], "No artifact matches."]]) {
       type(dialog, text);
       assert.deepEqual(shown(dialog), ids);
@@ -287,11 +287,22 @@ test("an artifact that exists is found by a search, and only who manages it open
       assert.ok(textOf(dialog).includes(says), textOf(dialog));
     });
   }
+  for (const [name, text] of [["none to choose", "nothing"], ["one the search hid", "notes"]]) {
+    await t.test(name + " asks for an artifact", async () => {
+      const { dialog } = await start([file()]);
+      await choose(dialog, "a2");
+      type(dialog, text);
+      await submit(dialog);
+      assert.ok(textOf(dialog).includes("Choose an artifact to add."), textOf(dialog));
+      assert.deepEqual(calls, []);
+    });
+  }
   await t.test("one that can't be read says why, and isn't added", async () => {
     const { dialog } = await start([file()], { read: { status: 500, detail: "the database is down" } });
     await choose(dialog, "a2");
     assert.ok(textOf(dialog).includes("the database is down"), textOf(dialog));
     await submit(dialog);
+    assert.ok(textOf(dialog).includes("Push design can’t be added before Cobranch has read it."), textOf(dialog));
     assert.deepEqual(calls, []);
     assert.equal(body.children.includes(dialog), true);
   });

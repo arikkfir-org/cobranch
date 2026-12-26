@@ -175,7 +175,7 @@ function artifactSearch(artifacts, pick) {
     list.replaceChildren(...shown.map(option));
     count.hidden = shown.length === artifacts.length;
     count.textContent = !shown.length ? "No artifact matches."
-      : shown.length + " of " + plural(artifacts.length, "artifact") + (matching.length > shown.length ? ". Type part of a name to find another." : "");
+      : shown.length + " of " + plural(artifacts.length, "artifact") + (matching.length > shown.length ? ". Type to find another." : "");
   };
   draw();
   return h("div", { class: "options" }, field("Artifact", filter.el), list, count);
@@ -219,7 +219,8 @@ async function attachArtifact({ org, issue, path, refresh }, files) {
     show(asked.el);
   };
   const dialog = openDialog({ title, action: "Add artifact", body: [artifactSearch(offered, pick), place], submit: async () => {
-    if (!asked) throw new Error("Say who may open " + picked.title + " first.");
+    if (!picked) throw new Error("Choose an artifact to add.");
+    if (!asked) throw new Error(picked.title + " can’t be added before Cobranch has read it.");
     await api("POST", path + "/artifacts", { artifactID: picked.id, openToReaders: asked.open() });
     await refresh();
   } });
