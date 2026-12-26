@@ -100,11 +100,11 @@ sequenceDiagram
 
 ### How a file is shown
 
-| File                                    | In the issue            | Opened on its own     |
-| --------------------------------------- | ----------------------- | --------------------- |
-| PNG, JPEG, GIF, WebP, AVIF, BMP and SVG | The picture             | The picture           |
-| Text, logs, source code and HTML        | A row in the Files card | Plain text, never run |
-| Anything else, such as PDF or video     | A row in the Files card | Downloads             |
+| File                                         | In the issue            | Opened on its own     |
+| -------------------------------------------- | ----------------------- | --------------------- |
+| PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and SVG | The picture             | The picture           |
+| Text, logs, source code and HTML             | A row in the Files card | Plain text, never run |
+| Anything else, such as PDF or video          | A row in the Files card | Downloads             |
 
 The name decides the type, by the rules a repository's raw files already follow. Every answer forbids scripts and forbids the browser from guessing another type, so an HTML page named `shot.png` shows as a broken picture and runs nothing.
 
@@ -162,7 +162,7 @@ erDiagram
   }
 ```
 
-An artifact gets a fifth kind, `file`, whose version keeps its bytes in the object store. A file has one version. A new screenshot is a new file.
+An artifact gets a fifth kind, `file`, whose version keeps its bytes in the object store. Its name is the artifact's title, and its type is worked out from the name once, when it is added. A file has one version. A new screenshot is a new file.
 
 | Call                                                           | Does                                                                      |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -212,7 +212,7 @@ flowchart LR
   c --> d["4. Move our two pictures"]
 ```
 
-The first slice also corrects the designs it changes: [artifacts](./artifacts.mdx), with its kinds and where a body is kept, [issues](./issues.mdx) and the [publication check](./publication-check.mdx).
+The first slice also widens what the [database lets visitors read](./public-access.mdx#three-layers), for open files and their links to issues. Today it shows a visitor only the artifacts that are public themselves. That slice corrects the designs it changes too: [artifacts](./artifacts.mdx), with its kinds and where a body is kept, [issues](./issues.mdx) and the [publication check](./publication-check.mdx).
 
 The fourth is housekeeping on our own installation. Two issues there show a PNG wrapped by hand in an SVG artifact. Both PNGs were taken out whole, so they can be added as files without loss. The old artifacts are deleted once their owner agrees.
 
