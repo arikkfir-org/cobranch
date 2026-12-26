@@ -313,7 +313,7 @@ func TestArtifactsOfNoRepository(t *testing.T) {
 	}
 	plan := f.create(t, f.olivia, "Plan", artifacts.ReachNone, uuid.Nil)
 	f.holds(t, "its owner", f.max, notes.ID, "artifacts.list", "artifacts.manage", "artifacts.read", "artifacts.write")
-	f.holds(t, "the organization's Owner, whose role reaches only attached ones", f.olivia, notes.ID)
+	f.holds(t, "the organization's Owner, whom it isn't shared with", f.olivia, notes.ID)
 	f.holds(t, "an agent", f.scout.ID, notes.ID)
 	f.with(t, "its owner", f.max, "artifacts.list", notes.ID)
 	f.with(t, "the organization's Owner", f.olivia, "artifacts.list", plan.ID)
@@ -323,8 +323,11 @@ func TestArtifactsOfNoRepository(t *testing.T) {
 	}
 
 	f.audiences(t, notes, artifacts.ReachNone, artifacts.ReachView)
-	f.holds(t, "a member, when the organization's readers view it", f.olivia, notes.ID, "artifacts.read")
+	f.holds(t, "the organization's Owner, when its readers view it", f.olivia, notes.ID, "artifacts.list", "artifacts.manage", "artifacts.read", "artifacts.write")
+	f.with(t, "the organization's Owner", f.olivia, "artifacts.manage", plan.ID, notes.ID)
 	f.holds(t, "an agent reading the organization", f.scout.ID, notes.ID, "artifacts.read")
+	f.audiences(t, notes, artifacts.ReachNone, artifacts.ReachNone)
+	f.holds(t, "the organization's Owner, once it is unshared", f.olivia, notes.ID)
 	if _, err := f.store.Update(ctx, f.max, notes.ID, artifacts.AnyVersion, artifacts.Changes{Title: "Notes", RepositoryAccess: artifacts.ReachView,
 		OrganizationAccess: artifacts.ReachNone, PublicAccess: artifacts.ReachNone}); err == nil {
 		t.Error("Update() gave one of no repository a repository audience")
