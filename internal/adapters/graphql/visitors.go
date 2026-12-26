@@ -32,9 +32,10 @@ var costlyReads = []string{"Repository.branchDiff", "Repository.branchDiffCounts
 	"Repository.treeCommits", "Run.logs", "Subscription.runLog", "Subscription.deliveryLog"}
 
 // reviewMutations are the mutations a review task's token may ask for (auth.RefuseReviews), as the REST API's
-// reviewsReach: its review, comments and replies on branches and issues, and resolving the threads it opened.
+// reviewsReach: its review, comments and replies on branches and issues, resolving the threads it opened, and its
+// own transcript and spend.
 var reviewMutations = []string{"submitReview", "startChatThread", "postChatMessage", "resolveChatThread",
-	"startIssueChatThread", "postIssueChatMessage", "resolveIssueChatThread"}
+	"startIssueChatThread", "postIssueChatMessage", "resolveIssueChatThread", "appendTranscriptEntry", "recordTaskSpend"}
 
 // rateLimited is the code of the error that refuses a visitor's field past their address's allowances.
 const rateLimited = "RATE_LIMITED"

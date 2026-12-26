@@ -2,10 +2,10 @@ package graphql
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/vektah/gqlparser/v2/ast"
 
 	"cobranch.dev/internal/services/auth"
 )
@@ -30,14 +30,37 @@ func TestReviewTokens(t *testing.T) {
 		}, wantCode: forbidden, wantReason: "review.read_only"},
 		{name: "change preferences", viewer: oliviaReviewing, document: fixed(`mutation { updatePreferences(input: {theme: DARK}) { theme } }`),
 			wantCode: forbidden, wantReason: "review.read_only"},
+		{name: "append to its transcript", viewer: reviewing(working(1)), document: withScout(`mutation { appendTranscriptEntry(organizationID: "ACME", number: 1, input: {seq: 1, kind: INPUT, body: {text: "Review it"}}) { seq } }`),
+			want: []string{`"appendTranscriptEntry":{"seq":1}`}},
+		{name: "record its spend", viewer: reviewing(spending(1)), document: onProvider(true, func(*orgFixture) string {
+			return `mutation { recordTaskSpend(input: {id: "` + uuid.NewString() + `", model: "a-model", inputTokens: 100000, outputTokens: 10000}) { spentUSD } }`
+		}), want: []string{`"recordTaskSpend":{"spentUSD":"0.45"}`}},
 	})
 }
 
-// TestReviewMutations holds reviewMutations to mutations that the schema has.
+// reviewing is viewer, whose task is a review.
+func reviewing(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		v := viewer(f)
+		v.Credential.Task.IsReview = true
+		return v
+	}
+}
+
+// TestReviewMutations asks for every mutation of the schema with a review's token, which refuses all but reviewMutations:
+// one added later is refused until it is listed.
 func TestReviewMutations(t *testing.T) {
+	f := newOrgFixture()
+	reviewer := oliviaReviewing(f)
 	for _, name := range reviewMutations {
-		if !slices.ContainsFunc(parsedSchema.Mutation.Fields, func(f *ast.FieldDefinition) bool { return f.Name == name }) {
+		if parsedSchema.Mutation.Fields.ForName(name) == nil {
 			t.Errorf("the schema has no mutation %s", name)
+		}
+	}
+	for _, m := range parsedSchema.Mutation.Fields {
+		body := f.query(reviewer, "mutation { "+selection(parsedSchema, m)+" }")
+		if refused := strings.Contains(body, `"reason":"review.read_only"`); refused == slices.Contains(reviewMutations, m.Name) {
+			t.Errorf("%s as a review: refused %t: %s", m.Name, refused, body)
 		}
 	}
 }
