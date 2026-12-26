@@ -99,7 +99,7 @@ sequenceDiagram
 ```
 
 - **The bytes go to the [object store](./git-object-storage.mdx) the installation already has.** By default that is the same PostgreSQL, so there is nothing to set up. Text artifacts stay where they are.
-- **The temporary disk is needed.** A slow upload written straight to the default store holds a database connection until it ends. In a test, four slow uploads stopped the server from answering anyone. A server takes 16 uploads at once, so they fill 400 MiB of its disk at most, and it answers one more with 503 and when to try again.
+- **The temporary disk is needed.** A slow upload written straight to the default store holds a database connection until it ends. In a test, four slow uploads stopped the server from answering anyone. A server takes 16 uploads at once, and answers one more with 503 and when to try again. So it needs disk for 16 files of the largest size allowed: 400 MiB by default, and 1.6 GiB when the limit is raised to 100 MiB. The chart's value and the Back-office's setting both say so.
 - **A file that fails midway leaves nothing to see.** Maintenance deletes stored bytes that no artifact names, those of deleted artifacts included. It looks only under the prefix that files are stored at, and only at bytes over a day old, as it does for [Git's](./git-object-storage.mdx#a-push-and-the-sweep). An upload lasts 10 minutes at most, so none is deleted on its way in.
 
 ### How a file is shown
