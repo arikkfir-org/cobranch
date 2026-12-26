@@ -543,7 +543,7 @@ flowchart LR
 - **A repository's Issues tab shows the same views,** with the repository fixed in the filter.
 - **Built in slice 7** ([ENG-656](https://linear.app/arikkfir/issue/ENG-656)). All issues is at `/<org>/issues`, and any other view at `/<org>/issues/views/<view>`. A repository's tab has the same two under `/<org>/<repo>/issues`. It shows no Repository column.
 - **An unsaved change is the address's query:** `filter`, `groupBy`, `sort`, `properties`, `groupLayout` and `emptyGroups`, and `q` for the search. Reset drops them.
-- **Save shows to whoever may change the view:** the owner of a personal view, and for a shared one its owner with `issues.write` or anyone with `issues.manage`. Save as new view asks for a name, and whether the view is personal or shared.
+- **Save shows to whoever may change the view:** the owner of a personal view, and for a shared one its owner with `issues.write` on any repository, or anyone with `issues.manage` at the organization. Save as new view asks for a name, and whether the view is personal or shared.
 - **A saved view's menu** renames it, pins it, makes it personal or shares it, copies its link and deletes it.
 
 [![The views menu open under "View: All issues", with the note that says what a view is: the Console beside the Figma screen, light and dark](./issue-management/views-menu.webp)](./issue-management/views-menu.webp)
@@ -697,13 +697,13 @@ The sidebars, the issues and the branches differ because the local installation 
 
 An issue's properties each show their value after its icon, so a glance down the side column reads them without the words:
 
-| Property   | Its icon                                                            | Empty                                 |
-| ---------- | ------------------------------------------------------------------- | ------------------------------------- |
-| Status     | The status's icon, in its tone's colour                             | Never empty                           |
-| Priority   | The priority's own icon                                             | No priority: `minus`                  |
-| Estimate   | `ruler`, for every size                                             | No estimate: `ruler`                  |
-| Assignee   | The person's or the agent's avatar, 16px                            | Nobody yet: a dashed avatar           |
-| Repository | Its [own icon](./repository-icons.mdx), as the sidebar shows it     | No repository: `folder-git-2`         |
+| Property   | Its icon                                                        | Empty                                        |
+| ---------- | --------------------------------------------------------------- | -------------------------------------------- |
+| Status     | The status's icon, in its tone's colour                         | Never empty                                  |
+| Priority   | The priority's own icon                                         | No priority: `minus`                         |
+| Estimate   | `ruler`, for every size                                         | No estimate: `ruler`                         |
+| Assignee   | The person's or the agent's avatar, 16px                        | Nobody yet: a dashed avatar                  |
+| Repository | Its [own icon](./repository-icons.mdx), as the sidebar shows it | An older issue may have none: `folder-git-2` |
 
 - **An empty value has an icon too,** so the values stay in line.
 - **The menus that pick these values show the same icons,** on the issue's page, in the table's cells and in a filter's values.
@@ -713,13 +713,13 @@ An issue's properties each show their value after its icon, so a glance down the
 
 ## Who may do what
 
-The three permissions stay. They cover the new parts.
+The three permissions stay. They cover the new parts. Each is held at the organization or on a repository, for the issues that belong to it ([who may read an issue](./issue-access.mdx)).
 
-| Permission      | Gains                                                                                               |
-| --------------- | --------------------------------------------------------------------------------------------------- |
-| `issues.read`   | Reads relations and views. Saves, changes and deletes personal views. Pins any view they read       |
-| `issues.write`  | Sets the estimate, adds and removes relations, sets a link's verb. Creates shared views, and changes and deletes its own shared views |
-| `issues.manage` | Changes and deletes anyone's shared view                                                            |
+| Permission      | Gains                                                                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `issues.read`   | Reads relations and views. Saves, changes and deletes personal views. Pins any view they read                                                   |
+| `issues.write`  | Sets the estimate, adds and removes relations, sets a link's verb. On any one repository, creates shared views, and changes and deletes its own |
+| `issues.manage` | At the organization, changes and deletes anyone's shared view                                                                                   |
 
 - **A relation shows only issues the viewer reads.** A reader of one repository's issues sees no relation to an issue elsewhere.
 - **A branch shows only to those who read its repository,** as today. An issue's status can still come from a branch its viewer can't see. The activity log then says a branch moved it, and doesn't say which.
@@ -748,7 +748,7 @@ REST under `/v1/orgs/{org}`, with GraphQL and the MCP server's tools beside it, 
 - **A request can change a view for one read.** `filter`, `groupBy` and `sort` each take the place of that part of the view. `repository` narrows the list to one repository, as its Issues tab does. A request with no view starts from an empty one: every issue, ungrouped and newest first.
 - **`group` lists one group.** It takes the group's value at each level, comma-separated, as each listed issue's `group` says. A value that can't be a group of that property is refused. So a table loads one group at a time, page by page.
 - **GraphQL offers the same views.** `Organization.issues` takes `view`, `filter`, `groupBy`, `sort` and `group`. `Organization.issueGroups`, `issueViews` and `issueView` read the rest. The mutations are `createIssueView`, `updateIssueView`, `deleteIssueView`, `pinIssueView` and `unpinIssueView`.
-- **Slice 6 removed the old list filters.** REST's `status`, `assignee`, `label` and `q` parameters went, and so did GraphQL's old `IssueFilter` fields and its `counts`. REST's `repository` takes only an ID now. The issues about no repository come from the filter condition `repository` `is_not_set`. The groups answer the counts now.
+- **Slice 6 removed the old list filters.** REST's `status`, `assignee`, `label` and `q` parameters went, and so did GraphQL's old `IssueFilter` fields and its `counts`. REST's `repository` takes only an ID now. The older issues that belong to no repository come from the filter condition `repository` `is_not_set`. The groups answer the counts now.
 - **Events and webhooks.** `issue.changed` carries the status and what set it, the kind and the [epic](./epics.mdx#data-and-apis). `issue.branch_linked` carries the verb. `issue.relation_added` and `issue.relation_removed` are new.
 - **The old single link goes.** `…/branches/{branch}/issue` is replaced by `…/branches/{branch}/issues/{number}` in the same release. Cobranch's Claude Code skills change with it.
 - **Old names go when the new ones arrive, in every API.** No release answers both. Slice 1 renamed `state` to `status` in REST, in GraphQL (`Issue.state`, `IssueFilter.states`, the inputs and the enum `IssueState`) and in the arguments of `update_issue` and `list_issues`. In slice 3, GraphQL's `Branch.issue` and `ArchivedBranch.issue` become lists, `linkBranch` gains the verb, and `unlinkBranch` gains the issue it unlinks.

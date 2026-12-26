@@ -5,7 +5,7 @@ description: Start work from a Cobranch issue - read it and its comments, link a
 
 # Working an issue
 
-An issue belongs to an organization and is named by its key and number, such as ACME-42; the tools take the number alone. The `working-in-cobranch` skill has the model and how the tools page and wait.
+An issue belongs to one repository of an organization, and whoever may read issues there may read it. It is named by the organization's key and its number, such as ACME-42; the tools take the number alone. The `working-in-cobranch` skill has the model and how the tools page and wait.
 
 ## Before you start
 
@@ -13,7 +13,7 @@ This skill is written for Cobranch built from a `main` that has commit 08be671; 
 
 ## 1. Read it
 
-1. `get_issue`: its subject line, description, status, priority, estimate, assignee, repository and labels. The repository is where the work most likely goes.
+1. `get_issue`: its subject line, description, status, priority, estimate, assignee, repository and labels. The issue belongs to that repository, where the work most likely goes. Its branches can be in any.
 2. `list_issue_threads`: its comments, which often change what the description asks.
 3. `list_issue_branches`: branches already working on it. Continue one rather than start another.
 
@@ -33,4 +33,11 @@ Then take the branch to its merge with the `ship-a-branch` skill.
 - The branches move the issue by themselves: In review once every branch has a review by someone other than its author, Merged once they merge, and Delivered once their delivery succeeds. Only a branch that fixes the issue takes it to Merged. A branch that is only part of it leaves it In progress, since more work is to come. `list_issue_branches` says each branch's stage. A status you set holds until a branch changes stage or a link changes, and canceled holds for good. When the issue ends without a merge, such as a question answered, close it with `update_issue`, status delivered or canceled, and say why in its chat.
 - When the work can't go on until something else happens, such as an answer or an access, set status blocked with `update_issue` and say in its chat what it waits for. No branch sets it. Set it back to in_progress once the work goes on: a linked branch that changes stage moves the issue by itself.
 - When another issue covers the same work, mark this one a duplicate of it: `add_issue_relation` with kind `duplicates`. That closes it as Duplicate. `update_issue` refuses status duplicate.
-- Work you find along the way that is out of scope becomes an issue of its own, with `create_issue`, rather than a bigger change.
+- Work you find along the way that is out of scope becomes an issue of its own, rather than a bigger change.
+
+## File one
+
+`create_issue` files an issue. It takes `repositoryID`, the `id` that `get_repository` answers: every issue belongs to a repository. Pick the one the work is about, among those where you hold `issues.write`. Everyone who may read that repository's issues reads this one, and in a public repository that is anyone, so say nothing there that shouldn't be public.
+
+- **Assign it** only to someone who may read it. Cobranch refuses anyone else, with 400 `assignee.unreadable`.
+- **Move it** with `update_issue` and another `repositoryID`, which takes `issues.write` in both. It keeps its number, and the new repository's readers read it from then on. Ask your person before you move one to a public repository.
