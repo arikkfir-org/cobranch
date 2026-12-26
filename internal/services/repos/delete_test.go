@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/repos"
 )
@@ -47,6 +49,52 @@ func TestDelete(t *testing.T) {
 			return got(f.service.Delete(ctx, f.olivia, f.website.ID))
 		}, wantErr: repos.ErrTerraformEnvironments},
 	})
+}
+
+// issueDeletion is a repos.Issues that keeps whose issues it was asked to delete, and by whom, and answers err.
+type issueDeletion struct {
+	orgID, repoID, viewerID uuid.UUID
+	err                     error
+}
+
+func (d *issueDeletion) DeleteOfRepository(_ context.Context, v repos.Viewer, orgID, repoID uuid.UUID) error {
+	d.orgID, d.repoID, d.viewerID = orgID, repoID, v.ID
+	return d.err
+}
+
+// TestDeleteWithIssues checks that deleting a repository deletes its issues for the same viewer, that it fails when they
+// can't be deleted, and that it asks for none when the viewer may not delete the repository.
+func TestDeleteWithIssues(t *testing.T) {
+	t.Parallel()
+	errLocked := errors.New("locked")
+	for _, tc := range []struct {
+		name      string
+		viewer    func(f *fixture) repos.Viewer
+		issuesErr error
+		want      error
+		asked     bool
+	}{
+		{"with its issues", func(f *fixture) repos.Viewer { return f.olivia }, nil, nil, true},
+		{"its issues fail to go", func(f *fixture) repos.Viewer { return f.olivia }, errLocked, errLocked, true},
+		{"a Developer lacks repo.manage", func(f *fixture) repos.Viewer { return f.max }, nil, auth.ErrForbidden, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			deletion := &issueDeletion{err: tc.issuesErr}
+			f.service.WithIssues(deletion)
+			if err := f.service.Delete(t.Context(), tc.viewer(f), f.website.ID); !errors.Is(err, tc.want) {
+				t.Fatalf("Delete() = %v, want %v", err, tc.want)
+			}
+			want := issueDeletion{err: tc.issuesErr}
+			if tc.asked {
+				want.orgID, want.repoID, want.viewerID = f.acme.ID, f.website.ID, tc.viewer(f).ID
+			}
+			if *deletion != want {
+				t.Errorf("asked to delete the issues of %+v, want %+v", *deletion, want)
+			}
+		})
+	}
 }
 
 func TestPurge(t *testing.T) {

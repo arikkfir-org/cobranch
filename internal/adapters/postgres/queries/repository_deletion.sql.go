@@ -87,6 +87,61 @@ func (q *Queries) LockLiveRepository(ctx context.Context, repoID uuid.UUID, orgI
 	return id, err
 }
 
+const lockRepositoryIssueBranches = `-- name: LockRepositoryIssueBranches :exec
+SELECT b.id FROM branches b
+WHERE b.archived_at IS NULL
+  AND b.id IN (SELECT l.branch_id FROM branch_issues l JOIN issues i ON i.id = l.issue_id WHERE i.repo_id = $1::uuid AND NOT l.unlinked)
+ORDER BY b.id
+FOR UPDATE
+`
+
+// LockRepositoryIssueBranches locks the live branches linked to the issues of a repository, by ID, as every link change
+// locks branches.
+func (q *Queries) LockRepositoryIssueBranches(ctx context.Context, repoID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockRepositoryIssueBranches, repoID)
+	return err
+}
+
+const lockRepositoryIssues = `-- name: LockRepositoryIssues :many
+SELECT i.number, (i.repo_id = $1::uuid)::boolean AS of_repository FROM issues i
+WHERE i.id IN (
+    SELECT o.id FROM issues o WHERE o.repo_id = $1::uuid
+    UNION SELECT o.epic_id FROM issues o WHERE o.repo_id = $1::uuid
+    UNION SELECT c.id FROM issues c JOIN issues o ON o.id = c.epic_id WHERE o.repo_id = $1::uuid
+    UNION SELECT r.to_issue_id FROM issue_relations r JOIN issues o ON o.id = r.from_issue_id WHERE o.repo_id = $1::uuid
+    UNION SELECT r.from_issue_id FROM issue_relations r JOIN issues o ON o.id = r.to_issue_id WHERE o.repo_id = $1::uuid)
+ORDER BY i.kind = 'epic', i.id
+FOR UPDATE
+`
+
+type LockRepositoryIssuesRow struct {
+	Number       int32
+	OfRepository bool
+}
+
+// LockRepositoryIssues locks the issues of a repository, and those of other repositories that their deletion changes:
+// the ones they relate to, the ones in their epics and the epics they are in. It locks them in LockIssues' order, and
+// answers each one's number and whether it is the repository's.
+func (q *Queries) LockRepositoryIssues(ctx context.Context, repoID uuid.UUID) ([]LockRepositoryIssuesRow, error) {
+	rows, err := q.db.Query(ctx, lockRepositoryIssues, repoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockRepositoryIssuesRow
+	for rows.Next() {
+		var i LockRepositoryIssuesRow
+		if err := rows.Scan(&i.Number, &i.OfRepository); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markRepositoryDeleting = `-- name: MarkRepositoryDeleting :exec
 UPDATE repositories SET deleting_at = $1::timestamptz, deleted_by = $2::uuid WHERE id = $3
 `

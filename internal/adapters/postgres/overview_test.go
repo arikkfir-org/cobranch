@@ -51,8 +51,8 @@ func seedOverview(t *testing.T, f *agentFixture) {
 		exec(ctx, t, f.pool, "UPDATE branches SET status = $1 WHERE repo_id = $2 AND name = $3 AND archived_at IS NULL", status, f.website.ID, name)
 	}
 	exec(ctx, t, f.pool, `INSERT INTO issues (id, org_id, number, title, status, created_at, updated_at, closed_at, repo_id)
-		VALUES ($1, $2, 1, 'Opened', 'todo', $3, $3, NULL, $6), ($4, $2, 2, 'Closed', 'delivered', $5, $5, $5, NULL)`,
-		uuid.New(), f.acme.ID, at(8), uuid.New(), at(-48), f.website.ID)
+		VALUES ($1, $2, 1, 'Opened', 'todo', $3, $3, NULL, $6), ($4, $2, 2, 'Closed', 'delivered', $5, $5, $5, $7)`,
+		uuid.New(), f.acme.ID, at(8), uuid.New(), at(-48), f.website.ID, f.secret.ID)
 }
 
 // dayLine says what d is as "date: tasks, spent, minutes, jobs".

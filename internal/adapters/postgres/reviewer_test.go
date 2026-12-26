@@ -169,6 +169,14 @@ func insertOrganizationWithAgents(ctx context.Context, t *testing.T, pool *pgxpo
 	return org
 }
 
+// insertRepository inserts repository website of org, and answers its ID.
+func insertRepository(ctx context.Context, t *testing.T, pool *pgxpool.Pool, org uuid.UUID) uuid.UUID {
+	t.Helper()
+	repo := uuid.New()
+	exec(ctx, t, pool, "INSERT INTO repositories (id, org_id, slug, name) VALUES ($1, $2, 'website', 'website')", repo, org)
+	return repo
+}
+
 // TestAgentStoreAssignReview checks that a task carries the commit it works at, and that a review task names a branch
 // and its head, or isn't recorded.
 func TestAgentStoreAssignReview(t *testing.T) {

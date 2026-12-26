@@ -174,10 +174,10 @@ func pageChanges() []settingsChange {
 			return []uuid.UUID{f.acme.ID, f.website.ID}
 		}},
 		{name: "an issue created", change: func(ctx context.Context, t *testing.T, f *settingsFixture) []uuid.UUID {
-			_, err := NewIssueStore(f.pool).Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: "Safari", Status: issues.StatusTodo,
+			_, err := NewIssueStore(f.pool).Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Repository: &issues.Repository{ID: f.website.ID}, Kind: issues.KindIssue, Title: "Safari", Status: issues.StatusTodo,
 				CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now, Version: 1})
 			must(t, err)
-			return []uuid.UUID{f.acme.ID}
+			return []uuid.UUID{f.acme.ID, f.website.ID}
 		}},
 	}
 }
@@ -228,7 +228,7 @@ func TestBranchIssuesNotify(t *testing.T) {
 	_, err := f.pool.Exec(context.Background(), `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at)
 		VALUES ($1, $2, $3, 'fix', $4, now(), now())`, branch, f.acme.ID, f.website.ID, strings.Repeat("a", 40))
 	must(t, err)
-	_, err = f.pool.Exec(context.Background(), "INSERT INTO issues (id, org_id, number, title) VALUES ($1, $2, 1, 'Fix it')", issue, f.acme.ID)
+	_, err = f.pool.Exec(context.Background(), "INSERT INTO issues (id, org_id, repo_id, number, title) VALUES ($1, $2, $3, 1, 'Fix it')", issue, f.acme.ID, f.website.ID)
 	must(t, err)
 	// The steps share the branch: the link the first makes, the second removes.
 	for _, step := range []struct {

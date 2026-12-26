@@ -175,8 +175,7 @@ type Issue struct {
 	// doesn't read the repository the task works in.
 	Task *Task
 	// Repository is the repository it belongs to, whose permissions say who reads and changes it; nil for a viewer who
-	// doesn't read it, and for an issue from before each had one, which only who holds issues.read at the organization
-	// reads.
+	// doesn't read it.
 	Repository *Repository
 	// Branches are the branches linked to it, in the repositories the viewer reads: the live ones first, and of each kind
 	// the one linked last first.
@@ -211,7 +210,7 @@ type Issue struct {
 // Blocker is an open issue that blocks another.
 type Blocker struct {
 	Number int
-	// RepositoryID is the repository it is about; uuid.Nil for none.
+	// RepositoryID is the repository it is about.
 	RepositoryID uuid.UUID
 }
 
@@ -296,7 +295,7 @@ type Event struct {
 	// made, and what happened to it; nil otherwise.
 	Cause *EventCause
 	// IssueRepositoryIDs are the repositories that the epics and the issue which Changes and Cause name are about now, by
-	// their IDs: uuid.Nil for none. An issue deleted since isn't there.
+	// their IDs. An issue deleted since isn't there.
 	IssueRepositoryIDs map[uuid.UUID]uuid.UUID
 	// Branch is the branch a link or an unlink names; nil for the other kinds.
 	Branch *EventBranch

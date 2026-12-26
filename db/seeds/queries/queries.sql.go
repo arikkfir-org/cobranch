@@ -220,7 +220,7 @@ type InsertSeedIssueParams struct {
 	Priority    int16
 	Estimate    sql.NullString
 	AssigneeID  uuid.NullUUID
-	RepoID      uuid.NullUUID
+	RepoID      uuid.UUID
 	CreatedBy   uuid.NullUUID
 }
 

@@ -5,7 +5,7 @@ description: Every issue belongs to one repository, and who may read or change i
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Agreed 2026-12-26" variant="success" />. [Step 1](#rollout) is built · Changes [issues](./issues.mdx#who-may-do-what), [epics](./epics.mdx), the [scopes and permissions](./principals-and-permissions.mdx#scopes-and-grants) and what [deleting a repository](./git-hosting.mdx) does to its issues · Builds on [public access](./public-access.mdx) · [KFIRS-734](https://cobranch.app/kfirs/issues/KFIRS-734)
+<Badge text="Agreed 2026-12-26" variant="success" />. [Steps 1 to 3](#rollout) are built · Changes [issues](./issues.mdx#who-may-do-what), [epics](./epics.mdx), the [scopes and permissions](./principals-and-permissions.mdx#scopes-and-grants) and what [deleting a repository](./git-hosting.mdx) does to its issues · Builds on [public access](./public-access.mdx) · [KFIRS-734](https://cobranch.app/kfirs/issues/KFIRS-734)
 
 Every member of an organization used to read all of its issues. That included issues about repositories they can't open. An issue could also name no repository at all, and then no rule could say who should read it.
 
@@ -123,9 +123,9 @@ flowchart LR
 ```
 
 - **Step 1 is built.** Its migration changes the built-in roles, so it reaches everyone at once: a Member with no role on a repository reads none of its issues from then on. Rolling it back gives the roles their old permissions again.
-- **Between steps 1 and 3** an issue with no repository is read only by those who hold `issues.read` at the organization. Of the built-in roles, that is the Owner.
+- **Between steps 1 and 3** an issue with no repository was read only by those who hold `issues.read` at the organization. Of the built-in roles, that is the Owner.
 - **Step 2 is each installation's own work.** Nothing can guess where an old issue belongs. On cobranch.app the owner checks the list first, because an issue that lands in a public repository is public at once.
-- **Step 3 stops** when an issue still has no repository, and says how many.
+- **Step 3 is built,** as migration `00184`. An upgrade stops there while an issue or an epic still has no repository, says how many, and changes nothing: go back to the release you came from, give each one a repository, and upgrade again. From then on the database refuses an issue without a repository, and deleting a repository deletes its issues in the same transaction. Rolling the migration back brings no deleted issue back.
 
 ## Checked, and not checked
 

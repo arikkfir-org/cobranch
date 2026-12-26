@@ -15,7 +15,7 @@ import (
 
 // publicFixture is the fixture with Acme public and its website a public repository, where public access is
 // allowed, and Rae a Guest who triages website's issues through a repository role of Acme's. Issue 1 is website's,
-// 2 secret's and 3 without a repository; website's branch "fix" works on 1 and its branch "leak" on 2.
+// 2 and 3 secret's; website's branch "fix" works on 1 and its branch "leak" on 2.
 func publicFixture(t *testing.T) (*fixture, issues.Viewer) {
 	t.Helper()
 	f := newFixture(t)
@@ -29,10 +29,10 @@ func publicFixture(t *testing.T) (*fixture, issues.Viewer) {
 	f.orgs.RepositoryRoles = append(f.orgs.RepositoryRoles, triager)
 	f.orgs.Grant(rae.ID, triager.ID, auth.ScopeRepository, f.website.ID)
 	ctx := context.Background()
-	for _, in := range []issues.Input{{Title: "Website's", RepositoryID: f.website.ID}, {Title: "Secret's", RepositoryID: f.secret.ID}, {Title: "Nobody's"}} {
+	for _, in := range []issues.Input{{Title: "Website's", RepositoryID: f.website.ID}, {Title: "Secret's", RepositoryID: f.secret.ID},
+		{Title: "Secret's too", RepositoryID: f.secret.ID}} {
 		f.create(t, f.olivia, in)
 	}
-	f.displace(3)
 	for branch, number := range map[string]int{"fix": 1, "leak": 2} {
 		f.store.AddBranch(f.website.ID, branch)
 		if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.website.ID, branch, number, ""); err != nil {
@@ -114,10 +114,9 @@ func TestReadingAPublicRepositorysIssue(t *testing.T) {
 	}{
 		{"someone from elsewhere reads the public repository's", f.nia, 1, nil},
 		{"but not another repository's", f.nia, 2, issues.ErrNotFound},
-		{"nor one attached to none", f.nia, 3, issues.ErrNotFound},
 		{"a triager reads the repository's", rae, 1, nil},
-		{"but not one attached to none", rae, 3, issues.ErrNotFound},
-		{"a triager of every issue reads it", f.tom, 3, nil},
+		{"but not another repository's", rae, 2, issues.ErrNotFound},
+		{"a triager of every issue reads it", f.tom, 2, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			issue, err := f.service.Get(ctx, tc.viewer, f.acme.ID, tc.number)

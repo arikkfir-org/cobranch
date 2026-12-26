@@ -150,7 +150,7 @@ func TestAgentStoreTaskByIDWhere(t *testing.T) {
 	t.Parallel()
 	f := newAgentFixture(t)
 	ctx := context.Background()
-	issue, err := NewIssueStore(f.pool).Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: "Safari", Status: issues.StatusTodo,
+	issue, err := NewIssueStore(f.pool).Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Repository: &issues.Repository{ID: f.website.ID}, Kind: issues.KindIssue, Title: "Safari", Status: issues.StatusTodo,
 		CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now, Version: 1})
 	if err != nil {
 		t.Fatal(err)

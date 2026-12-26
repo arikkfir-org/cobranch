@@ -34,7 +34,7 @@ func newEpicFixture(t *testing.T) *epicFixture {
 
 func (f *linkFixture) createEpic(t *testing.T, title string) issues.Issue {
 	t.Helper()
-	epic, err := f.is.Create(context.Background(), f.olivia, issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Kind: issues.KindEpic,
+	epic, err := f.is.Create(context.Background(), f.olivia, issues.Issue{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, Repository: &issues.Repository{ID: f.website.ID}, Kind: issues.KindEpic,
 		Title: title, Status: issues.StatusBacklog, CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
 	if err != nil {
 		t.Fatal(err)
@@ -235,7 +235,7 @@ func TestEpicSeesConcurrentIssues(t *testing.T) {
 		}
 	}
 	overlap(into(third, other), into(fourth, other))
-	if epic := f.issue(t, other.ID); epic.Status != issues.StatusTodo || fmt.Sprint(epic.Tallies) != fmt.Sprint([]issues.Tally{{Progress: issues.Progress{IssueCount: 2}}}) {
+	if epic := f.issue(t, other.ID); epic.Status != issues.StatusTodo || fmt.Sprint(epic.Tallies) != fmt.Sprint([]issues.Tally{{RepositoryID: f.website.ID, Progress: issues.Progress{IssueCount: 2}}}) {
 		t.Errorf("the epic of both new issues = %s with %+v, want todo with 2 issues", epic.Status, epic.Tallies)
 	}
 }
@@ -397,7 +397,8 @@ func TestIssuesJoinOnlyEpics(t *testing.T) {
 	var globex, elsewhere uuid.UUID
 	globex, elsewhere = uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	exec(ctx, t, f.pool, "INSERT INTO organizations (id, slug, name, membership_role_id) VALUES ($1, 'globex', 'Globex', $2)", globex, auth.RoleMember)
-	exec(ctx, t, f.pool, "INSERT INTO issues (id, org_id, number, kind, title) VALUES ($1, $2, 1, 'epic', 'Theirs')", elsewhere, globex)
+	exec(ctx, t, f.pool, "INSERT INTO issues (id, org_id, repo_id, number, kind, title) VALUES ($1, $2, $3, 1, 'epic', 'Theirs')", elsewhere, globex,
+		insertRepository(ctx, t, f.pool, globex))
 	for _, tt := range []struct {
 		name string
 		id   uuid.UUID
@@ -564,7 +565,7 @@ func TestWebhooksNameEpics(t *testing.T) {
 	t.Parallel()
 	f := listedEpics(t)
 	ctx := context.Background()
-	exec(ctx, t, f.pool, "UPDATE issues SET repo_id = NULL WHERE number = 5")
+	exec(ctx, t, f.pool, "UPDATE issues SET repo_id = $1 WHERE number = 5", f.secret.ID)
 	exec(ctx, t, f.pool, "UPDATE issues SET epic_id = (SELECT id FROM issues WHERE number = 2) WHERE number = 5")
 	for number, want := range map[int]struct{ kind, epic string }{1: {"epic", ""}, 3: {"issue", "ACME-1"}, 4: {"issue", ""}, 5: {"issue", "ACME-2"}} {
 		var raw []byte

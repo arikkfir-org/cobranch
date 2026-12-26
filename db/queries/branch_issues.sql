@@ -19,7 +19,7 @@ FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
-    LEFT JOIN repositories r ON r.id = i.repo_id
+    JOIN repositories r ON r.id = i.repo_id
     LEFT JOIN issues e ON e.id = i.epic_id
 WHERE i.id = $1;
 

@@ -20,7 +20,7 @@ import (
 func (f *issueChatFixture) imported(number int) (issues.Issue, []issues.ImportedComment) {
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	commented, closed := created.AddDate(0, 0, 1), created.AddDate(0, 0, 2)
-	issue := issues.Issue{ID: v7(), OrgID: f.acme.ID, Kind: issues.KindIssue, Number: number, Title: "Show pushes", Status: issues.StatusDelivered,
+	issue := issues.Issue{ID: v7(), OrgID: f.acme.ID, Repository: &issues.Repository{ID: f.website.ID}, Kind: issues.KindIssue, Number: number, Title: "Show pushes", Status: issues.StatusDelivered,
 		CreatedBy: &issues.Principal{ID: f.max}, CreatedAt: created, UpdatedAt: closed, ClosedAt: &closed, Version: 1}
 	return issue, []issues.ImportedComment{{ThreadID: v7(),
 		ImportedMessage: issues.ImportedMessage{ID: v7(), AuthorID: f.max, CreatedAt: commented, Body: "Seen in Safari"},
@@ -122,7 +122,7 @@ func TestIssueStoreImportNumbers(t *testing.T) {
 		if _, err := f.is.Import(ctx, f.olivia, issue, comments); !errors.Is(err, tt.want) {
 			t.Fatalf("Import(%d) = %v, want %v", tt.number, err, tt.want)
 		}
-		next, err := f.is.Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Kind: issues.KindIssue, Title: "Next", Status: issues.StatusTodo,
+		next, err := f.is.Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Repository: &issues.Repository{ID: f.website.ID}, Kind: issues.KindIssue, Title: "Next", Status: issues.StatusTodo,
 			CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
 		if err != nil || next.Number != tt.wantNext {
 			t.Errorf("the issue created after Import(%d) = number %d, %v; want %d", tt.number, next.Number, err, tt.wantNext)
@@ -163,7 +163,7 @@ func TestIssueImportMigrationDown(t *testing.T) {
 	org := insertOrganizationWithAgents(ctx, t, pool, nil)
 	issue, actor := v7(), v7()
 	exec(ctx, t, pool, "INSERT INTO principals (id, kind, display_name) VALUES ($1, 'user', 'Olivia')", actor)
-	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, number, title, status) VALUES ($1, $2, 42, 'Imported', 'todo')", issue, org)
+	exec(ctx, t, pool, "INSERT INTO issues (id, org_id, repo_id, number, title, status) VALUES ($1, $2, $3, 42, 'Imported', 'todo')", issue, org, insertRepository(ctx, t, pool, org))
 	exec(ctx, t, pool, "INSERT INTO events (actor_id, org_id, kind, subject_id, details) VALUES ($1, $2, 'issue.imported', $3, '{}')", actor, org, issue)
 	if _, err := newSchema(t, pool, migrations.FS, migrations.Go...).provider.DownTo(ctx, 172); err != nil {
 		t.Fatalf("rolling 00173 back = %v", err)

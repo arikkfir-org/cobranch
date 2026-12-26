@@ -65,7 +65,7 @@ type InsertIssueParams struct {
 	Priority    int16
 	Estimate    *string
 	AssigneeID  *uuid.UUID
-	RepoID      *uuid.UUID
+	RepoID      uuid.UUID
 	CreatedBy   *uuid.UUID
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
@@ -142,7 +142,7 @@ FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
-    LEFT JOIN repositories r ON r.id = i.repo_id
+    JOIN repositories r ON r.id = i.repo_id
     LEFT JOIN issues e ON e.id = i.epic_id
 WHERE i.org_id = $1 AND i.number = $2
 `
@@ -156,8 +156,8 @@ type IssueByNumberRow struct {
 	AssigneeKind     *string
 	CreatorName      *string
 	CreatorUsername  *string
-	RepoSlug         *string
-	RepoName         *string
+	RepoSlug         string
+	RepoName         string
 	Labels           []byte
 	Branches         []byte
 	Blockers         []byte
@@ -170,9 +170,9 @@ type IssueByNumberRow struct {
 
 // IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
 // is assigned to, who created it and the repository it is about, and its labels by name and the branches linked to it,
-// each with its stage, the live ones first and the one linked last before the others. It lists the open issues that block it, each with the repository it is about, null for none.
+// each with its stage, the live ones first and the one linked last before the others. It lists the open issues that block it, each with the repository it is about.
 // It names the epic the issue is in. For an epic, it tallies the issues in it that aren't Canceled or Duplicate, by the
-// repository they are about, null for none: how many they are, and how many of them are Delivered.
+// repository they are about: how many they are, and how many of them are Delivered.
 func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int32) (IssueByNumberRow, error) {
 	row := q.db.QueryRow(ctx, issueByNumber, orgID, number)
 	var i IssueByNumberRow
@@ -494,7 +494,7 @@ FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
     LEFT JOIN principals c ON c.id = i.created_by
-    LEFT JOIN repositories r ON r.id = i.repo_id
+    JOIN repositories r ON r.id = i.repo_id
     LEFT JOIN issues e ON e.id = i.epic_id
     LEFT JOIN epic_orders eo ON $1::boolean AND eo.epic_id = i.epic_id
     CROSS JOIN LATERAL issue_groups(i, $2::text, $3::uuid[], $4::uuid[]) AS g1 (value, rank)
@@ -551,8 +551,8 @@ type ListIssuesRow struct {
 	AssigneeKind     *string
 	CreatorName      *string
 	CreatorUsername  *string
-	RepoSlug         *string
-	RepoName         *string
+	RepoSlug         string
+	RepoName         string
 	Labels           []byte
 	Branches         []byte
 	Blockers         []byte
@@ -700,7 +700,7 @@ type UpdateIssueParams struct {
 	Priority     int16
 	Estimate     *string
 	AssigneeID   *uuid.UUID
-	RepoID       *uuid.UUID
+	RepoID       uuid.UUID
 	EpicID       *uuid.UUID
 	ClosedAt     *time.Time
 	ID           uuid.UUID

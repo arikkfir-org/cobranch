@@ -2,6 +2,7 @@ package issues
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -87,7 +88,7 @@ func (s *Service) apply(ctx context.Context, v Viewer, cur Issue, p Patch, r rea
 	if next, changes, err = s.move(ctx, v, cur, next, changes, p.RepositoryID); err != nil {
 		return Issue{}, nil, err
 	}
-	if idOf(next.Assignee) != idOf(cur.Assignee) || repositoryIDOf(next) != repositoryIDOf(cur) {
+	if idOf(next.Assignee) != idOf(cur.Assignee) || next.Repository.ID != cur.Repository.ID {
 		return next, changes, s.checkAssigneeReads(ctx, next)
 	}
 	return next, changes, nil
@@ -158,8 +159,7 @@ func (s *Service) reassign(ctx context.Context, cur, next Issue, changes []Chang
 
 // move is next in the repository id names, where v holds issues.write, and its change; next as it is for nil.
 func (s *Service) move(ctx context.Context, v Viewer, cur, next Issue, changes []Change, id *uuid.UUID) (Issue, []Change, error) {
-	from := repositoryIDOf(cur)
-	if id == nil || *id == from {
+	if id == nil || *id == cur.Repository.ID {
 		return next, changes, nil
 	}
 	repo, err := s.repository(ctx, v, cur.OrgID, *id, PermWrite)
@@ -167,19 +167,7 @@ func (s *Service) move(ctx context.Context, v Viewer, cur, next Issue, changes [
 		return Issue{}, nil, err
 	}
 	next.Repository = repo
-	c := Change{Field: "repository", FromID: from, ToID: *id, To: repo.Slug}
-	if cur.Repository != nil {
-		c.From = cur.Repository.Slug
-	}
-	return next, append(changes, c), nil
-}
-
-// repositoryIDOf is the ID of the repository issue belongs to; uuid.Nil for none.
-func repositoryIDOf(issue Issue) uuid.UUID {
-	if issue.Repository == nil {
-		return uuid.Nil
-	}
-	return issue.Repository.ID
+	return next, append(changes, Change{Field: "repository", FromID: cur.Repository.ID, From: cur.Repository.Slug, ToID: *id, To: repo.Slug}), nil
 }
 
 // changed appends field's change from from to to, unless they are the same.
@@ -227,7 +215,12 @@ func (s *Service) Delete(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	if Stale(version, issue.Version) {
 		return ErrChanged
 	}
-	_, err = s.save(ctx, v, issue, Issue{}, func(ctx context.Context) (Issue, error) {
+	return recordFailure(span, "deleting the issue", s.remove(ctx, v, issue))
+}
+
+// remove deletes issue for v in one transaction, as Delete says.
+func (s *Service) remove(ctx context.Context, v Viewer, issue Issue) error {
+	_, err := s.save(ctx, v, issue, Issue{}, func(ctx context.Context) (Issue, error) {
 		return Issue{}, s.store.Transact(ctx, v.ID, func(ctx context.Context) error {
 			if err := s.unrelateAll(ctx, v, issue); err != nil {
 				return err
@@ -235,7 +228,29 @@ func (s *Service) Delete(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 			return s.store.Delete(ctx, v.ID, issue, issue.Version)
 		})
 	})
-	return recordFailure(span, "deleting the issue", err)
+	return err
+}
+
+// DeleteOfRepository deletes every issue and epic of one of the organization's repositories for v, each as Delete does.
+// It runs in the transaction of ctx, in which v, whom the caller checked, deletes the repository (repos.Issues).
+func (s *Service) DeleteOfRepository(ctx context.Context, v Viewer, orgID, repoID uuid.UUID) error {
+	ctx, span := tracer.Start(ctx, "issues.Service.DeleteOfRepository")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.String("cobranch.repository.id", repoID.String()))
+	numbers, err := s.store.LockRepositoryIssues(ctx, orgID, repoID)
+	if err != nil {
+		return recordFailure(span, "deleting the repository's issues", err)
+	}
+	for _, number := range numbers {
+		issue, err := s.store.Get(ctx, orgID, number) // as the deletions before it left it
+		if err != nil {
+			return recordFailure(span, "deleting the repository's issues", fmt.Errorf("finding issue %d: %w", number, err))
+		}
+		if err := s.remove(ctx, v, issue); err != nil {
+			return recordFailure(span, "deleting the repository's issues", fmt.Errorf("deleting issue %d: %w", number, err))
+		}
+	}
+	return nil
 }
 
 // Activity lists what happened to one of the organization's issues, oldest first; it takes issues.read. A change of
