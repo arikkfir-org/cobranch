@@ -14,8 +14,8 @@ flowchart LR
   who["A person or an agent<br/>adds shot.png to ACME-3"] --> ask{"Who may open it?"}
   ask -->|"Everyone who can<br/>read ACME-3"| open["Open<br/>the picture shows in the issue"]
   ask -->|"Only me, until<br/>I share it"| closed["Closed<br/>readers see its name and a lock"]
-  closed -.->|"its owner opens it later"| open
-  open -.->|"its owner closes it,<br/>or it leaves the issue"| closed
+  closed -.->|"whoever manages it<br/>opens it later"| open
+  open -.->|"whoever manages it closes it,<br/>or it leaves the issue"| closed
 ```
 
 [![An issue with a picture in its description and a Files card. Two files are open to everyone who reads the issue, and the third keeps its own access](./issue-files/issue.webp)](./issue-files/issue.webp)
@@ -75,7 +75,11 @@ flowchart LR
 
 Public access decided that [sharing with a team never becomes sharing with the world](./public-access.mdx#decisions) (D7). That is why an artifact has a public audience of its own. Choice 3 departs from it for open files on issues alone, because a file someone adds to a public issue is part of what the issue says, as its text is. A visitor sees nothing of a file they can't open, not even its name.
 
-The risk is a private repository that turns public later, or an issue that moves to a public one. The open files turn public with the issue's text. For the first, the [publication check](./publication-check.mdx) changes in slice 1. It scans the names and the text of open files as it does an issue's. It also names the pictures and other files it can't scan, for a person to look at, where today it only counts what it skips.
+The risk is a private repository that turns public later, or an issue that moves to a public one. The open files turn public with the issue's text.
+
+Moving an issue scans nothing, as for its text today. The Console says before the move how many open files it makes public.
+
+Making a repository public runs the [publication check](./publication-check.mdx), which changes in slice 1. It scans the names and the text of open files as it does an issue's. It also names the pictures and other files it can't scan, for a person to look at, where today it only counts what it skips.
 
 ## How a file travels
 
@@ -226,7 +230,7 @@ flowchart LR
   c --> d["4. Move our two pictures"]
 ```
 
-The first slice also widens what the [database lets visitors read](./public-access.mdx#three-layers), for open files and their links to issues. Today it shows a visitor only the artifacts that are public themselves. That slice corrects the designs it changes too: [artifacts](./artifacts.mdx), with its kinds and where a body is kept, [issues](./issues.mdx), [public access](./public-access.mdx) with what visitors read, and the [publication check](./publication-check.mdx).
+The first slice also widens what the [database lets visitors read](./public-access.mdx#three-layers), for open files and their links to issues. Today it shows a visitor only the artifacts that are public themselves. That slice corrects the designs it changes too: [artifacts](./artifacts.mdx), with its kinds and where a body is kept, [issues](./issues.mdx), [public access](./public-access.mdx) with what visitors read, [quotas](./quotas.mdx) with the two limits, and the [publication check](./publication-check.mdx).
 
 The fourth is housekeeping on our own installation. Two issues there show a PNG wrapped by hand in an SVG artifact. Both PNGs were taken out whole, so they can be added as files without loss. The old artifacts are deleted once their owner agrees.
 
