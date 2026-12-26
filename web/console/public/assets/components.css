@@ -260,6 +260,11 @@ a.tag:hover { text-decoration: underline; }
 .checkbox > input:disabled, .radio > input:disabled { background: var(--color-bg-sunken); }
 .checkbox > input:disabled:checked, .radio > input:disabled:checked { background: var(--color-fg-disabled); }
 
+/* Option: a Radio over a line on what it means, in Body/Small muted under its label; .options is a group of them. */
+.options { display: grid; gap: var(--space-12); }
+.option { display: grid; gap: var(--space-2); }
+.option > .option-helper { padding-left: var(--space-24); color: var(--color-fg-muted); font: var(--text-body-small); }
+
 /* Tab: one view of an object, in a .tab-bar over a bottom border; the selected tab is ink with a 2px underline, and a
    count says how many wait behind it. The bar scrolls sideways when its tabs don't fit, and never up or down: the
    underline reaches a pixel below it, which would let the bar take the wheel from the page under the pointer. */
@@ -541,6 +546,21 @@ a.card-row-title:hover { text-decoration: underline; }
 .card-row-picks { display: grid; gap: var(--space-8); flex: 1; min-width: 0; }
 /* Meta=Wrapped: the meta wraps over as many lines as it takes instead of truncating, for a row that explains a setting. */
 .card-row-wrapped .card-row-meta { white-space: normal; }
+/* Pattern/File row: a file on an issue, in a card of them: Lead=Picture shows it, cropped to a 48 by 32px box, and
+   Lead=Icon its kind's icon in the same box; then its name in Code/Medium over its meta, and at the end the Tag that says
+   who may open it (Access=Open, Closed), a Small Ghost action and More, on a line of their own in a narrow card. */
+.file-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); min-width: 0; padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--color-border-subtle); }
+.file-row:last-child { border-bottom: 0; }
+.file-row:hover { background: var(--color-bg-hover); }
+.file-row-lead { display: grid; flex: none; place-items: center; width: var(--space-48); height: var(--space-32); color: var(--color-fg-muted); }
+.file-row-lead > img { width: 100%; height: 100%; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-sm); object-fit: cover; }
+.file-row-text { display: flex; flex: 1 1 200px; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.file-row-name, .file-row-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-row-name { color: var(--color-fg-default); font: var(--text-code-medium); text-decoration: none; }
+a.file-row-name:hover { text-decoration: underline; }
+.file-row-meta { color: var(--color-fg-muted); font: var(--text-body-small); }
+.file-row-actions { display: flex; flex: none; align-items: center; gap: var(--space-8); margin-left: auto; }
+
 /* Card/Footer: a form's or an editor's actions under its card, on the sunken background, on the right with the primary
    last. */
 .card-footer {

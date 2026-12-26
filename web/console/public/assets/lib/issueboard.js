@@ -154,7 +154,7 @@ function drop(t, { leaf, issue }, { leaf: to, move, place }) {
   const { patch } = move;
   const save = () => { if (patch.status === "duplicate") markDuplicate(t, issue, patch); else moveCard(t, issue, leaf, to, move, place); };
   if (!patch.repositoryID) return save();
-  moveDialog({ issue, repository: t.choices.repositories.find((r) => r.id === patch.repositoryID), move: save });
+  moveDialog({ org: t.org, issue, repository: t.choices.repositories.find((r) => r.id === patch.repositoryID), move: save });
 }
 
 // markDuplicate asks which issue a card dropped on Duplicate duplicates, then gives its issue what else patch changes:

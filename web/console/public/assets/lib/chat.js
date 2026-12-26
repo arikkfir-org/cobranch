@@ -8,6 +8,7 @@ import { h } from "./dom.js";
 import { ago, commitLink, separated, shortSHA, whenExactly } from "./format.js";
 import { banner } from "./forms.js";
 import { avatar, icon, machineAvatar } from "./icons.js";
+import { takeFiles } from "./issuefiles.js";
 import { renderedFrame } from "./markdown.js";
 import { popover } from "./menu.js";
 import { mentionMenu } from "./mentionmenu.js";
@@ -115,11 +116,12 @@ export const archivedSubject = (org, repo, path, at, b, can) => ({
 });
 
 // issueSubject is an issue's conversation, its comments: shared with everyone who may see the issue, agents
-// included, to which a viewer with issues.write on it posts, and which one with issues.manage moderates.
+// included, to which a viewer with issues.write on it posts, and which one with issues.manage moderates. A file pasted
+// or dropped into the text of a comment goes on the issue (takeFiles).
 export const issueSubject = (org, number, identifier, can) => ({
   key: "issue:" + org.slug + "/" + number, title: identifier, code: true, scope: "Shared with everyone who can see the issue",
   chat: "/orgs/" + org.slug + "/issues/" + number + "/chat", post: can("issues.write"), moderate: can("issues.manage"),
-  placeholder: "Comment on the issue", none: "Comments on the issue show here, to everyone who can see it.",
+  takeFiles: (text, fail) => takeFiles(text, org, number, fail), placeholder: "Comment on the issue", none: "Comments on the issue show here, to everyone who can see it.",
 });
 
 // privateSubject is the viewer's own conversation about an organization or one of its repositories, which every page of
@@ -343,6 +345,7 @@ export function threadBoard(s, o) {
       entry.editing = true;
       const text = mentionMenu(h("textarea", { class: "textarea", required: true, maxlength: 20000, "aria-label": "Message" }));
       text.value = m.body;
+      s.takeFiles?.(text, (err) => fail(err, v));
       const save = h("button", { class: "btn btn-primary btn-sm", type: "submit" }, "Save");
       const done = (latest) => {
         entry.editing = false;
@@ -483,6 +486,7 @@ export function threadBoard(s, o) {
     const send = picker || !button ? null : h("button", { class: "btn btn-primary btn-sm", type: "submit", title: button + " (Enter), in Markdown; Shift+Enter starts a new line" }, button);
     let busy = false;
     text.addEventListener("input", grow);
+    s.takeFiles?.(text, failed);
     text.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
       if (e.key === "Escape" && cancel) cancel();

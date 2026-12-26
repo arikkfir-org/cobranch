@@ -8,6 +8,7 @@ import { banner, failure, field, input, selectBox, textarea } from "../../lib/fo
 import { icon } from "../../lib/icons.js";
 import { assignToAgent, branchesCard, descriptionField, descriptionHelp, descriptionView, issueActivity, issueContext, issueFacts, issueHeader, noDescription,
   readIssue, relationsCard, subjectHelp } from "../../lib/issue.js";
+import { filesCard } from "../../lib/issuefiles.js";
 import { holdsIssues, issueCan, issueChoices, issuePath, issuesPath, issueStatuses, labelTag, labelTones, openFilter, sidebarIssueOrder, sidebarIssuePaths } from "../../lib/issues.js";
 import { conditionOf, epicName, filterParams } from "../../lib/issueviews.js";
 import { pageHeading, recrumb } from "../../lib/layout.js";
@@ -177,14 +178,14 @@ async function labelsNamed(org, labels, text, manage) {
   return ids;
 }
 
-// showIssue is an issue's page: its key, status and title over its rendered description, its relations to other
-// issues, the branches linked to it and its activity, oldest first, without its comments, which the conversation pane
-// holds; beside them, its properties, each changed from its menu for a viewer with issues.write on it, from the version the
-// page shows, and Assign to an agent. An epic's page shows its issues (epicSection), at the page's full width, in place of
-// branches and of Assign to an agent, in the view of viewID; epic is the section that shows them already, when the page draws
-// itself again, with notice, what it has to say. It opens the issue by the
-// number its identifier ends in, so a link made before the organization changed its key still opens it. It follows the
-// issue, its activity, its relations and its branches, and draws itself again once one changes, or once the issue is
+// showIssue is an issue's page: its key, status and title over its rendered description, its files, its relations to
+// other issues, the branches linked to it and its activity, oldest first, without its comments, which the conversation
+// pane holds; beside them, its properties, each changed from its menu for a viewer with issues.write on it, from the
+// version the page shows, and Assign to an agent. An epic's page shows its issues (epicSection), at the page's full
+// width, in place of branches and of Assign to an agent, in the view of viewID; epic is the section that shows them
+// already, when the page draws itself again, with notice, what it has to say. It opens the issue by the number its
+// identifier ends in, so a link made before the organization changed its key still opens it. It follows the issue, its
+// activity, its files, its relations and its branches, and draws itself again once one changes, or once the issue is
 // deleted. A visitor finds it under its repository's issues in the breadcrumbs.
 async function showIssue(org, main, can, identifier, { viewID = "all", notice = null, epic = null } = {}) {
   const number = /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(identifier);
@@ -210,11 +211,12 @@ async function showIssue(org, main, can, identifier, { viewID = "all", notice = 
   section?.show(page);
   const columns = (...parts) => h("div", { class: "issue-columns" }, h("div", { class: "issue-main" }, issueHeader(page), descriptionView(org, issue, noDescription(page.can)), parts),
     h("aside", { class: "issue-side" }, h("section", { class: "card" }, h("div", { class: "facts" }, issueFacts(page))), assignToAgent(page)));
+  const files = filesCard(page, read.files);
   const relations = relationsCard(page, read.relations);
   const activity = issueActivity(issue, read.events);
   // The section stays in the page while the rest is drawn again, with its scroll and a drag in it.
   putChildren(main, [notice ? banner("warning", null, notice) : null, error.el,
-    ...(section ? [columns(), section.el, relations, activity] : [columns(relations, branchesCard(org, issue, read.branches), activity)])].filter(Boolean));
+    ...(section ? [columns(), section.el, files, relations, activity] : [columns(files, relations, branchesCard(org, issue, read.branches), activity)])].filter(Boolean));
   const still = () => error.el.isConnected;
   followLists(read.lists, still, () => drawAgain(() => again(), still), { gone: true });
 }

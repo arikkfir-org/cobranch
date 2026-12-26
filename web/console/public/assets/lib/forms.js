@@ -27,6 +27,12 @@ export function copyField(label, value, help) {
 // checkbox is a Checkbox, the box before its label.
 export const checkbox = (box, label) => h("label", { class: "checkbox" }, box, label);
 
+// radioOption is an Option: a radio of the group name, checked or not, its label, a line under it on what it means, and
+// what it holds below that.
+export const radioOption = (name, value, label, checked, helper, ...more) => h("div", { class: "option" },
+  h("label", { class: "radio" }, h("input", { type: "radio", name, value, checked }), label),
+  helper ? h("p", { class: "option-helper" }, helper) : null, ...more);
+
 // The icon each banner's tone shows.
 const glyphs = { info: "info", success: "circle-check", warning: "triangle-alert", danger: "circle-x" };
 

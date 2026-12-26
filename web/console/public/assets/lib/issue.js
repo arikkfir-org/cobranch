@@ -14,6 +14,7 @@ import { banner, field, input, selectBox, textarea } from "./forms.js";
 import { avatar, icon, principalAvatar } from "./icons.js";
 import { blockedByMark, branchHref, causeWords, epicIcon, epicItems, epicMark, exampleOf, issueKeyLink, issuePath, issueStatuses, issueStatusTag, item, labelTag, linkEventWords,
   linkOrigins, linkVerbs, moveDialog, nobodyAvatar, otherNumber, propertyIcon, statusItems } from "./issues.js";
+import { takeFiles } from "./issuefiles.js";
 import { issueEstimates, issuePriorities } from "./issueviews.js";
 import { readTagged } from "./live.js";
 import { renderedFrame, writtenFrame } from "./markdown.js";
@@ -26,14 +27,14 @@ import { base, me } from "./state.js";
 import { issueIcon } from "./statusicons.js";
 import { plainSubject, subjectLine } from "./subjectline.js";
 
-// readIssue reads an issue of org in full, by its number: the issue, its activity's events, its relations and its
-// branches, with its path in the API and the lists to follow it by, each a path and the ETag of what was read.
+// readIssue reads an issue of org in full, by its number: the issue, its activity's events, its relations, its branches
+// and its files, with its path in the API and the lists to follow it by, each a path and the ETag of what was read.
 export async function readIssue(org, number) {
   const path = "/orgs/" + org.slug + "/issues/" + number;
-  const paths = ["", "/activity", "/relations", "/branches"].map((part) => path + part);
+  const paths = ["", "/activity", "/relations", "/branches", "/artifacts"].map((part) => path + part);
   const answers = await Promise.all(paths.map((p) => readTagged(p)));
-  const [issue, { events }, { relations }, { branches }] = answers.map((a) => a.data);
-  return { issue, events, relations, branches, path, lists: paths.map((p, n) => [p, answers[n].tag]) };
+  const [issue, { events }, { relations }, { branches }, { artifacts: files }] = answers.map((a) => a.data);
+  return { issue, events, relations, branches, files, path, lists: paths.map((p, n) => [p, answers[n].tag]) };
 }
 
 // issueContext is what the parts of an issue read in full (readIssue) are built from: the issue, org, what the viewer
@@ -109,7 +110,7 @@ export function issueFacts(page) {
   const repositoryValue = [propertyIcon("repository", repositories.find((r) => r.id === issue.repository?.id)), issue.repository ? issue.repository.slug : "No repository"];
   const targets = repositories.filter((r) => r.id === issue.repository?.id || can("issues.write", { repository: r }));
   const movable = targets.some((r) => r.id !== issue.repository?.id);
-  const moveTo = (r) => { closeMenu(); if (r.id !== issue.repository?.id) moveDialog({ issue, repository: r, move: () => save({ repositoryID: r.id }) }); };
+  const moveTo = (r) => { closeMenu(); if (r.id !== issue.repository?.id) moveDialog({ org, issue, repository: r, move: () => save({ repositoryID: r.id }) }); };
   const offered = agents.filter((a) => (can("agents.assign") && worksIn(a, issue.repository?.id)) || a.id === issue.assignee?.id);
   return [
     menu("Status", propertyValue("status", issue), (choose) => statusItems(page, choose)),
@@ -211,7 +212,7 @@ function issueKeyLine({ org, issue, can, save, fail, path, tag, onDelete }, comp
     } }, icon("x"), h("span", {}, epic ? "Delete epic" : "Delete issue"))] : null], "issue-more-menu"));
   const edit = () => {
     const title = input({ name: "title", required: true, maxlength: 200, value: issue.title });
-    const description = textarea({ name: "description", rows: 10, maxlength: 65536 });
+    const description = takeFiles(textarea({ name: "description", rows: 10, maxlength: 65536 }), org, issue.number, fail);
     description.value = issue.description;
     openDialog({ title: "Edit " + issue.identifier, action: "Save", body: [field("Subject line", title, subjectHelp), descriptionField(org, description, issue.identifier, descriptionHelp)],
       submit: () => save({ title: title.value, description: description.value }) });

@@ -76,7 +76,7 @@ globalThis.fetch = async (url, { method = "GET", headers = {}, body: sent } = {}
     return refusals[number] || found(issues.find((i) => i.number === Number(number)));
   }
   if (number === undefined && pathname.endsWith("/groups")) return found({ count: epicIssues.length, groups: [] });
-  if (part) return found({ events: [], relations: [], branches: [] });
+  if (part) return found({ events: [], relations: [], branches: [], artifacts: [] });
   if (number) {
     readCount++;
     if (readRefusals[number]) return readRefusals[number];
