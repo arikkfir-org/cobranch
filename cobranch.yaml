@@ -2,13 +2,14 @@
 # (docs/cobranch/designs/repository.mdx). GitHub's arikkfir-org/cobranch is a read-only mirror of this repository.
 #
 # What a merge into main needs: the nine jobs passing on the branch's head, and one approval of it by a person or an
-# agent other than whoever pushed or authored it.
+# agent other than whoever pushed or authored it. The branch is linked to an issue, too.
 branches:
   main:
     requires:
       annotations: [build, lint, test-database, test-servers, test-others, chart-lint, images, links, pages]
       reviews:
         approvals: 1
+      linkedIssue: true
 # The Go jobs restore main's Go caches first, which job warm saves on main (ci/go-cache-restore.sh), as the run's
 # Google identity: Google trusts each job by its name to read the caches, from any branch. Their containers run as
 # root, as the images expect, with the capabilities a root that writes others' files needs. Resources were measured on
