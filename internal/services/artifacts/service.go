@@ -204,6 +204,9 @@ func (s *Service) listed(ctx context.Context, v Viewer, orgID uuid.UUID, f Filte
 // hideRepositories is list, some of the organization's artifacts, each without its repository and branch unless v reads
 // the repository: an audience, a grant or an issue it is open on may give v the artifact alone.
 func (s *Service) hideRepositories(ctx context.Context, v Viewer, orgID uuid.UUID, list []Artifact) ([]Artifact, error) {
+	if !slices.ContainsFunc(list, func(a Artifact) bool { return a.RepoID != uuid.Nil }) {
+		return list, nil
+	}
 	readableIDs, err := s.authz.Repositories(ctx, v.ID, orgID, repos.PermRead)
 	if err != nil {
 		return nil, fmt.Errorf("listing the repositories the viewer reads: %w", err)
@@ -216,6 +219,15 @@ func (s *Service) hideRepositories(ctx context.Context, v Viewer, orgID uuid.UUI
 	return list, nil
 }
 
+// hideRepository is a as hideRepositories leaves it for v.
+func (s *Service) hideRepository(ctx context.Context, v Viewer, a Artifact) (Artifact, error) {
+	list, err := s.hideRepositories(ctx, v, a.OrgID, []Artifact{a})
+	if err != nil {
+		return Artifact{}, err
+	}
+	return list[0], nil
+}
+
 // Get answers one of the organization's artifacts with what v holds on it; it takes artifacts.read on it.
 func (s *Service) Get(ctx context.Context, v Viewer, orgID, id uuid.UUID) (_ Artifact, err error) {
 	ctx, span := tracer.Start(ctx, "artifacts.Service.Get", trace.WithAttributes(orgAttr(orgID), artifactAttr(id)))
@@ -226,11 +238,7 @@ func (s *Service) Get(ctx context.Context, v Viewer, orgID, id uuid.UUID) (_ Art
 		return Artifact{}, err
 	}
 	a.Permissions = permissions
-	list, err := s.hideRepositories(ctx, v, orgID, []Artifact{a})
-	if err != nil {
-		return Artifact{}, err
-	}
-	return list[0], nil
+	return s.hideRepository(ctx, v, a)
 }
 
 // Create makes an artifact of the organization with its first version, attached to one of its repositories or, for
@@ -367,7 +375,10 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID, id uuid.UUID, ver
 		return Artifact{}, invalid("publicAccess", "artifact.access_invalid", "an artifact attached to no repository has no public audience")
 	}
 	artifact, err := s.store.Update(ctx, v.ID, id, version, c)
-	return artifact, wrap("changing the artifact", err)
+	if err != nil {
+		return Artifact{}, wrap("changing the artifact", err)
+	}
+	return s.hideRepository(ctx, v, artifact)
 }
 
 // Delete deletes an artifact still at version (any with AnyVersion), its versions and every grant on it; it takes
@@ -400,7 +411,8 @@ func (s *Service) AddVersion(ctx context.Context, v Viewer, orgID, id uuid.UUID,
 		existing, err := s.store.VersionByID(ctx, in.ID)
 		switch {
 		case err == nil && existing.ArtifactID == id && existing.Author.ID == v.ID:
-			return a, bodiless(existing), false, nil
+			a, err := s.hideRepository(ctx, v, a)
+			return a, bodiless(existing), false, err
 		case err == nil:
 			return Artifact{}, Version{}, false, ErrExists
 		case !errors.Is(err, ErrNotFound):
@@ -422,7 +434,8 @@ func (s *Service) AddVersion(ctx context.Context, v Viewer, orgID, id uuid.UUID,
 	if err != nil {
 		return Artifact{}, Version{}, false, wrap("reading the version", err)
 	}
-	return artifact, bodiless(ver), true, nil
+	artifact, err = s.hideRepository(ctx, v, artifact)
+	return artifact, bodiless(ver), true, err
 }
 
 // bodiless is ver without its body, as a list answers it.
@@ -470,7 +483,8 @@ func (s *Service) Version(ctx context.Context, v Viewer, orgID, id uuid.UUID, nu
 			return Artifact{}, Version{}, fmt.Errorf("rendering the version's Markdown: %w", err)
 		}
 	}
-	return a, ver, nil
+	a, err = s.hideRepository(ctx, v, a)
+	return a, ver, err
 }
 
 // Access answers who reaches an artifact: its audiences and the roles principals hold on it itself. It takes
