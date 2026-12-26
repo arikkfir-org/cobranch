@@ -253,6 +253,9 @@ export const copyBranchName = (name) => copyIcon(name, "Copy branch name " + nam
 // copyTagName is Copy tag name: the same button beside a tag's name.
 export const copyTagName = (name) => copyIcon(name, "Copy tag name " + name);
 
+// copyIssueKey is Copy issue key: the same button beside an issue's key.
+export const copyIssueKey = (key) => copyIcon(key, "Copy issue key " + key);
+
 // empty is B's Empty state: an icon, a title, what it means, and an action, if any.
 export const empty = (glyph, title, description, action) => h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon(glyph)),
   h("h2", { class: "empty-title" }, title), h("p", { class: "empty-description" }, description), action);

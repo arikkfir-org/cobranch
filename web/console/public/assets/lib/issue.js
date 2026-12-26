@@ -5,7 +5,7 @@
 import { taskPage, worksIn } from "./agent.js";
 import { api } from "./api.js";
 import { branchBadge } from "./branches.js";
-import { copyBranchName, designStyle, mdxStyle } from "./code.js";
+import { copyBranchName, copyIssueKey, designStyle, mdxStyle } from "./code.js";
 import { markCode } from "./codemarks.js";
 import { ask, openDialog } from "./dialog.js";
 import { h } from "./dom.js";
@@ -194,6 +194,7 @@ function mdxDescription(org, issue) {
 // issueKeyLine is an issue's key line: its key, after an epic's icon, its status, its Blocked by mark and the epic it
 // is in, then, for a viewer with issues.write, Edit, which edits its subject line and description, an icon alone when
 // compact, and, for a member, More: its branch name and its link to copy, and Delete for issues.manage.
+// Unless compact, Copy issue key follows the key.
 function issueKeyLine({ org, issue, can, save, fail, path, tag, onDelete }, compact = false) {
   const name = branchName(issue);
   const epic = issue.kind === "epic";
@@ -217,7 +218,7 @@ function issueKeyLine({ org, issue, can, save, fail, path, tag, onDelete }, comp
   };
   const editButton = compact ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Edit", title: "Edit", onclick: edit }, icon("pencil"))
     : h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: edit }, icon("pencil"), "Edit");
-  return [h("div", { class: "issue-marks" }, epicIcon(issue), compact ? issueKeyLink(org, issue) : h("code", { class: "row-mono" }, issue.identifier),
+  return [h("div", { class: "issue-marks" }, epicIcon(issue), compact ? issueKeyLink(org, issue) : [h("code", { class: "row-mono" }, issue.identifier), copyIssueKey(issue.identifier)],
     issueStatusTag(issue.status), blockedByMark(issue), epicMark(org, issue)), can("issues.write") ? editButton : null, more];
 }
 
