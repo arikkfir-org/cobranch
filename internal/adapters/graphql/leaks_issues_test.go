@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -31,6 +32,7 @@ func TestVisitorsReadIssues(t *testing.T) {
 		})
 	}
 	t.Run("a visitor reads a relation only to an issue they read", func(t *testing.T) { visitorsReadRelations(t, s) })
+	t.Run("a visitor reads the artifacts open on an issue they read", func(t *testing.T) { visitorsReadIssueArtifacts(t, s) })
 	t.Run("a visitor lists website's issues alone", func(t *testing.T) {
 		document := acme(`issues { issues { number } }`)
 		for caller, want := range map[string][]any{"anyone": numbers(8, 7, 3, 2, 1), "nia": numbers(8, 7, 3, 2, 1), "max": numbers(8, 7, 6, 5, 4, 3, 2, 1)} {
@@ -67,6 +69,68 @@ func visitorsReadRelations(t *testing.T, s *leakStack) {
 			t.Errorf("%s: %+v, want relations to %v", caller, got, want)
 		}
 	}
+}
+
+// visitorsReadIssueArtifacts puts two artifacts of Max's on Acme's ACME-1, website's, one open and one closed, and the
+// open one on ACME-4, handbook's, and checks that a visitor and someone of neither organization see the open one alone
+// and read it, that their activity names no other, and that a member sees both.
+func visitorsReadIssueArtifacts(t *testing.T, s *leakStack) {
+	for id, title := range map[string]string{openArtifactID: "Open", closedArtifactID: "Closed"} {
+		s.Exec(t, `INSERT INTO artifacts (id, org_id, title, kind, repository_access, organization_access)
+			SELECT $1, id, $2, 'document', 'none', 'none' FROM organizations WHERE slug = 'acme'`, id, title)
+		s.Exec(t, "INSERT INTO artifact_versions (artifact_id, number, id, media_type, body) VALUES ($1, 1, gen_random_uuid(), 'text/markdown', $2)", id, title)
+	}
+	for _, on := range []struct {
+		number     int
+		artifactID string
+		open       bool
+	}{{1, openArtifactID, true}, {1, closedArtifactID, false}, {4, closedArtifactID, true}} {
+		s.Exec(t, `INSERT INTO issue_artifacts (issue_id, artifact_id, org_id, open_to_readers)
+			SELECT i.id, $1, i.org_id, $2 FROM issues i JOIN organizations o ON o.id = i.org_id WHERE o.slug = 'acme' AND i.number = $3`,
+			on.artifactID, on.open, on.number)
+		s.Exec(t, `INSERT INTO events (actor_id, org_id, kind, subject_id, details)
+			SELECT i.created_by, i.org_id, 'issue.artifact_added', i.id, jsonb_build_object('artifactID', $1::text)
+			FROM issues i JOIN organizations o ON o.id = i.org_id WHERE o.slug = 'acme' AND i.number = $2`, on.artifactID, on.number)
+	}
+	document := acme(`issue(number: 1) { artifacts { title readable } activity { artifact { title } } } open: artifact(id: "` + openArtifactID +
+		`") { title } closed: artifact(id: "` + closedArtifactID + `") { title }`)
+	opened := []any{map[string]any{"title": "Open", "readable": true}}
+	for caller, want := range map[string]struct {
+		artifacts  []any
+		eventCount int
+		closed     any
+	}{
+		"anyone": {opened, 1, nil},
+		"nia":    {opened, 1, nil},
+		// Max, a Member, reads ACME-4 too, where the other is open.
+		"max": {append(opened, map[string]any{"title": "Closed", "readable": true}), 2, map[string]any{"title": "Closed"}},
+	} {
+		got := s.query(t, caller, document)
+		named := 0
+		events, _ := lookup(got.Data, "organization", "issue", "activity").([]any) // no activity reads as none
+		for _, e := range events {
+			if lookup(e, "artifact") != nil {
+				named++
+			}
+		}
+		if list, _ := lookup(got.Data, "organization", "issue", "artifacts").([]any); !sameItems(list, want.artifacts) || named != want.eventCount ||
+			lookup(got.Data, "organization", "open", "title") != "Open" || !reflect.DeepEqual(lookup(got.Data, "organization", "closed"), want.closed) {
+			t.Errorf("%s: %+v, want artifacts %v, %d events naming one, and the closed one %v", caller, got, want.artifacts, want.eventCount, want.closed)
+		}
+	}
+}
+
+// The artifacts of visitorsReadIssueArtifacts.
+const (
+	openArtifactID   = "0198c0de-0000-7000-8000-000000000001"
+	closedArtifactID = "0198c0de-0000-7000-8000-000000000002"
+)
+
+// sameItems reports whether a and b hold the same items, in any order.
+func sameItems(a, b []any) bool {
+	return len(a) == len(b) && !slices.ContainsFunc(a, func(item any) bool {
+		return !slices.ContainsFunc(b, func(other any) bool { return reflect.DeepEqual(item, other) })
+	})
 }
 
 // numbers are issues' numbers as a GraphQL answer holds them.

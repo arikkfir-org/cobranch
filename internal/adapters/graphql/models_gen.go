@@ -1300,8 +1300,35 @@ type Issue struct {
 	Branches []*IssueBranch `json:"branches"`
 	// Its relations to the organization's other issues, by kind (BLOCKED_BY, BLOCKS, DUPLICATES, DUPLICATED_BY, RELATED) and then by the other issue's number; takes issues.read, and lists only the relations to issues the viewer reads.
 	Relations []*IssueRelation `json:"relations"`
+	// The artifacts on it, the first attached first; takes issues.read. A visitor gets only those they may open.
+	Artifacts []*IssueArtifact `json:"artifacts"`
 	// A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. first is 1 to 100.
 	Chat *ChatPage `json:"chat"`
+}
+
+// An artifact on an issue, as whoever reads the issue sees it. Who may not open it sees its title and that it is there.
+type IssueArtifact struct {
+	// The artifact's ID.
+	ID    string       `json:"id"`
+	Title string       `json:"title"`
+	Kind  ArtifactKind `json:"kind"`
+	// Its newest version's number.
+	Head int `json:"head"`
+	// Its newest version's format, such as text/markdown.
+	MediaType string `json:"mediaType"`
+	// Its newest version's length in bytes.
+	Size int64 `json:"size"`
+	// Whether everyone who can read the issue may open it.
+	OpenToReaders bool `json:"openToReaders"`
+	// Whether the viewer may open it, through this issue or any other way.
+	Readable bool `json:"readable"`
+	// Whether the viewer holds artifacts.manage on it, which opens it to the issue's readers and closes it.
+	Manageable bool `json:"manageable"`
+	// Who attached it; null once they are gone.
+	AttachedBy *IssuePrincipal `json:"attachedBy,omitempty"`
+	AttachedAt time.Time       `json:"attachedAt"`
+	// Counts the changes of its place on the issue from 1: a change names it to refuse one made meanwhile.
+	Version int `json:"version"`
 }
 
 // A branch linked to an issue: the commit it is at, its status as a request to merge, its stage, and its link. A deleted branch stays linked.
@@ -1358,7 +1385,7 @@ type IssueEpic struct {
 // Something that happened to an issue.
 type IssueEvent struct {
 	ID string `json:"id"`
-	// issue.created, issue.imported, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started.
+	// issue.created, issue.imported, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed, issue.artifact_added, issue.artifact_opened, issue.artifact_closed, issue.artifact_removed or issue.task_started.
 	Kind string `json:"kind"`
 	// Who did it; null once they are gone.
 	Actor *IssuePrincipal `json:"actor,omitempty"`
@@ -1377,6 +1404,15 @@ type IssueEvent struct {
 	Task *IssueEventTask `json:"task,omitempty"`
 	// The relation an issue.relation_added or issue.relation_removed names; null for the other kinds. The event is left out for a viewer who doesn't read the other issue. One to an issue deleted since shows only to viewers who read every issue of the organization.
 	Relation *IssueEventRelation `json:"relation,omitempty"`
+	// The artifact an issue.artifact_added, issue.artifact_opened, issue.artifact_closed or issue.artifact_removed names; null for the other kinds. The event is left out for a visitor who may not open the artifact through the issue now.
+	Artifact *IssueEventArtifact `json:"artifact,omitempty"`
+}
+
+// The artifact an event of an issue names.
+type IssueEventArtifact struct {
+	ID string `json:"id"`
+	// Its title now; null once it isn't on the issue.
+	Title *string `json:"title,omitempty"`
 }
 
 // The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new link, or a change of a link's verb, which previousVerb then names.
@@ -9316,7 +9352,7 @@ const (
 	WebhookEventKindReviewSubmitted WebhookEventKind = "REVIEW_SUBMITTED"
 	// A message posted in a branch's or an issue's chat; never one of a private conversation.
 	WebhookEventKindMessagePosted WebhookEventKind = "MESSAGE_POSTED"
-	// An issue created, imported, changed, deleted, or linked to a branch or unlinked from one.
+	// An issue created, imported, changed, deleted, linked to a branch or unlinked from one, or whose relations or artifacts changed.
 	WebhookEventKindIssueChanged WebhookEventKind = "ISSUE_CHANGED"
 	// A run ended.
 	WebhookEventKindRunEnded WebhookEventKind = "RUN_ENDED"

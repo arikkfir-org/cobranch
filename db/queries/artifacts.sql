@@ -13,18 +13,20 @@ WHERE a.org_id = @org_id::uuid AND (sqlc.narg(repo_id)::uuid IS NULL OR a.repo_i
   AND EXISTS (SELECT 1 FROM artifact_permissions(@principal_id::uuid, a.id) ap WHERE ap.permission = @permission::text)
 ORDER BY a.id;
 
--- PublicArtifactPermissions lists what everyone holds on an artifact through its public audience: artifacts.list and
--- artifacts.read while the audience views it and Anonymous's grants give repo.read on its repository, as
--- PublicRepositoryPermissions answers them there: while the installation allows public access and the organization is
--- public too.
+-- PublicArtifactPermissions lists what everyone holds on an artifact, artifacts.list and artifacts.read, while the
+-- installation allows public access and the organization is public. Its public audience gives them while it views it and
+-- Anonymous's grants give repo.read on its repository, and an issue it is open on while they give issues.read on the
+-- issue's.
 -- name: PublicArtifactPermissions :many
 SELECT unnest('{artifacts.list,artifacts.read}'::text[])::text AS permission FROM artifacts a
-WHERE a.id = @artifact_id::uuid AND a.public_access = 'view' AND a.repo_id IS NOT NULL
+WHERE a.id = @artifact_id::uuid
   AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
   AND EXISTS (SELECT 1 FROM anonymous_grants() o WHERE o.scope = 'organization' AND o.scope_id = a.org_id)
-  AND EXISTS (SELECT 1 FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
-              WHERE g.scope = 'repository' AND g.scope_id = a.repo_id
-                AND 'repo.read' = ANY (r.permissions))
+  AND ((a.public_access = 'view' AND EXISTS (SELECT 1 FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
+                                             WHERE g.scope = 'repository' AND g.scope_id = a.repo_id AND 'repo.read' = ANY (r.permissions)))
+    OR EXISTS (SELECT 1 FROM issue_artifacts ia JOIN issues i ON i.id = ia.issue_id
+                   JOIN anonymous_grants() g ON g.scope = 'repository' AND g.scope_id = i.repo_id JOIN roles r ON r.id = g.role_id
+               WHERE ia.artifact_id = a.id AND ia.open_to_readers AND 'issues.read' = ANY (r.permissions)))
 ORDER BY 1;
 
 -- PublicArtifactsWith lists the IDs of the organization's artifacts, or those attached to the repository when repo_id
@@ -32,12 +34,13 @@ ORDER BY 1;
 -- name: PublicArtifactsWith :many
 SELECT a.id FROM artifacts a
 WHERE a.org_id = @org_id::uuid AND (sqlc.narg(repo_id)::uuid IS NULL OR a.repo_id = sqlc.narg(repo_id)::uuid)
-  AND a.public_access = 'view' AND a.repo_id IS NOT NULL
   AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
   AND EXISTS (SELECT 1 FROM anonymous_grants() o WHERE o.scope = 'organization' AND o.scope_id = a.org_id)
-  AND EXISTS (SELECT 1 FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
-              WHERE g.scope = 'repository' AND g.scope_id = a.repo_id
-                AND 'repo.read' = ANY (r.permissions))
+  AND ((a.public_access = 'view' AND EXISTS (SELECT 1 FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
+                                             WHERE g.scope = 'repository' AND g.scope_id = a.repo_id AND 'repo.read' = ANY (r.permissions)))
+    OR EXISTS (SELECT 1 FROM issue_artifacts ia JOIN issues i ON i.id = ia.issue_id
+                   JOIN anonymous_grants() g ON g.scope = 'repository' AND g.scope_id = i.repo_id JOIN roles r ON r.id = g.role_id
+               WHERE ia.artifact_id = a.id AND ia.open_to_readers AND 'issues.read' = ANY (r.permissions)))
 ORDER BY a.id;
 
 -- name: Artifact :one

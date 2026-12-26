@@ -82,6 +82,19 @@ func (r *issueResolver) Relations(ctx context.Context, obj *Issue) ([]*IssueRela
 	return mapAll(relations, issueRelation), nil
 }
 
+// Artifacts is the resolver for the artifacts field.
+func (r *issueResolver) Artifacts(ctx context.Context, obj *Issue) ([]*IssueArtifact, error) {
+	v, orgID, err := issueOrg(ctx, obj.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.IssueService.Artifacts(ctx, v, orgID, obj.Number)
+	if err != nil {
+		return nil, issueFail(ctx, err, "listing the issue's artifacts")
+	}
+	return mapAll(list, issueArtifact), nil
+}
+
 // CreateIssue is the resolver for the createIssue field.
 func (r *mutationResolver) CreateIssue(ctx context.Context, organizationID string, input IssueInput) (*Issue, error) {
 	v, orgID, err := issueOrg(ctx, organizationID)

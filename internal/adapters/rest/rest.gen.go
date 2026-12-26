@@ -5411,6 +5411,57 @@ type Issue struct {
 	Version int64 `json:"version"`
 }
 
+// IssueArtifact An artifact on an issue, as whoever reads the issue sees it. Who may not open it sees its title and that it is there.
+type IssueArtifact struct {
+	AttachedAt time.Time `json:"attachedAt"`
+
+	// AttachedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	AttachedBy *Principal `json:"attachedBy,omitempty"`
+
+	// Head Its newest version's number.
+	Head int32 `json:"head"`
+
+	// Id The artifact's ID.
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind What an artifact is for, which picks its icon and its filter, never its format.
+	Kind ArtifactKind `json:"kind"`
+
+	// Manageable Whether the viewer holds artifacts.manage on it, which opens it to the issue's readers and closes it.
+	Manageable bool `json:"manageable"`
+
+	// MediaType Its newest version's format, such as text/markdown.
+	MediaType string `json:"mediaType"`
+
+	// OpenToReaders Whether everyone who can read the issue may open it.
+	OpenToReaders bool `json:"openToReaders"`
+
+	// Readable Whether the viewer may open it, through this issue or any other way.
+	Readable bool `json:"readable"`
+
+	// Size Its newest version's length in bytes.
+	Size  int64  `json:"size"`
+	Title string `json:"title"`
+
+	// Version Counts the changes of its place on the issue from 1; its ETag.
+	Version int64 `json:"version"`
+}
+
+// IssueArtifactInput An artifact to put on an issue.
+type IssueArtifactInput struct {
+	// ArtifactID One of the organization's artifacts, by ID.
+	ArtifactID openapi_types.UUID `json:"artifactID"`
+
+	// OpenToReaders Whether everyone who can read the issue may open it, now and later. It has no default.
+	OpenToReaders *bool `json:"openToReaders"`
+}
+
+// IssueArtifactPatch The changes to an artifact on an issue; what is left out stays.
+type IssueArtifactPatch struct {
+	// OpenToReaders Whether everyone who can read the issue may open it.
+	OpenToReaders *bool `json:"openToReaders,omitempty"`
+}
+
 // IssueBranch A branch linked to an issue, of a repository the viewer reads: the commit it is at, its status as a request to merge while a push has worked it out, its stage, and its link. A deleted branch stays linked.
 type IssueBranch struct {
 	Deleted bool `json:"deleted"`
@@ -5519,8 +5570,11 @@ type IssueEvent struct {
 	Actor *Principal `json:"actor,omitempty"`
 
 	// App An app a person let act as them through OAuth, as its client document names it.
-	App *App      `json:"app,omitempty"`
-	At  time.Time `json:"at"`
+	App *App `json:"app,omitempty"`
+
+	// Artifact The artifact an issue.artifact_added, issue.artifact_opened, issue.artifact_closed or issue.artifact_removed names. The event is left out for a visitor who may not open the artifact through the issue now.
+	Artifact *IssueEventArtifact `json:"artifact,omitempty"`
+	At       time.Time           `json:"at"`
 
 	// Branch The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new link, or a change of a link's verb, which previousVerb then names. Its repository and name are left out for a viewer who doesn't read the repository.
 	Branch *IssueEventBranch `json:"branch,omitempty"`
@@ -5532,7 +5586,7 @@ type IssueEvent struct {
 	Changes []IssueChange      `json:"changes"`
 	Id      openapi_types.UUID `json:"id"`
 
-	// Kind issue.created, issue.imported, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed or issue.task_started.
+	// Kind issue.created, issue.imported, issue.changed, issue.branch_linked, issue.branch_unlinked, issue.relation_added, issue.relation_removed, issue.artifact_added, issue.artifact_opened, issue.artifact_closed, issue.artifact_removed or issue.task_started.
 	Kind string `json:"kind"`
 
 	// Relation The relation an issue.relation_added or issue.relation_removed names, in the words of the event's issue, and the other issue. The event is left out for a viewer who doesn't read the other issue. An issue deleted since shows only to viewers who read every issue of the organization.
@@ -5543,6 +5597,15 @@ type IssueEvent struct {
 
 	// Task The task an issue.task_started names, which its agent assignee started on it; the event is left out for a viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work.
 	Task *IssueEventTask `json:"task,omitempty"`
+}
+
+// IssueEventArtifact The artifact an issue.artifact_added, issue.artifact_opened, issue.artifact_closed or issue.artifact_removed names. The event is left out for a visitor who may not open the artifact through the issue now.
+type IssueEventArtifact struct {
+	// Id The artifact's ID.
+	Id openapi_types.UUID `json:"id"`
+
+	// Title Its title now; absent once it isn't on the issue.
+	Title *string `json:"title,omitempty"`
 }
 
 // IssueEventBranch The branch an issue.branch_linked or issue.branch_unlinked names, and how. An issue.branch_linked records a new link, or a change of a link's verb, which previousVerb then names. Its repository and name are left out for a viewer who doesn't read the repository.
@@ -8737,7 +8800,7 @@ type WebhookDelivery struct {
 	Event   WebhookEvent       `json:"event"`
 	EventID openapi_types.UUID `json:"eventID"`
 
-	// EventKind A kind of event a webhook may want: push, a push to one of a repository's refs; branch.merged, a branch whose commits main took; branch.status_changed, a branch whose status Cobranch worked out anew, never as Processing, which says it is working it out; review.submitted, a review submitted on a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a private conversation's; issue.changed, an issue created, imported, changed, deleted, or linked to a branch or unlinked from one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on after that; delivery.stalled, the same of a queued delivery or a root of one, a resync none; task.stalled, the same of an agent's task whose pod the cluster hasn't started, of a task that works in a repository and isn't private.
+	// EventKind A kind of event a webhook may want: push, a push to one of a repository's refs; branch.merged, a branch whose commits main took; branch.status_changed, a branch whose status Cobranch worked out anew, never as Processing, which says it is working it out; review.submitted, a review submitted on a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a private conversation's; issue.changed, an issue created, imported, changed, deleted, linked to a branch or unlinked from one, or whose relations or artifacts changed; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on after that; delivery.stalled, the same of a queued delivery or a root of one, a resync none; task.stalled, the same of an agent's task whose pod the cluster hasn't started, of a task that works in a repository and isn't private.
 	EventKind WebhookEventKind `json:"eventKind"`
 
 	// Id The delivery's, which its posts name in X-Cobranch-Delivery.
@@ -8781,7 +8844,7 @@ type WebhookEventItem struct {
 	Url *string            `json:"url,omitempty"`
 }
 
-// WebhookEventKind A kind of event a webhook may want: push, a push to one of a repository's refs; branch.merged, a branch whose commits main took; branch.status_changed, a branch whose status Cobranch worked out anew, never as Processing, which says it is working it out; review.submitted, a review submitted on a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a private conversation's; issue.changed, an issue created, imported, changed, deleted, or linked to a branch or unlinked from one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on after that; delivery.stalled, the same of a queued delivery or a root of one, a resync none; task.stalled, the same of an agent's task whose pod the cluster hasn't started, of a task that works in a repository and isn't private.
+// WebhookEventKind A kind of event a webhook may want: push, a push to one of a repository's refs; branch.merged, a branch whose commits main took; branch.status_changed, a branch whose status Cobranch worked out anew, never as Processing, which says it is working it out; review.submitted, a review submitted on a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a private conversation's; issue.changed, an issue created, imported, changed, deleted, linked to a branch or unlinked from one, or whose relations or artifacts changed; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on after that; delivery.stalled, the same of a queued delivery or a root of one, a resync none; task.stalled, the same of an agent's task whose pod the cluster hasn't started, of a task that works in a repository and isn't private.
 type WebhookEventKind string
 
 // WebhookEventPage Events that happened after a cursor, oldest first, and the cursor after them.
@@ -8897,6 +8960,9 @@ type IfMatchFinding = string
 
 // IfMatchIssue defines model for ifMatchIssue.
 type IfMatchIssue = string
+
+// IfMatchIssueArtifact defines model for ifMatchIssueArtifact.
+type IfMatchIssueArtifact = string
 
 // IfMatchIssueView defines model for ifMatchIssueView.
 type IfMatchIssueView = string
@@ -9541,6 +9607,27 @@ type ListIssueActivityParams struct {
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// ListIssueArtifactsParams defines parameters for ListIssueArtifacts.
+type ListIssueArtifactsParams struct {
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// DetachIssueArtifactParams defines parameters for DetachIssueArtifact.
+type DetachIssueArtifactParams struct {
+	// IfMatch The ETag of the artifact on the issue that the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+	IfMatch *IfMatchIssueArtifact `json:"If-Match,omitempty"`
+}
+
+// UpdateIssueArtifactParams defines parameters for UpdateIssueArtifact.
+type UpdateIssueArtifactParams struct {
+	// IfMatch The ETag of the artifact on the issue that the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+	IfMatch *IfMatchIssueArtifact `json:"If-Match,omitempty"`
 }
 
 // ListIssueBranchesParams defines parameters for ListIssueBranches.
@@ -11058,6 +11145,12 @@ type PreviewIssueDescriptionJSONRequestBody = IssueDescriptionDraft
 // UpdateIssueApplicationMergePatchPlusJSONRequestBody defines body for UpdateIssue for application/merge-patch+json ContentType.
 type UpdateIssueApplicationMergePatchPlusJSONRequestBody = IssuePatch
 
+// AttachIssueArtifactJSONRequestBody defines body for AttachIssueArtifact for application/json ContentType.
+type AttachIssueArtifactJSONRequestBody = IssueArtifactInput
+
+// UpdateIssueArtifactApplicationMergePatchPlusJSONRequestBody defines body for UpdateIssueArtifact for application/merge-patch+json ContentType.
+type UpdateIssueArtifactApplicationMergePatchPlusJSONRequestBody = IssueArtifactPatch
+
 // StartIssueChatThreadJSONRequestBody defines body for StartIssueChatThread for application/json ContentType.
 type StartIssueChatThreadJSONRequestBody = ChatThreadInput
 
@@ -11567,6 +11660,18 @@ type ServerInterface interface {
 	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/activity)
 	ListIssueActivity(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueActivityParams)
+	// ListIssueArtifacts The artifacts on one of the organization's issues, the first attached first, each with whether the issue's readers may open it and what the viewer may do with it. Takes issues.read, at the organization or on the issue's repository. A visitor gets only those they may open. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// (GET /orgs/{org}/issues/{number}/artifacts)
+	ListIssueArtifacts(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueArtifactsParams)
+	// AttachIssueArtifact Puts one of the organization's artifacts on one of its issues, for the viewer, who says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write, and artifacts.read on the artifact, or artifacts.manage to attach it open. Each issue has its own answer, and one open issue is enough to open the artifact. An artifact on the issue already answers 409 artifact.already_attached.
+	// (POST /orgs/{org}/issues/{number}/artifacts)
+	AttachIssueArtifact(w http.ResponseWriter, r *http.Request, org Org, number Number)
+	// DetachIssueArtifact Takes an artifact off one of the organization's issues, which ends the access the issue gave to it. The artifact stays its owner's. Takes issues.write. The change names the ETag it was decided on in If-Match; without it, the answer is 428.
+	// (DELETE /orgs/{org}/issues/{number}/artifacts/{artifactID})
+	DetachIssueArtifact(w http.ResponseWriter, r *http.Request, org Org, number Number, artifactID ArtifactID, params DetachIssueArtifactParams)
+	// UpdateIssueArtifact Opens an artifact on one of the organization's issues to everyone who can read the issue, or closes it, as a JSON merge patch (RFC 7386). Takes issues.read, and artifacts.manage on the artifact. The change names the ETag it was made from in If-Match; without it, the answer is 428. Closing it ends the access through this issue alone: another issue it is open on, its audiences and its roles stay as they are.
+	// (PATCH /orgs/{org}/issues/{number}/artifacts/{artifactID})
+	UpdateIssueArtifact(w http.ResponseWriter, r *http.Request, org Org, number Number, artifactID ArtifactID, params UpdateIssueArtifactParams)
 	// ListIssueBranches The branches linked to one of the organization's issues, the branches that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/branches)
 	ListIssueBranches(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueBranchesParams)
@@ -17068,6 +17173,249 @@ func (siw *ServerInterfaceWrapper) ListIssueActivity(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListIssueActivity(w, r, org, number, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIssueArtifacts operation middleware
+func (siw *ServerInterfaceWrapper) ListIssueArtifacts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssueArtifactsParams
+
+	// ------------- Optional query parameter "waitSeconds" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssueArtifacts(w, r, org, number, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AttachIssueArtifact operation middleware
+func (siw *ServerInterfaceWrapper) AttachIssueArtifact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AttachIssueArtifact(w, r, org, number)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DetachIssueArtifact operation middleware
+func (siw *ServerInterfaceWrapper) DetachIssueArtifact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "artifactID" -------------
+	var artifactID ArtifactID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "artifactID", r.PathValue("artifactID"), &artifactID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "artifactID", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DetachIssueArtifactParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchIssueArtifact
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DetachIssueArtifact(w, r, org, number, artifactID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateIssueArtifact operation middleware
+func (siw *ServerInterfaceWrapper) UpdateIssueArtifact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "artifactID" -------------
+	var artifactID ArtifactID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "artifactID", r.PathValue("artifactID"), &artifactID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "artifactID", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateIssueArtifactParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchIssueArtifact
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateIssueArtifact(w, r, org, number, artifactID, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -31893,6 +32241,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/issues/{number}/order/{other}", wrapper.PlaceIssueInEpic)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/issues/{number}/relations/{kind}/{other}", wrapper.RemoveIssueRelation)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/issues/{number}/relations/{kind}/{other}", wrapper.AddIssueRelation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts", wrapper.ListIssueArtifacts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts", wrapper.AttachIssueArtifact)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts/{artifactID}", wrapper.DetachIssueArtifact)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts/{artifactID}", wrapper.UpdateIssueArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/activity", wrapper.ListIssueActivity)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/chat", wrapper.ListIssueChatThreads)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/{number}/chat/threads", wrapper.StartIssueChatThread)
@@ -42682,6 +43034,483 @@ type ListIssueActivitydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListIssueActivitydefaultApplicationProblemPlusJSONResponse) VisitListIssueActivityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueArtifactsRequestObject struct {
+	Org    Org    `json:"org"`
+	Number Number `json:"number"`
+	Params ListIssueArtifactsParams
+}
+
+type ListIssueArtifactsResponseObject interface {
+	VisitListIssueArtifactsResponse(w http.ResponseWriter) error
+}
+
+type ListIssueArtifacts200ResponseHeaders struct {
+	ETag string
+}
+
+type ListIssueArtifacts200JSONResponse struct {
+	Body struct {
+		Artifacts []IssueArtifact `json:"artifacts"`
+	}
+	Headers ListIssueArtifacts200ResponseHeaders
+}
+
+func (response ListIssueArtifacts200JSONResponse) VisitListIssueArtifactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueArtifacts304ResponseHeaders struct {
+	ETag string
+}
+
+type ListIssueArtifacts304Response struct {
+	Headers ListIssueArtifacts304ResponseHeaders
+}
+
+func (response ListIssueArtifacts304Response) VisitListIssueArtifactsResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type ListIssueArtifacts401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListIssueArtifacts401ApplicationProblemPlusJSONResponse) VisitListIssueArtifactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueArtifacts403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIssueArtifacts403ApplicationProblemPlusJSONResponse) VisitListIssueArtifactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueArtifacts404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIssueArtifacts404ApplicationProblemPlusJSONResponse) VisitListIssueArtifactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssueArtifactsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssueArtifactsdefaultApplicationProblemPlusJSONResponse) VisitListIssueArtifactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIssueArtifactRequestObject struct {
+	Org    Org    `json:"org"`
+	Number Number `json:"number"`
+	Body   *AttachIssueArtifactJSONRequestBody
+}
+
+type AttachIssueArtifactResponseObject interface {
+	VisitAttachIssueArtifactResponse(w http.ResponseWriter) error
+}
+
+type AttachIssueArtifact201ResponseHeaders struct {
+	ETag     string
+	Location string
+}
+
+type AttachIssueArtifact201JSONResponse struct {
+	Body    IssueArtifact
+	Headers AttachIssueArtifact201ResponseHeaders
+}
+
+func (response AttachIssueArtifact201JSONResponse) VisitAttachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIssueArtifact400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AttachIssueArtifact400ApplicationProblemPlusJSONResponse) VisitAttachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIssueArtifact401ApplicationProblemPlusJSONResponse Problem
+
+func (response AttachIssueArtifact401ApplicationProblemPlusJSONResponse) VisitAttachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIssueArtifact403ApplicationProblemPlusJSONResponse Problem
+
+func (response AttachIssueArtifact403ApplicationProblemPlusJSONResponse) VisitAttachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIssueArtifact404ApplicationProblemPlusJSONResponse Problem
+
+func (response AttachIssueArtifact404ApplicationProblemPlusJSONResponse) VisitAttachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIssueArtifact409ApplicationProblemPlusJSONResponse Problem
+
+func (response AttachIssueArtifact409ApplicationProblemPlusJSONResponse) VisitAttachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIssueArtifactdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AttachIssueArtifactdefaultApplicationProblemPlusJSONResponse) VisitAttachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachIssueArtifactRequestObject struct {
+	Org        Org        `json:"org"`
+	Number     Number     `json:"number"`
+	ArtifactID ArtifactID `json:"artifactID"`
+	Params     DetachIssueArtifactParams
+}
+
+type DetachIssueArtifactResponseObject interface {
+	VisitDetachIssueArtifactResponse(w http.ResponseWriter) error
+}
+
+type DetachIssueArtifact204Response struct {
+}
+
+func (response DetachIssueArtifact204Response) VisitDetachIssueArtifactResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DetachIssueArtifact401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DetachIssueArtifact401ApplicationProblemPlusJSONResponse) VisitDetachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachIssueArtifact403ApplicationProblemPlusJSONResponse Problem
+
+func (response DetachIssueArtifact403ApplicationProblemPlusJSONResponse) VisitDetachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachIssueArtifact404ApplicationProblemPlusJSONResponse Problem
+
+func (response DetachIssueArtifact404ApplicationProblemPlusJSONResponse) VisitDetachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachIssueArtifact412ApplicationProblemPlusJSONResponse Problem
+
+func (response DetachIssueArtifact412ApplicationProblemPlusJSONResponse) VisitDetachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachIssueArtifact428ApplicationProblemPlusJSONResponse Problem
+
+func (response DetachIssueArtifact428ApplicationProblemPlusJSONResponse) VisitDetachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachIssueArtifactdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DetachIssueArtifactdefaultApplicationProblemPlusJSONResponse) VisitDetachIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueArtifactRequestObject struct {
+	Org        Org        `json:"org"`
+	Number     Number     `json:"number"`
+	ArtifactID ArtifactID `json:"artifactID"`
+	Params     UpdateIssueArtifactParams
+	Body       *UpdateIssueArtifactApplicationMergePatchPlusJSONRequestBody
+}
+
+type UpdateIssueArtifactResponseObject interface {
+	VisitUpdateIssueArtifactResponse(w http.ResponseWriter) error
+}
+
+type UpdateIssueArtifact200ResponseHeaders struct {
+	ETag string
+}
+
+type UpdateIssueArtifact200JSONResponse struct {
+	Body    IssueArtifact
+	Headers UpdateIssueArtifact200ResponseHeaders
+}
+
+func (response UpdateIssueArtifact200JSONResponse) VisitUpdateIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueArtifact400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateIssueArtifact400ApplicationProblemPlusJSONResponse) VisitUpdateIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueArtifact401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIssueArtifact401ApplicationProblemPlusJSONResponse) VisitUpdateIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueArtifact403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIssueArtifact403ApplicationProblemPlusJSONResponse) VisitUpdateIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueArtifact404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIssueArtifact404ApplicationProblemPlusJSONResponse) VisitUpdateIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueArtifact412ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIssueArtifact412ApplicationProblemPlusJSONResponse) VisitUpdateIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueArtifact428ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIssueArtifact428ApplicationProblemPlusJSONResponse) VisitUpdateIssueArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIssueArtifactdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateIssueArtifactdefaultApplicationProblemPlusJSONResponse) VisitUpdateIssueArtifactResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -68692,6 +69521,18 @@ type StrictServerInterface interface {
 	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/activity)
 	ListIssueActivity(ctx context.Context, request ListIssueActivityRequestObject) (ListIssueActivityResponseObject, error)
+	// ListIssueArtifacts The artifacts on one of the organization's issues, the first attached first, each with whether the issue's readers may open it and what the viewer may do with it. Takes issues.read, at the organization or on the issue's repository. A visitor gets only those they may open. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// (GET /orgs/{org}/issues/{number}/artifacts)
+	ListIssueArtifacts(ctx context.Context, request ListIssueArtifactsRequestObject) (ListIssueArtifactsResponseObject, error)
+	// AttachIssueArtifact Puts one of the organization's artifacts on one of its issues, for the viewer, who says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write, and artifacts.read on the artifact, or artifacts.manage to attach it open. Each issue has its own answer, and one open issue is enough to open the artifact. An artifact on the issue already answers 409 artifact.already_attached.
+	// (POST /orgs/{org}/issues/{number}/artifacts)
+	AttachIssueArtifact(ctx context.Context, request AttachIssueArtifactRequestObject) (AttachIssueArtifactResponseObject, error)
+	// DetachIssueArtifact Takes an artifact off one of the organization's issues, which ends the access the issue gave to it. The artifact stays its owner's. Takes issues.write. The change names the ETag it was decided on in If-Match; without it, the answer is 428.
+	// (DELETE /orgs/{org}/issues/{number}/artifacts/{artifactID})
+	DetachIssueArtifact(ctx context.Context, request DetachIssueArtifactRequestObject) (DetachIssueArtifactResponseObject, error)
+	// UpdateIssueArtifact Opens an artifact on one of the organization's issues to everyone who can read the issue, or closes it, as a JSON merge patch (RFC 7386). Takes issues.read, and artifacts.manage on the artifact. The change names the ETag it was made from in If-Match; without it, the answer is 428. Closing it ends the access through this issue alone: another issue it is open on, its audiences and its roles stay as they are.
+	// (PATCH /orgs/{org}/issues/{number}/artifacts/{artifactID})
+	UpdateIssueArtifact(ctx context.Context, request UpdateIssueArtifactRequestObject) (UpdateIssueArtifactResponseObject, error)
 	// ListIssueBranches The branches linked to one of the organization's issues, the branches that fix it and those that are part of it, each with its verb: the live ones first, by repository and name. Takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/branches)
 	ListIssueBranches(ctx context.Context, request ListIssueBranchesRequestObject) (ListIssueBranchesResponseObject, error)
@@ -72445,6 +73286,133 @@ func (sh *strictHandler) ListIssueActivity(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListIssueActivityResponseObject); ok {
 		if err := validResponse.VisitListIssueActivityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIssueArtifacts operation middleware
+func (sh *strictHandler) ListIssueArtifacts(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueArtifactsParams) {
+	var request ListIssueArtifactsRequestObject
+
+	request.Org = org
+	request.Number = number
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListIssueArtifacts(ctx, request.(ListIssueArtifactsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssueArtifacts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssueArtifactsResponseObject); ok {
+		if err := validResponse.VisitListIssueArtifactsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AttachIssueArtifact operation middleware
+func (sh *strictHandler) AttachIssueArtifact(w http.ResponseWriter, r *http.Request, org Org, number Number) {
+	var request AttachIssueArtifactRequestObject
+
+	request.Org = org
+	request.Number = number
+
+	var body AttachIssueArtifactJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AttachIssueArtifact(ctx, request.(AttachIssueArtifactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AttachIssueArtifact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AttachIssueArtifactResponseObject); ok {
+		if err := validResponse.VisitAttachIssueArtifactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DetachIssueArtifact operation middleware
+func (sh *strictHandler) DetachIssueArtifact(w http.ResponseWriter, r *http.Request, org Org, number Number, artifactID ArtifactID, params DetachIssueArtifactParams) {
+	var request DetachIssueArtifactRequestObject
+
+	request.Org = org
+	request.Number = number
+	request.ArtifactID = artifactID
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DetachIssueArtifact(ctx, request.(DetachIssueArtifactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DetachIssueArtifact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DetachIssueArtifactResponseObject); ok {
+		if err := validResponse.VisitDetachIssueArtifactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateIssueArtifact operation middleware
+func (sh *strictHandler) UpdateIssueArtifact(w http.ResponseWriter, r *http.Request, org Org, number Number, artifactID ArtifactID, params UpdateIssueArtifactParams) {
+	var request UpdateIssueArtifactRequestObject
+
+	request.Org = org
+	request.Number = number
+	request.ArtifactID = artifactID
+	request.Params = params
+
+	var body UpdateIssueArtifactApplicationMergePatchPlusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateIssueArtifact(ctx, request.(UpdateIssueArtifactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateIssueArtifact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateIssueArtifactResponseObject); ok {
+		if err := validResponse.VisitUpdateIssueArtifactResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

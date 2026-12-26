@@ -67,6 +67,7 @@ type Store interface {
 	ArchivedBranch(ctx context.Context, orgID, repoID, branchID uuid.UUID) (Branch, error)
 	LabelStore
 	ViewStore
+	ArtifactStore
 	// Link links a live branch to an issue by hand, beside the issues it works on, or sets the verb of its link to the
 	// issue by hand for a verb that isn't empty, and answers the link as it left it. A new link without a verb takes
 	// the one the branch's text gives the issue, or fixes. It records event issue.branch_linked, and the issue follows
@@ -447,7 +448,8 @@ func recordFailure(span trace.Span, what string, err error) error {
 	case errors.Is(err, ErrNotFound), errors.Is(err, orgs.ErrNotFound), errors.Is(err, ErrChanged), errors.As(err, &verr),
 		errors.Is(err, auth.ErrForbidden), errors.Is(err, ErrBranchNotFound), errors.Is(err, ErrLabelNotFound), errors.Is(err, ErrLabelChanged),
 		errors.Is(err, ErrLabelTaken), errors.As(err, new(*RelationError)), errors.Is(err, ErrViewNotFound), errors.Is(err, ErrViewChanged),
-		errors.Is(err, ErrTooManyViews), errors.Is(err, ErrBuiltInView), errors.Is(err, ErrNumberTaken):
+		errors.Is(err, ErrTooManyViews), errors.Is(err, ErrBuiltInView), errors.Is(err, ErrNumberTaken),
+		errors.Is(err, ErrArtifactNotFound), errors.Is(err, ErrArtifactAttached), errors.Is(err, ErrArtifactChanged):
 		return err
 	}
 	span.RecordError(err)
@@ -461,7 +463,8 @@ func wrap(what string, err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrChanged), errors.Is(err, ErrBranchNotFound), errors.Is(err, ErrLabelNotFound),
-		errors.Is(err, ErrLabelChanged), errors.Is(err, ErrLabelTaken), errors.As(err, new(*RelationError)):
+		errors.Is(err, ErrLabelChanged), errors.Is(err, ErrLabelTaken), errors.Is(err, ErrArtifactNotFound), errors.Is(err, ErrArtifactAttached),
+		errors.Is(err, ErrArtifactChanged), errors.As(err, new(*RelationError)):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)

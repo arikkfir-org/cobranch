@@ -841,7 +841,9 @@ func (q *Queries) PublishedArchivedBranches(ctx context.Context, repoID uuid.UUI
 
 const publishedArtifactVersions = `-- name: PublishedArtifactVersions :many
 SELECT v.id, v.artifact_id, v.number, v.body, v.note FROM artifact_versions v JOIN artifacts a ON a.id = v.artifact_id
-WHERE a.repo_id = $1 AND a.public_access = 'view' AND v.id > $2 ORDER BY v.id LIMIT $3
+WHERE ((a.repo_id = $1 AND a.public_access = 'view')
+    OR a.id IN (SELECT ia.artifact_id FROM issue_artifacts ia JOIN issues i ON i.id = ia.issue_id WHERE i.repo_id = $1 AND ia.open_to_readers))
+  AND v.id > $2 ORDER BY v.id LIMIT $3
 `
 
 type PublishedArtifactVersionsRow struct {
@@ -852,8 +854,8 @@ type PublishedArtifactVersionsRow struct {
 	Note       string
 }
 
-// PublishedArtifactVersions lists a page of the versions of the repository's artifacts marked public, every one of
-// which a visitor reads, by their IDs.
+// PublishedArtifactVersions lists a page of the versions of those artifacts, every one of which a visitor reads, by
+// their IDs.
 func (q *Queries) PublishedArtifactVersions(ctx context.Context, repoID *uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedArtifactVersionsRow, error) {
 	rows, err := q.db.Query(ctx, publishedArtifactVersions, repoID, afterID, rowLimit)
 	if err != nil {
@@ -882,7 +884,9 @@ func (q *Queries) PublishedArtifactVersions(ctx context.Context, repoID *uuid.UU
 
 const publishedArtifacts = `-- name: PublishedArtifacts :many
 SELECT a.id, a.title, a.summary FROM artifacts a
-WHERE a.repo_id = $1 AND a.public_access = 'view' AND a.id > $2 ORDER BY a.id LIMIT $3
+WHERE ((a.repo_id = $1 AND a.public_access = 'view')
+    OR a.id IN (SELECT ia.artifact_id FROM issue_artifacts ia JOIN issues i ON i.id = ia.issue_id WHERE i.repo_id = $1 AND ia.open_to_readers))
+  AND a.id > $2 ORDER BY a.id LIMIT $3
 `
 
 type PublishedArtifactsRow struct {
@@ -891,7 +895,8 @@ type PublishedArtifactsRow struct {
 	Summary string
 }
 
-// PublishedArtifacts lists a page of the artifacts of the repository that its owners marked public, by ID.
+// PublishedArtifacts lists a page of the artifacts that turning the repository public publishes, by ID: those of the
+// repository that its owners marked public, and those open on its issues.
 func (q *Queries) PublishedArtifacts(ctx context.Context, repoID *uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedArtifactsRow, error) {
 	rows, err := q.db.Query(ctx, publishedArtifacts, repoID, afterID, rowLimit)
 	if err != nil {

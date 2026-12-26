@@ -35,6 +35,10 @@ func TestLimitRefusals(t *testing.T) {
 			wantDetail: "You created 1 organization, and a user may create at most 1 here. An administrator can create more for you."},
 		{name: "a repository over the organization's limit", path: "/v1/orgs/acme/repos", body: `{"slug":"tools"}`, wantCode: "limit.repositories",
 			wantDetail: "This organization holds 1 repository, and it may hold at most 1. An administrator can raise its limit."},
+		{name: "an artifact over the organization's limit", path: "/v1/orgs/acme/artifacts", wantCode: "limit.artifacts",
+			body: `{"title":"Plan","kind":"document","mediaType":"text/markdown","body":"# Plan"}`,
+			wantDetail: "This organization's artifacts take 0 B, and this one adds 6 B: over its limit of 1 B. Nothing changed; " +
+				"deleting artifacts makes room, and an administrator can raise the limit."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -42,8 +46,9 @@ func TestLimitRefusals(t *testing.T) {
 			f.store.CreatedBy[uuid.New()] = f.nia.User.ID
 			f.service.WithLimits(fixedLimits{OrganizationsPerUser: 1, RepositoriesPerOrganization: 1})
 			f.repos.WithLimits(fixedLimits{OrganizationsPerUser: 1, RepositoriesPerOrganization: 1})
+			f.artifacts.WithLimits(fixedLimits{ArtifactsPerOrganization: 1})
 			viewer := &f.nia
-			if strings.Contains(tt.path, "repos") {
+			if strings.Contains(tt.path, "acme") {
 				viewer = &f.olivia
 			}
 			rec := f.call(viewer, "POST", tt.path, tt.body)

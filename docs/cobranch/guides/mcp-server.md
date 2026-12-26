@@ -129,6 +129,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `list_branch_issues`, `link_branch_issue`, `unlink_branch_issue` | The issues a branch fixes or is part of; links it to one by hand, or sets the link's verb; unlinks it from one |
 | `list_issue_relations`, `add_issue_relation`, `remove_issue_relation` | An issue's relations to other issues; relates it to another; removes a relation |
 | `place_issue_in_epic` | Moves an issue before or after another in the order of its epic's issues |
+| `list_issue_artifacts`, `attach_issue_artifact`, `update_issue_artifact`, `detach_issue_artifact` | An issue's artifacts; attaches one, saying whether the issue's readers may open it; opens or closes it; takes it off |
 | `list_labels`, `get_label`, `create_label`, `update_label`, `delete_label` | An organization's labels |
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.

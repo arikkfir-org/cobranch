@@ -1,7 +1,8 @@
 -- visitors_fixture writes, in repository repo of organization org, what a visitor of a public repository reads and
 -- what they never do: a row of every table visitors read, numbered n so that repositories of one organization keep
 -- their numbers apart, and beside them an API key, an artifact nobody made public, an issue attached to no repository,
--- a link from a branch to that issue and a relation to it, a private conversation about the repository, with their
+-- a link from a branch to that issue and a relation to it, an artifact closed on the repository's issue and one open on
+-- the other, a private conversation about the repository, with their
 -- chats and events, and an event of the organization's own activity.
 CREATE FUNCTION visitors_fixture(org uuid, repo uuid, n int) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
@@ -20,6 +21,9 @@ DECLARE
     conversation uuid := gen_random_uuid();
     public_artifact uuid := gen_random_uuid();
     private_artifact uuid := gen_random_uuid();
+    open_file uuid := gen_random_uuid();
+    closed_file uuid := gen_random_uuid();
+    loose_file uuid := gen_random_uuid();
     thread uuid;
     author uuid := (SELECT id FROM principals WHERE kind = 'user' ORDER BY id LIMIT 1);
 BEGIN
@@ -78,8 +82,19 @@ BEGIN
         (author, org, 'issue.created', loose_issue), (author, org, 'chat.message', loose_issue),
         (author, org, 'chat.message', conversation), (author, org, 'repository.created', repo);
     INSERT INTO artifacts (id, org_id, repo_id, title, kind, public_access) VALUES
-        (public_artifact, org, repo, 'Plan', 'document', 'view'), (private_artifact, org, repo, 'Notes', 'document', 'none');
+        (public_artifact, org, repo, 'Plan', 'document', 'view'), (private_artifact, org, repo, 'Notes', 'document', 'none'),
+        (open_file, org, NULL, 'Open', 'document', 'none'), (closed_file, org, NULL, 'Closed', 'document', 'none'),
+        (loose_file, org, NULL, 'Loose', 'document', 'none');
     INSERT INTO artifact_versions (artifact_id, number, id, media_type, body) VALUES
-        (public_artifact, 1, gen_random_uuid(), 'text/markdown', '# Plan'), (private_artifact, 1, gen_random_uuid(), 'text/markdown', '# Notes');
+        (public_artifact, 1, gen_random_uuid(), 'text/markdown', '# Plan'), (private_artifact, 1, gen_random_uuid(), 'text/markdown', '# Notes'),
+        (open_file, 1, gen_random_uuid(), 'text/markdown', '# Open'), (closed_file, 1, gen_random_uuid(), 'text/markdown', '# Closed'),
+        (loose_file, 1, gen_random_uuid(), 'text/markdown', '# Loose');
+    -- One marked public is on the issue closed, which its public audience opens all the same.
+    INSERT INTO issue_artifacts (issue_id, artifact_id, org_id, open_to_readers) VALUES
+        (issue, open_file, org, true), (issue, closed_file, org, false), (issue, public_artifact, org, false),
+        (loose_issue, loose_file, org, true), (loose_issue, open_file, org, false);
+    INSERT INTO events (actor_id, org_id, kind, subject_id, details)
+    SELECT author, org, 'issue.artifact_added', ia.issue_id, jsonb_build_object('artifactID', ia.artifact_id)
+    FROM issue_artifacts ia WHERE ia.issue_id IN (issue, loose_issue);
 END
 $$;
