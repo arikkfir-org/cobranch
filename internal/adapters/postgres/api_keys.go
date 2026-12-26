@@ -25,6 +25,14 @@ func credential(c queries.Credential) auth.Credential {
 	return out
 }
 
+// arrayOf is list as a query's array, empty rather than null for nil, which = ANY matches nothing of.
+func arrayOf[T any](list []T) []T {
+	if list == nil {
+		return []T{}
+	}
+	return list
+}
+
 // orNil is the ID p points to, or uuid.Nil.
 func orNil(p *uuid.UUID) uuid.UUID {
 	if p == nil {

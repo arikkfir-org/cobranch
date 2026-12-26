@@ -5,9 +5,12 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/issues"
+	"cobranch.dev/internal/services/orgs"
 )
 
 // withScoutsIssue is withIssues with ACME-1, about website, assigned to Scout by Max, which gives Scout task 4.
@@ -26,10 +29,12 @@ func withScoutOn(number int, viewer func(f *orgFixture) *auth.Authentication) fu
 	})
 }
 
-// guestReader is Nia as a guest of acme who reads website, with no issues.read.
+// guestReader is Nia as a guest of acme whose role on website reads its code, with no issues.read.
 func guestReader(f *orgFixture) *auth.Authentication {
 	f.store.AddMember(f.acme.ID, f.nia.User.ID, auth.RoleGuest)
-	f.store.Grant(f.nia.User.ID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
+	coder := orgs.Role{ID: uuid.New(), Name: "Coder", Permissions: []string{"repo.read"}}
+	f.store.RepositoryRoles = append(f.store.RepositoryRoles, coder)
+	f.store.Grant(f.nia.User.ID, coder.ID, auth.ScopeRepository, f.website.ID)
 	return &f.nia
 }
 
@@ -74,7 +79,7 @@ func TestAssignIssueToAgentAPI(t *testing.T) {
 			path: fixed("/v1/orgs/acme/tasks"), wantStatus: 200, check: wantTasks(3, 2, 1)},
 		{name: "nor finds it", viewer: withScoutsIssue(guestReader), method: http.MethodGet, path: fixed("/v1/orgs/acme/tasks/4"),
 			wantStatus: 404, wantCode: "task.not_found"},
-		{name: "nor that of an issue about no repository", viewer: withScoutOn(3, guestReader), method: http.MethodGet,
+		{name: "nor that of another repository's issue", viewer: withScoutOn(3, guestReader), method: http.MethodGet,
 			path: fixed("/v1/orgs/acme/tasks"), wantStatus: 200, check: wantTasks(3, 2, 1)},
 		{name: "which a member lists", viewer: withScoutOn(3, maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/tasks"),
 			wantStatus: 200, check: wantTasks(4, 3, 2, 1)},

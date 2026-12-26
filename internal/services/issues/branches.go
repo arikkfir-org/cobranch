@@ -311,10 +311,11 @@ func (s *Service) branch(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 }
 
 // linkable finds the live branch of the organization's repository by name, which v reads, and the issue of number,
-// for a change of the branch's link to it by hand. It takes issues.write, and repo.read on the repository. The default
+// for a change of the branch's link to it by hand. It takes issues.write on the issue's repository, or at the
+// organization, and repo.read on the branch's. An issue v doesn't read is refused as one that isn't there. The default
 // branch and Cobranch's own branches link to no issue, and no branch links to an epic.
 func (s *Service) linkable(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string, number int) (Branch, Issue, error) {
-	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
+	if _, err := s.reachOf(ctx, v, orgID, PermWrite); err != nil {
 		return Branch{}, Issue{}, err
 	}
 	if name == git.DefaultBranch {
@@ -328,12 +329,12 @@ func (s *Service) linkable(ctx context.Context, v Viewer, orgID, repoID uuid.UUI
 	if err != nil {
 		return Branch{}, Issue{}, err
 	}
-	issue, err := s.store.Get(ctx, orgID, number)
+	issue, _, err := s.allowed(ctx, v, orgID, number, PermWrite)
 	if errors.Is(err, ErrNotFound) {
-		return Branch{}, Issue{}, &orgs.ValidationError{Field: "number", Code: "issue.invalid", Message: "not an issue of this organization"}
+		return Branch{}, Issue{}, &orgs.ValidationError{Field: "number", Code: "issue.invalid", Message: "not an issue of this organization that you read"}
 	}
 	if err != nil {
-		return Branch{}, Issue{}, fmt.Errorf("finding the issue: %w", err)
+		return Branch{}, Issue{}, err
 	}
 	if issue.Kind == KindEpic {
 		return Branch{}, Issue{}, &orgs.ValidationError{Field: "number", Code: "issue.epic", Message: "an epic has no branches: link an issue in it"}
@@ -342,8 +343,8 @@ func (s *Service) linkable(ctx context.Context, v Viewer, orgID, repoID uuid.UUI
 }
 
 // Link links a live branch of the organization's repository to one of its issues by hand, for v, beside the issues it
-// already works on, and answers the link, with the issue as the link left it. It takes issues.write, and repo.read on
-// the repository. A verb sets the link's verb by hand, and the text no longer changes it. Without one, a new link
+// already works on, and answers the link, with the issue as the link left it. It takes what linkable says. A verb sets
+// the link's verb by hand, and the text no longer changes it. Without one, a new link
 // takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link
 // moves the issue as far as its least advanced branch, for v. The default branch and Cobranch's own branches work on no
 // issue.
@@ -372,7 +373,7 @@ func (s *Service) Link(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, n
 }
 
 // Unlink unlinks a live branch of the organization's repository from one of its issues by hand, for v, so its text
-// never links it again. It takes issues.write, and repo.read on the repository. Unlinking an issue the branch doesn't
+// never links it again. It takes what linkable says. Unlinking an issue the branch doesn't
 // link still keeps its text from linking it.
 func (s *Service) Unlink(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string, number int) error {
 	ctx, span := tracer.Start(ctx, "issues.Service.Unlink")

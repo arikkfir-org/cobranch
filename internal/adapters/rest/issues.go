@@ -18,6 +18,7 @@ import (
 
 // Issues is what the API needs of the issues' service, its organizations' labels included.
 type Issues interface {
+	ViewerPermissions(ctx context.Context, v issues.Viewer, orgID uuid.UUID) ([]string, error)
 	Labels
 	IssueViews
 	List(ctx context.Context, v issues.Viewer, orgID uuid.UUID, req issues.ListRequest) (issues.Page, error)
@@ -220,9 +221,7 @@ func issueInput(b IssueInput) (issues.Input, error) {
 	if b.AssigneeID != nil {
 		in.AssigneeID = *b.AssigneeID
 	}
-	if b.RepositoryID != nil {
-		in.RepositoryID = *b.RepositoryID
-	}
+	in.RepositoryID = b.RepositoryID
 	if b.LabelIDs != nil {
 		in.LabelIDs = *b.LabelIDs
 	}

@@ -90,10 +90,6 @@ const (
 	PermBypass = "repo.bypass"
 )
 
-// permIssuesRead reads issues, which a role at the organization gives on all of the organization's issues: by itself,
-// it puts nobody on a repository's Access tab.
-const permIssuesRead = "issues.read"
-
 // Limits says which limits apply to an organization: limits.Service.
 type Limits interface {
 	Organization(ctx context.Context, orgID uuid.UUID) (limits.Limits, error)
@@ -370,8 +366,7 @@ func (s *Service) Update(ctx context.Context, v Viewer, repoID uuid.UUID, in Inp
 
 // Access lists who holds roles on the repository, with each role, how it reaches the repository and since when;
 // it takes repo.read. A grant on the repository counts whatever its role gives there, and a role at the organization
-// only when it gives a repository permission besides issues.read, which at the organization reads the organization's
-// issues wherever they are attached: the organization's members page shows the rest.
+// only when it gives a repository permission: the organization's members page shows the rest.
 func (s *Service) Access(ctx context.Context, v Viewer, repoID uuid.UUID) ([]Access, error) {
 	if _, _, err := s.require(ctx, v, repoID, PermRead); err != nil {
 		return nil, err
@@ -385,7 +380,7 @@ func (s *Service) Access(ctx context.Context, v Viewer, repoID uuid.UUID) ([]Acc
 		access := Access{Principal: a.Principal}
 		for _, g := range a.Grants {
 			g.Role.Permissions = RepositoryPermissions(g.Role.Permissions)
-			if g.Through == ThroughOrganization && !slices.ContainsFunc(g.Role.Permissions, func(p string) bool { return p != permIssuesRead }) {
+			if g.Through == ThroughOrganization && len(g.Role.Permissions) == 0 {
 				continue
 			}
 			access.Grants = append(access.Grants, g)

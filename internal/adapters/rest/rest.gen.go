@@ -5391,7 +5391,7 @@ type Issue struct {
 	// Progress How far an epic is, over its issues that the viewer reads, without the Canceled and the Duplicate; absent when there is none to count, and for an issue.
 	Progress *EpicProgress `json:"progress,omitempty"`
 
-	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 
 	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
@@ -5425,7 +5425,7 @@ type IssueBranch struct {
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
 
-	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
 	Repository IssueRepository `json:"repository"`
 
 	// Stage How far a branch linked to an issue got, which moves the issue: the issue is as far as its least advanced branch. active is live and not merged. reviewed got a review since its last merge, from someone other than its head's author or pusher; a job's review doesn't count. merged was merged into main. delivered was merged, and every environment that follows main is Healthy at a commit that holds the merge, or none follows main. abandoned was archived without a merge. A merged branch with new commits is active until they get a review, and archived it is merged or delivered again.
@@ -5630,7 +5630,7 @@ type IssueGroup struct {
 	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Principal *Principal `json:"principal,omitempty"`
 
-	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 
 	// Value A status's, a priority's or an estimate's name, a principal's, a label's or a repository's ID, an epic's number, or none for the issues where the property isn't set.
@@ -5676,7 +5676,7 @@ type IssueImport struct {
 
 // IssueInput What creates an issue.
 type IssueInput struct {
-	// AssigneeID One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads.
+	// AssigneeID One of the organization's members who reads the issues of its repository (400 assignee.unreadable), or one of its agents that does, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads.
 	AssigneeID *openapi_types.UUID `json:"assigneeID,omitempty"`
 
 	// Description Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
@@ -5697,8 +5697,8 @@ type IssueInput struct {
 	// Priority How urgent an issue is.
 	Priority *IssuePriority `json:"priority,omitempty"`
 
-	// RepositoryID One of the organization's repositories, which the viewer reads.
-	RepositoryID *openapi_types.UUID `json:"repositoryID,omitempty"`
+	// RepositoryID The repository it belongs to, one of the organization's where the viewer holds issues.write, or that they read for an import. Whoever reads the repository's issues reads it.
+	RepositoryID openapi_types.UUID `json:"repositoryID"`
 
 	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
 	Status *IssueStatus `json:"status,omitempty"`
@@ -5729,7 +5729,7 @@ type IssueLiveBranch struct {
 
 // IssuePatch What changes an issue, as a merge patch; a field left out keeps its value.
 type IssuePatch struct {
-	// AssigneeID One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended.
+	// AssigneeID One of the organization's members who reads the issues of its repository (400 assignee.unreadable), or one of its agents that does, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended.
 	AssigneeID nullable.Nullable[openapi_types.UUID] `json:"assigneeID,omitempty"`
 
 	// Description Markdown, or MDX when it uses one of Cobranch's components, at most 65536 characters.
@@ -5747,7 +5747,7 @@ type IssuePatch struct {
 	// Priority How urgent an issue is.
 	Priority *IssuePriority `json:"priority,omitempty"`
 
-	// RepositoryID One of the organization's repositories, which the viewer reads, or null for none.
+	// RepositoryID The repository it moves to, one of the organization's where the viewer holds issues.write. null is refused (400 repository.required), since every issue belongs to one.
 	RepositoryID nullable.Nullable[openapi_types.UUID] `json:"repositoryID,omitempty"`
 
 	// Status Where an issue stands. Blocked means its work waits for something: a person or an agent sets it, and the next stage of a linked branch moves the issue on. Merged means its work is in main and waits for its delivery. Delivered, canceled and duplicate close it. An issue is a duplicate while it duplicates another, which its relation sets: a change to duplicate is refused with 400 status.duplicate.
@@ -5780,7 +5780,7 @@ type IssueRelation struct {
 // IssueRelationKind How an issue relates to another, in its own words. related reads the same from both issues. The other issue names blocks as blocked_by, and duplicates as duplicated_by.
 type IssueRelationKind string
 
-// IssueRepository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
+// IssueRepository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
 type IssueRepository struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`
@@ -5806,7 +5806,7 @@ type IssueSubgroup struct {
 	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Principal *Principal `json:"principal,omitempty"`
 
-	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
+	// Repository The repository an issue belongs to; absent for an older issue that has none, and for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
 	Value      string           `json:"value"`
 }
@@ -5887,7 +5887,7 @@ type IssueViewInput struct {
 	// Name 1 to 100 characters on one line.
 	Name string `json:"name"`
 
-	// Shared Whether the view is the organization's, which takes issues.write; a personal view is its owner's alone.
+	// Shared Whether the view is the organization's, which takes issues.write on one of its repositories; a personal view is its owner's alone.
 	Shared *bool `json:"shared,omitempty"`
 }
 
@@ -5899,7 +5899,7 @@ type IssueViewPatch struct {
 	// Name 1 to 100 characters on one line.
 	Name *string `json:"name,omitempty"`
 
-	// Shared Whether the view is the organization's. Sharing a personal view takes issues.write.
+	// Shared Whether the view is the organization's. Sharing a personal view takes issues.write on one of its repositories.
 	Shared *bool `json:"shared,omitempty"`
 }
 
@@ -6106,7 +6106,7 @@ type Label struct {
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
 
-	// Issues How many issues carry it.
+	// Issues How many of the issues the viewer reads carry it.
 	Issues int `json:"issues"`
 
 	// Name 1 to 50 characters on one line, unlike the organization's other labels' whatever their case.
@@ -6900,6 +6900,9 @@ type Organization struct {
 	// Version Counts its changes, those of its visibility too; its ETag, which changing or deleting it names in If-Match.
 	Version int64 `json:"version"`
 
+	// ViewerIssuePermissions Which of issues.read, issues.write and issues.manage the viewer holds at the organization or on at least one of its repositories, whose viewerPermissions say which; left out of a list of organizations.
+	ViewerIssuePermissions *[]string `json:"viewerIssuePermissions,omitempty"`
+
 	// ViewerPermissions The permissions the viewer holds at the organization.
 	ViewerPermissions []string `json:"viewerPermissions"`
 
@@ -6927,7 +6930,7 @@ type OrganizationOverview struct {
 	// From The period's first day, such as 2026-11-01.
 	From string `json:"from"`
 
-	// Issues The organization's open issues, and those opened in the period, epics left out; absent for a viewer who may not read its issues.
+	// Issues The organization's open issues, and those opened in the period, of those the viewer reads and epics left out; absent for a viewer who reads none of its issues.
 	Issues *OverviewIssues `json:"issues,omitempty"`
 
 	// Members The organization's members.
@@ -7033,7 +7036,7 @@ type OverviewFigures struct {
 	Tasks    int64  `json:"tasks"`
 }
 
-// OverviewIssues The organization's open issues, and those opened in the period, epics left out; absent for a viewer who may not read its issues.
+// OverviewIssues The organization's open issues, and those opened in the period, of those the viewer reads and epics left out; absent for a viewer who reads none of its issues.
 type OverviewIssues struct {
 	OpenCount   int64 `json:"openCount"`
 	OpenedCount int64 `json:"openedCount"`
@@ -9458,7 +9461,7 @@ type ListIssuesParams struct {
 	// Group Only the issues of one group, by its value at each level of the grouping, comma-separated, as a listed issue's group says: such as group=todo, or group=todo,none for the issues in Todo assigned to nobody. A value for the first level alone lists the whole group. A value that a filter on the level's property would refuse is refused here too, with group.invalid.
 	Group *string `form:"group,omitempty" json:"group,omitempty"`
 
-	// Repository Only the issues about this repository, by ID, besides what the view or the filter shows, as a repository's Issues tab lists them.
+	// Repository Only the issues of this repository, by ID, besides what the view or the filter shows, as a repository's Issues tab lists them.
 	Repository *IssueListRepository `form:"repository,omitempty" json:"repository,omitempty"`
 
 	// Cursor Where the page starts, from the previous page's Link; absent for the first. It counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one.
@@ -9485,7 +9488,7 @@ type ListIssueGroupsParams struct {
 	// GroupBy What the list groups by, in place of the view's grouping: up to two properties, comma-separated, such as groupBy=status,assignee. An empty value groups by nothing.
 	GroupBy *IssueListGroupBy `form:"groupBy,omitempty" json:"groupBy,omitempty"`
 
-	// Repository Only the issues about this repository, by ID, besides what the view or the filter shows, as a repository's Issues tab lists them.
+	// Repository Only the issues of this repository, by ID, besides what the view or the filter shows, as a repository's Issues tab lists them.
 	Repository *IssueListRepository `form:"repository,omitempty" json:"repository,omitempty"`
 
 	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
@@ -11501,7 +11504,7 @@ type ServerInterface interface {
 	// ListIssueViews The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
 	// (GET /orgs/{org}/issue-views)
 	ListIssueViews(w http.ResponseWriter, r *http.Request, org Org)
-	// CreateIssueView Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write at the organization. One principal saves at most 100 views in an organization.
+	// CreateIssueView Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write, at the organization or on any of its repositories: everyone who reads any of its issues sees the view's name. One principal saves at most 100 views in an organization.
 	// (POST /orgs/{org}/issue-views)
 	CreateIssueView(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteIssueView Deletes one of the organization's saved views, with everyone's pins of it; takes what updateIssueView takes. The deletion names the ETag it was made from in If-Match; without it, the answer is 428.
@@ -11510,7 +11513,7 @@ type ServerInterface interface {
 	// GetIssueView One of the views of the organization's issues that the viewer reads; takes what listIssueViews takes.
 	// (GET /orgs/{org}/issue-views/{view})
 	GetIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath, params GetIssueViewParams)
-	// UpdateIssueView Changes the fields the merge patch (RFC 7396) names of one of the organization's saved views, and the parts of its definition the patch names. A personal view is its owner's alone to change. A shared view takes issues.write for its owner and issues.manage for anyone else. Sharing a personal view takes issues.write. A view made personal stays its owner's, and leaves everyone else's pins. A view whose owner was deleted stays shared. A built-in view can't be changed. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// UpdateIssueView Changes the fields the merge patch (RFC 7396) names of one of the organization's saved views, and the parts of its definition the patch names. A personal view is its owner's alone to change. A shared view takes issues.write for its owner, at the organization or on any of its repositories, and issues.manage at the organization for anyone else. Sharing a personal view takes issues.write as createIssueView does. A view made personal stays its owner's, and leaves everyone else's pins. A view whose owner was deleted stays shared. A built-in view can't be changed. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/issue-views/{view})
 	UpdateIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath, params UpdateIssueViewParams)
 	// UnpinIssueView Takes one of the organization's saved views off the viewer's pins; takes what pinIssueView takes.
@@ -11519,28 +11522,28 @@ type ServerInterface interface {
 	// PinIssueView Pins one of the organization's saved views for the viewer, which the Console shows under Issues in the sidebar. It takes a saved view the viewer reads; a visitor pins none. A built-in view always shows there, so it has no pin. Pinning a view again changes nothing.
 	// (PUT /orgs/{org}/issue-views/{view}/pin)
 	PinIssueView(w http.ResponseWriter, r *http.Request, org Org, view IssueViewPath)
-	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on kind or on identifier. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on kind or on identifier. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues that belong to them. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(w http.ResponseWriter, r *http.Request, org Org, params ListIssuesParams)
-	// CreateIssue Creates an issue in the organization, or an epic, numbered after its last, with the viewer its creator; takes issues.write, repo.read on the repository it is about, and reading the epic it is in.
+	// CreateIssue Creates an issue, or an epic, in one of the organization's repositories, numbered after its last, with the viewer its creator; takes issues.write, at the organization or on the repository it belongs to, and reading the epic it is in.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(w http.ResponseWriter, r *http.Request, org Org)
 	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' view, filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
 	// (GET /orgs/{org}/issues/groups)
 	ListIssueGroups(w http.ResponseWriter, r *http.Request, org Org, params ListIssueGroupsParams)
-	// ImportIssue Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it is about, and reading the epic it is in. Its creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
+	// ImportIssue Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it belongs to, and reading the epic it is in. Its creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
 	// (POST /orgs/{org}/issues/import)
 	ImportIssue(w http.ResponseWriter, r *http.Request, org Org)
-	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
+	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write, at the organization or on any of its repositories, as saving a description does.
 	// (POST /orgs/{org}/issues/preview)
 	PreviewIssueDescription(w http.ResponseWriter, r *http.Request, org Org)
-	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog. The issues of a deleted epic stay, in none.
+	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage, at the organization or on the issue's repository. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog. The issues of a deleted epic stay, in none.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params DeleteIssueParams)
 	// GetIssue One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number})
 	GetIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params GetIssueParams)
-	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it, making it about no repository or taking it out of its epic; takes issues.write, repo.read on a repository it makes it about, and reading an epic it puts it in. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
+	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or taking it out of its epic; takes issues.write, at the organization or on the issue's repository, and reading an epic it puts it in. Moving it to another repository takes issues.write there too, and whoever reads that repository's issues reads it from then on. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
 	// (PATCH /orgs/{org}/issues/{number})
 	UpdateIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params UpdateIssueParams)
 	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
@@ -11552,25 +11555,25 @@ type ServerInterface interface {
 	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/issues/{number}/chat)
 	ListIssueChatThreads(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueChatThreadsParams)
-	// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	// (POST /orgs/{org}/issues/{number}/chat/threads)
 	StartIssueChatThread(w http.ResponseWriter, r *http.Request, org Org, number Number)
 	// GetIssueChatThread One of the issue's chat threads, with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository.
 	// (GET /orgs/{org}/issues/{number}/chat/threads/{thread})
 	GetIssueChatThread(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID, params GetIssueChatThreadParams)
-	// UpdateIssueChatThread Resolves one of the issue's chat threads, or opens it again; takes issues.write for a thread the viewer started and issues.manage for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	// UpdateIssueChatThread Resolves one of the issue's chat threads, or opens it again; takes issues.write for a thread the viewer started and issues.manage for another's, at the organization or on the issue's repository. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
 	// (PATCH /orgs/{org}/issues/{number}/chat/threads/{thread})
 	UpdateIssueChatThread(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID, params UpdateIssueChatThreadParams)
-	// PostIssueChatMessage Posts a message to one of the issue's chat threads for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	// PostIssueChatMessage Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	// (POST /orgs/{org}/issues/{number}/chat/threads/{thread}/messages)
 	PostIssueChatMessage(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID)
-	// DeleteIssueChatMessage Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it; takes issues.write for the viewer's own and issues.manage for another's. The deletion names the message's ETag in If-Match; without it, the answer is 428.
+	// DeleteIssueChatMessage Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it; takes issues.write for the viewer's own and issues.manage for another's, at the organization or on the issue's repository. The deletion names the message's ETag in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	DeleteIssueChatMessage(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID, messageID MessageID, params DeleteIssueChatMessageParams)
 	// GetIssueChatMessage One of the messages of one of the issue's chat threads; takes issues.read, at the organization or on the issue's repository.
 	// (GET /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	GetIssueChatMessage(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID, messageID MessageID, params GetIssueChatMessageParams)
-	// EditIssueChatMessage Changes the body of one of the viewer's messages; takes issues.write, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
+	// EditIssueChatMessage Changes the body of one of the viewer's messages; takes issues.write, at the organization or on the issue's repository, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	EditIssueChatMessage(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID, messageID MessageID, params EditIssueChatMessageParams)
 	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, at the organization or on the issue's repository, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
@@ -11579,10 +11582,10 @@ type ServerInterface interface {
 	// ListIssueRelations The relations of one of the organization's issues to its other issues, each named as this issue shows it: by name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes issues.read, at the organization or on the issue's repository, and lists only the relations to issues the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/relations)
 	ListIssueRelations(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueRelationsParams)
-	// RemoveIssueRelation Removes the relation that one of the organization's issues has to another, named kind in this issue's words, for the viewer. Takes issues.write, and the viewer reads both issues. Removing a duplicates relation moves the duplicate to Backlog. Issues that don't relate so answer 204 too.
+	// RemoveIssueRelation Removes the relation that one of the organization's issues has to another, named kind in this issue's words, for the viewer. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; removing duplicated_by takes issues.write on the other issue too. Removing a duplicates relation moves the duplicate to Backlog. Issues that don't relate so answer 204 too.
 	// (DELETE /orgs/{org}/issues/{number}/relations/{kind}/{other})
 	RemoveIssueRelation(w http.ResponseWriter, r *http.Request, org Org, number Number, kind RelationKind, other OtherIssue)
-	// AddIssueRelation Relates one of the organization's issues to another as kind says, in this issue's words, for the viewer. Takes issues.write, and the viewer reads both issues. Two issues have one relation at most: the same relation again changes nothing, and another one answers 409 relation.exists. duplicates makes this issue a Duplicate, which closes it, and duplicated_by makes the other one. A duplicate points at the original: 409 relation.duplicate_of_duplicate when the original is itself a duplicate, relation.already_duplicate when the duplicate duplicates another issue already, and relation.has_duplicates when other issues duplicate it. An issue never relates to itself: 400 relation.self.
+	// AddIssueRelation Relates one of the organization's issues to another as kind says, in this issue's words, for the viewer. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; duplicated_by takes issues.write on the other issue too, whose status it changes. Two issues have one relation at most: the same relation again changes nothing, and another one answers 409 relation.exists. duplicates makes this issue a Duplicate, which closes it, and duplicated_by makes the other one. A duplicate points at the original: 409 relation.duplicate_of_duplicate when the original is itself a duplicate, relation.already_duplicate when the duplicate duplicates another issue already, and relation.has_duplicates when other issues duplicate it. An issue never relates to itself: 400 relation.self.
 	// (PUT /orgs/{org}/issues/{number}/relations/{kind}/{other})
 	AddIssueRelation(w http.ResponseWriter, r *http.Request, org Org, number Number, kind RelationKind, other OtherIssue)
 	// ListJoinRequests The requests to join the organization that wait, oldest first; takes org.members.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -11597,19 +11600,19 @@ type ServerInterface interface {
 	// DeclineJoinRequest Declines a request that waits; takes org.members.manage.
 	// (POST /orgs/{org}/join-requests/{id}/decline)
 	DeclineJoinRequest(w http.ResponseWriter, r *http.Request, org Org, id Id)
-	// ListLabels The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization.
+	// ListLabels The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read, at the organization or on one of its repositories.
 	// (GET /orgs/{org}/labels)
 	ListLabels(w http.ResponseWriter, r *http.Request, org Org)
-	// CreateLabel Creates a label in the organization, named unlike its others whatever their case; takes issues.manage.
+	// CreateLabel Creates a label in the organization, named unlike its others whatever their case; takes issues.manage at the organization.
 	// (POST /orgs/{org}/labels)
 	CreateLabel(w http.ResponseWriter, r *http.Request, org Org)
-	// DeleteLabel Deletes one of the organization's labels, which takes it off every issue; takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
+	// DeleteLabel Deletes one of the organization's labels, which takes it off every issue; takes issues.manage at the organization. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/labels/{label})
 	DeleteLabel(w http.ResponseWriter, r *http.Request, org Org, labelID LabelID, params DeleteLabelParams)
-	// GetLabel One of the organization's labels; takes issues.read at the organization.
+	// GetLabel One of the organization's labels; takes issues.read, at the organization or on one of its repositories.
 	// (GET /orgs/{org}/labels/{label})
 	GetLabel(w http.ResponseWriter, r *http.Request, org Org, labelID LabelID, params GetLabelParams)
-	// UpdateLabel Changes the fields the merge patch (RFC 7396) names of one of the organization's labels, which its issues then show; takes issues.manage. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// UpdateLabel Changes the fields the merge patch (RFC 7396) names of one of the organization's labels, which its issues then show; takes issues.manage at the organization. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/labels/{label})
 	UpdateLabel(w http.ResponseWriter, r *http.Request, org Org, labelID LabelID, params UpdateLabelParams)
 	// LeaveOrganization Leaves the organization, dropping every role held there; its last Owner can't.
@@ -11653,7 +11656,7 @@ type ServerInterface interface {
 	// SetModel Makes one of the organization's models its default, which a new agent starts on, in place of the one before it, or leaves the organization with no default if it is the default and default is false or absent. Takes org.manage. A model the catalog no longer lists, made the default, answers 400 model.unlisted, and one it lacks 404. The change names the model's ETag in If-Match; without it, the answer is 428. Adding a model and setting its prices are deprecated, as the installation's catalog adds an organization's models with their prices: a price in the body other than the catalog's answers 400 model.price_read_only, and an add (If-None-Match: *) 409 model.catalog_kept, or 412 for a model the organization has, each refusal announcing their end.
 	// (PUT /orgs/{org}/models/{provider}/{model})
 	SetModel(w http.ResponseWriter, r *http.Request, org Org, provider Provider, model ModelName, params SetModelParams)
-	// GetOrganizationOverview How the organization's work stands, and what it did over a period of days in a time zone: its members, repositories and agents, its open issues and those opened in the period, its Ready and Blocked branches, its agents at work and tasks queued, the period's totals and each of its days, and each repository's share. Takes org.read. Branches and repositories are those the viewer reads, and issues show only to a viewer holding issues.read; the days count every task and job run of the organization, as its usage counts every repository. With If-None-Match and wait, it waits up to wait seconds for the figures to change before it answers 304, so a client follows the figures by asking again with the answer's ETag.
+	// GetOrganizationOverview How the organization's work stands, and what it did over a period of days in a time zone: its members, repositories and agents, its open issues and those opened in the period, its Ready and Blocked branches, its agents at work and tasks queued, the period's totals and each of its days, and each repository's share. Takes org.read. Branches, repositories and issues are those the viewer reads, and a viewer who reads no issues gets no count of them; the days count every task and job run of the organization, as its usage counts every repository. With If-None-Match and wait, it waits up to wait seconds for the figures to change before it answers 304, so a client follows the figures by asking again with the answer's ETag.
 	// (GET /orgs/{org}/overview)
 	GetOrganizationOverview(w http.ResponseWriter, r *http.Request, org Org, params GetOrganizationOverviewParams)
 	// ListOrganizationPublicationChecks A page of the organization's publication checks of its own content, newest first, without their findings; takes org.manage. A check of an organization's own content scans what it says of itself, its slug and name, all a public organization shows a visitor beside its public repositories, whose own checks read theirs.
@@ -11812,10 +11815,10 @@ type ServerInterface interface {
 	// ListBranchIssues The issues the branch works on: those it fixes first, then those it is part of, each by number. Takes repo.read and lists only the issues the viewer reads. main works on none. A branch only Cobranch writes isn't found (404, branch.not_found). With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/branches/{branch}/issues)
 	ListBranchIssues(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, params ListBranchIssuesParams)
-	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, and repo.read. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
+	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
 	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	UnlinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, number Number)
-	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid. An epic takes no branch: 400 issue.epic.
+	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid. An epic takes no branch: 400 issue.epic.
 	// (PUT /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	LinkBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, number Number)
 	// RunJob Starts a job that the branch's head declares with a manual trigger, at that head, for the viewer; takes jobs.run. A job without a manual trigger answers 409 job.not_manual, and one whose run at the head hasn't ended 409 run.active.
@@ -12162,13 +12165,13 @@ type ServerInterface interface {
 	// GetOrganizationSpend What the organization's agents spent in a month, in a time zone: each agent's tasks queued then and what its calls then cost, with the costliest of those tasks that the viewer sees, and what each model's calls then read, wrote and cost. Takes org.read. The counts and amounts count every task of the organization, those on repositories the viewer doesn't read too, as its usage counts every repository.
 	// (GET /orgs/{org}/spend)
 	GetOrganizationSpend(w http.ResponseWriter, r *http.Request, org Org, params GetOrganizationSpendParams)
-	// ListTasks A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListTasks A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues the viewer doesn't read; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/tasks)
 	ListTasks(w http.ResponseWriter, r *http.Request, org Org, params ListTasksParams)
 	// AssignTask Assigns a task to one of the organization's agents, queued until the controller runs it; whatever it does is capped by the assigner's permissions as they are when it acts. Takes agents.assign, and repo.read on the repository it names. An agent assigns no tasks. A repository's agent works in its repository alone (400 agent.elsewhere), and a retired one takes none (400 agent.retired).
 	// (POST /orgs/{org}/tasks)
 	AssignTask(w http.ResponseWriter, r *http.Request, org Org)
-	// GetTask One of the organization's tasks by its number; takes org.read, repo.read on the repository it names, and issues.read for an issue's task.
+	// GetTask One of the organization's tasks by its number; takes org.read, repo.read on the repository it names, and issues.read for an issue's task, at the organization or on the issue's repository.
 	// (GET /orgs/{org}/tasks/{number})
 	GetTask(w http.ResponseWriter, r *http.Request, org Org, number TaskNumber, params GetTaskParams)
 	// CancelTask Cancels one of the organization's tasks that hasn't ended; takes being its assigner, or org.principals.manage. A task that has ended answers 409 task.ended; If-Match, when given, refuses with 412 a change made meanwhile.
@@ -68458,7 +68461,7 @@ type StrictServerInterface interface {
 	// ListIssueViews The views of the organization's issues that the viewer reads: the built-in views (all, board, mine and epics), then the saved views that are shared and the viewer's own personal ones, by name. Each says whether the viewer pinned it. It takes issues.read, at the organization or on one of its repositories. A visitor reads the built-in views alone.
 	// (GET /orgs/{org}/issue-views)
 	ListIssueViews(ctx context.Context, request ListIssueViewsRequestObject) (ListIssueViewsResponseObject, error)
-	// CreateIssueView Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write at the organization. One principal saves at most 100 views in an organization.
+	// CreateIssueView Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write, at the organization or on any of its repositories: everyone who reads any of its issues sees the view's name. One principal saves at most 100 views in an organization.
 	// (POST /orgs/{org}/issue-views)
 	CreateIssueView(ctx context.Context, request CreateIssueViewRequestObject) (CreateIssueViewResponseObject, error)
 	// DeleteIssueView Deletes one of the organization's saved views, with everyone's pins of it; takes what updateIssueView takes. The deletion names the ETag it was made from in If-Match; without it, the answer is 428.
@@ -68467,7 +68470,7 @@ type StrictServerInterface interface {
 	// GetIssueView One of the views of the organization's issues that the viewer reads; takes what listIssueViews takes.
 	// (GET /orgs/{org}/issue-views/{view})
 	GetIssueView(ctx context.Context, request GetIssueViewRequestObject) (GetIssueViewResponseObject, error)
-	// UpdateIssueView Changes the fields the merge patch (RFC 7396) names of one of the organization's saved views, and the parts of its definition the patch names. A personal view is its owner's alone to change. A shared view takes issues.write for its owner and issues.manage for anyone else. Sharing a personal view takes issues.write. A view made personal stays its owner's, and leaves everyone else's pins. A view whose owner was deleted stays shared. A built-in view can't be changed. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// UpdateIssueView Changes the fields the merge patch (RFC 7396) names of one of the organization's saved views, and the parts of its definition the patch names. A personal view is its owner's alone to change. A shared view takes issues.write for its owner, at the organization or on any of its repositories, and issues.manage at the organization for anyone else. Sharing a personal view takes issues.write as createIssueView does. A view made personal stays its owner's, and leaves everyone else's pins. A view whose owner was deleted stays shared. A built-in view can't be changed. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/issue-views/{view})
 	UpdateIssueView(ctx context.Context, request UpdateIssueViewRequestObject) (UpdateIssueViewResponseObject, error)
 	// UnpinIssueView Takes one of the organization's saved views off the viewer's pins; takes what pinIssueView takes.
@@ -68476,28 +68479,28 @@ type StrictServerInterface interface {
 	// PinIssueView Pins one of the organization's saved views for the viewer, which the Console shows under Issues in the sidebar. It takes a saved view the viewer reads; a visitor pins none. A built-in view always shows there, so it has no pin. Pinning a view again changes nothing.
 	// (PUT /orgs/{org}/issue-views/{view}/pin)
 	PinIssueView(ctx context.Context, request PinIssueViewRequestObject) (PinIssueViewResponseObject, error)
-	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on kind or on identifier. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on kind or on identifier. The request's own filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues that belong to them. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none. A condition on a branch the viewer doesn't read matches nothing. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(ctx context.Context, request ListIssuesRequestObject) (ListIssuesResponseObject, error)
-	// CreateIssue Creates an issue in the organization, or an epic, numbered after its last, with the viewer its creator; takes issues.write, repo.read on the repository it is about, and reading the epic it is in.
+	// CreateIssue Creates an issue, or an epic, in one of the organization's repositories, numbered after its last, with the viewer its creator; takes issues.write, at the organization or on the repository it belongs to, and reading the epic it is in.
 	// (POST /orgs/{org}/issues)
 	CreateIssue(ctx context.Context, request CreateIssueRequestObject) (CreateIssueResponseObject, error)
 	// ListIssueGroups How many of the organization's issues a list holds, as listIssues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes listIssues' view, filter, grouping and repository, and counts only what listIssues lists. It takes no sort, which changes no count. With If-None-Match and wait, it waits up to wait seconds for the counts to change before it answers 304.
 	// (GET /orgs/{org}/issues/groups)
 	ListIssueGroups(ctx context.Context, request ListIssueGroupsRequestObject) (ListIssueGroupsResponseObject, error)
-	// ImportIssue Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it is about, and reading the epic it is in. Its creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
+	// ImportIssue Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it belongs to, and reading the epic it is in. Its creator and its comments' authors are members or agents of the organization. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. It starts nothing: an agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has answers 409 issue.number_taken, so a repeated import makes no second issue.
 	// (POST /orgs/{org}/issues/import)
 	ImportIssue(ctx context.Context, request ImportIssueRequestObject) (ImportIssueResponseObject, error)
-	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write at the organization, as saving a description does.
+	// PreviewIssueDescription Renders a draft of an issue's description as an issue shows it once saved, and keeps nothing: what it is written in, and a Markdown draft rendered as getIssue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does: the Console renders it. A draft can be too long for an address, so it comes in the body. Takes issues.write, at the organization or on any of its repositories, as saving a description does.
 	// (POST /orgs/{org}/issues/preview)
 	PreviewIssueDescription(ctx context.Context, request PreviewIssueDescriptionRequestObject) (PreviewIssueDescriptionResponseObject, error)
-	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog. The issues of a deleted epic stay, in none.
+	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage, at the organization or on the issue's repository. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428. Its relations go with it, and the issues that duplicate it move to Backlog. The issues of a deleted epic stay, in none.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(ctx context.Context, request DeleteIssueRequestObject) (DeleteIssueResponseObject, error)
 	// GetIssue One of the organization's issues, by number, with a Markdown description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number})
 	GetIssue(ctx context.Context, request GetIssueRequestObject) (GetIssueResponseObject, error)
-	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it, making it about no repository or taking it out of its epic; takes issues.write, repo.read on a repository it makes it about, and reading an epic it puts it in. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
+	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or taking it out of its epic; takes issues.write, at the organization or on the issue's repository, and reading an epic it puts it in. Moving it to another repository takes issues.write there too, and whoever reads that repository's issues reads it from then on. The change names the ETag it was made from in If-Match; without it, the answer is 428. Status duplicate is refused with 400 status.duplicate: add the duplicates relation instead (addIssueRelation). A Duplicate moved to another status no longer duplicates its original.
 	// (PATCH /orgs/{org}/issues/{number})
 	UpdateIssue(ctx context.Context, request UpdateIssueRequestObject) (UpdateIssueResponseObject, error)
 	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
@@ -68509,25 +68512,25 @@ type StrictServerInterface interface {
 	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/issues/{number}/chat)
 	ListIssueChatThreads(ctx context.Context, request ListIssueChatThreadsRequestObject) (ListIssueChatThreadsResponseObject, error)
-	// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	// (POST /orgs/{org}/issues/{number}/chat/threads)
 	StartIssueChatThread(ctx context.Context, request StartIssueChatThreadRequestObject) (StartIssueChatThreadResponseObject, error)
 	// GetIssueChatThread One of the issue's chat threads, with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository.
 	// (GET /orgs/{org}/issues/{number}/chat/threads/{thread})
 	GetIssueChatThread(ctx context.Context, request GetIssueChatThreadRequestObject) (GetIssueChatThreadResponseObject, error)
-	// UpdateIssueChatThread Resolves one of the issue's chat threads, or opens it again; takes issues.write for a thread the viewer started and issues.manage for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	// UpdateIssueChatThread Resolves one of the issue's chat threads, or opens it again; takes issues.write for a thread the viewer started and issues.manage for another's, at the organization or on the issue's repository. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
 	// (PATCH /orgs/{org}/issues/{number}/chat/threads/{thread})
 	UpdateIssueChatThread(ctx context.Context, request UpdateIssueChatThreadRequestObject) (UpdateIssueChatThreadResponseObject, error)
-	// PostIssueChatMessage Posts a message to one of the issue's chat threads for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	// PostIssueChatMessage Posts a message to one of the issue's chat threads for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	// (POST /orgs/{org}/issues/{number}/chat/threads/{thread}/messages)
 	PostIssueChatMessage(ctx context.Context, request PostIssueChatMessageRequestObject) (PostIssueChatMessageResponseObject, error)
-	// DeleteIssueChatMessage Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it; takes issues.write for the viewer's own and issues.manage for another's. The deletion names the message's ETag in If-Match; without it, the answer is 428.
+	// DeleteIssueChatMessage Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it; takes issues.write for the viewer's own and issues.manage for another's, at the organization or on the issue's repository. The deletion names the message's ETag in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	DeleteIssueChatMessage(ctx context.Context, request DeleteIssueChatMessageRequestObject) (DeleteIssueChatMessageResponseObject, error)
 	// GetIssueChatMessage One of the messages of one of the issue's chat threads; takes issues.read, at the organization or on the issue's repository.
 	// (GET /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	GetIssueChatMessage(ctx context.Context, request GetIssueChatMessageRequestObject) (GetIssueChatMessageResponseObject, error)
-	// EditIssueChatMessage Changes the body of one of the viewer's messages; takes issues.write, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
+	// EditIssueChatMessage Changes the body of one of the viewer's messages; takes issues.write, at the organization or on the issue's repository, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	EditIssueChatMessage(ctx context.Context, request EditIssueChatMessageRequestObject) (EditIssueChatMessageResponseObject, error)
 	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, at the organization or on the issue's repository, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
@@ -68536,10 +68539,10 @@ type StrictServerInterface interface {
 	// ListIssueRelations The relations of one of the organization's issues to its other issues, each named as this issue shows it: by name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes issues.read, at the organization or on the issue's repository, and lists only the relations to issues the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/relations)
 	ListIssueRelations(ctx context.Context, request ListIssueRelationsRequestObject) (ListIssueRelationsResponseObject, error)
-	// RemoveIssueRelation Removes the relation that one of the organization's issues has to another, named kind in this issue's words, for the viewer. Takes issues.write, and the viewer reads both issues. Removing a duplicates relation moves the duplicate to Backlog. Issues that don't relate so answer 204 too.
+	// RemoveIssueRelation Removes the relation that one of the organization's issues has to another, named kind in this issue's words, for the viewer. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; removing duplicated_by takes issues.write on the other issue too. Removing a duplicates relation moves the duplicate to Backlog. Issues that don't relate so answer 204 too.
 	// (DELETE /orgs/{org}/issues/{number}/relations/{kind}/{other})
 	RemoveIssueRelation(ctx context.Context, request RemoveIssueRelationRequestObject) (RemoveIssueRelationResponseObject, error)
-	// AddIssueRelation Relates one of the organization's issues to another as kind says, in this issue's words, for the viewer. Takes issues.write, and the viewer reads both issues. Two issues have one relation at most: the same relation again changes nothing, and another one answers 409 relation.exists. duplicates makes this issue a Duplicate, which closes it, and duplicated_by makes the other one. A duplicate points at the original: 409 relation.duplicate_of_duplicate when the original is itself a duplicate, relation.already_duplicate when the duplicate duplicates another issue already, and relation.has_duplicates when other issues duplicate it. An issue never relates to itself: 400 relation.self.
+	// AddIssueRelation Relates one of the organization's issues to another as kind says, in this issue's words, for the viewer. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; duplicated_by takes issues.write on the other issue too, whose status it changes. Two issues have one relation at most: the same relation again changes nothing, and another one answers 409 relation.exists. duplicates makes this issue a Duplicate, which closes it, and duplicated_by makes the other one. A duplicate points at the original: 409 relation.duplicate_of_duplicate when the original is itself a duplicate, relation.already_duplicate when the duplicate duplicates another issue already, and relation.has_duplicates when other issues duplicate it. An issue never relates to itself: 400 relation.self.
 	// (PUT /orgs/{org}/issues/{number}/relations/{kind}/{other})
 	AddIssueRelation(ctx context.Context, request AddIssueRelationRequestObject) (AddIssueRelationResponseObject, error)
 	// ListJoinRequests The requests to join the organization that wait, oldest first; takes org.members.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -68554,19 +68557,19 @@ type StrictServerInterface interface {
 	// DeclineJoinRequest Declines a request that waits; takes org.members.manage.
 	// (POST /orgs/{org}/join-requests/{id}/decline)
 	DeclineJoinRequest(ctx context.Context, request DeclineJoinRequestRequestObject) (DeclineJoinRequestResponseObject, error)
-	// ListLabels The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization.
+	// ListLabels The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read, at the organization or on one of its repositories.
 	// (GET /orgs/{org}/labels)
 	ListLabels(ctx context.Context, request ListLabelsRequestObject) (ListLabelsResponseObject, error)
-	// CreateLabel Creates a label in the organization, named unlike its others whatever their case; takes issues.manage.
+	// CreateLabel Creates a label in the organization, named unlike its others whatever their case; takes issues.manage at the organization.
 	// (POST /orgs/{org}/labels)
 	CreateLabel(ctx context.Context, request CreateLabelRequestObject) (CreateLabelResponseObject, error)
-	// DeleteLabel Deletes one of the organization's labels, which takes it off every issue; takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
+	// DeleteLabel Deletes one of the organization's labels, which takes it off every issue; takes issues.manage at the organization. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/labels/{label})
 	DeleteLabel(ctx context.Context, request DeleteLabelRequestObject) (DeleteLabelResponseObject, error)
-	// GetLabel One of the organization's labels; takes issues.read at the organization.
+	// GetLabel One of the organization's labels; takes issues.read, at the organization or on one of its repositories.
 	// (GET /orgs/{org}/labels/{label})
 	GetLabel(ctx context.Context, request GetLabelRequestObject) (GetLabelResponseObject, error)
-	// UpdateLabel Changes the fields the merge patch (RFC 7396) names of one of the organization's labels, which its issues then show; takes issues.manage. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// UpdateLabel Changes the fields the merge patch (RFC 7396) names of one of the organization's labels, which its issues then show; takes issues.manage at the organization. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/labels/{label})
 	UpdateLabel(ctx context.Context, request UpdateLabelRequestObject) (UpdateLabelResponseObject, error)
 	// LeaveOrganization Leaves the organization, dropping every role held there; its last Owner can't.
@@ -68610,7 +68613,7 @@ type StrictServerInterface interface {
 	// SetModel Makes one of the organization's models its default, which a new agent starts on, in place of the one before it, or leaves the organization with no default if it is the default and default is false or absent. Takes org.manage. A model the catalog no longer lists, made the default, answers 400 model.unlisted, and one it lacks 404. The change names the model's ETag in If-Match; without it, the answer is 428. Adding a model and setting its prices are deprecated, as the installation's catalog adds an organization's models with their prices: a price in the body other than the catalog's answers 400 model.price_read_only, and an add (If-None-Match: *) 409 model.catalog_kept, or 412 for a model the organization has, each refusal announcing their end.
 	// (PUT /orgs/{org}/models/{provider}/{model})
 	SetModel(ctx context.Context, request SetModelRequestObject) (SetModelResponseObject, error)
-	// GetOrganizationOverview How the organization's work stands, and what it did over a period of days in a time zone: its members, repositories and agents, its open issues and those opened in the period, its Ready and Blocked branches, its agents at work and tasks queued, the period's totals and each of its days, and each repository's share. Takes org.read. Branches and repositories are those the viewer reads, and issues show only to a viewer holding issues.read; the days count every task and job run of the organization, as its usage counts every repository. With If-None-Match and wait, it waits up to wait seconds for the figures to change before it answers 304, so a client follows the figures by asking again with the answer's ETag.
+	// GetOrganizationOverview How the organization's work stands, and what it did over a period of days in a time zone: its members, repositories and agents, its open issues and those opened in the period, its Ready and Blocked branches, its agents at work and tasks queued, the period's totals and each of its days, and each repository's share. Takes org.read. Branches, repositories and issues are those the viewer reads, and a viewer who reads no issues gets no count of them; the days count every task and job run of the organization, as its usage counts every repository. With If-None-Match and wait, it waits up to wait seconds for the figures to change before it answers 304, so a client follows the figures by asking again with the answer's ETag.
 	// (GET /orgs/{org}/overview)
 	GetOrganizationOverview(ctx context.Context, request GetOrganizationOverviewRequestObject) (GetOrganizationOverviewResponseObject, error)
 	// ListOrganizationPublicationChecks A page of the organization's publication checks of its own content, newest first, without their findings; takes org.manage. A check of an organization's own content scans what it says of itself, its slug and name, all a public organization shows a visitor beside its public repositories, whose own checks read theirs.
@@ -68769,10 +68772,10 @@ type StrictServerInterface interface {
 	// ListBranchIssues The issues the branch works on: those it fixes first, then those it is part of, each by number. Takes repo.read and lists only the issues the viewer reads. main works on none. A branch only Cobranch writes isn't found (404, branch.not_found). With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/branches/{branch}/issues)
 	ListBranchIssues(ctx context.Context, request ListBranchIssuesRequestObject) (ListBranchIssuesResponseObject, error)
-	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, and repo.read. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
+	// UnlinkBranch Unlinks the branch from one of the organization's issues by hand, for the viewer, so its name and its description never link it again; takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A branch that doesn't work on the issue answers 204 too, and its text won't link it either. An issue the organization doesn't have is 400 issue.invalid.
 	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	UnlinkBranch(ctx context.Context, request UnlinkBranchRequestObject) (UnlinkBranchResponseObject, error)
-	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid. An epic takes no branch: 400 issue.epic.
+	// LinkBranch Links the branch to one of the organization's issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer. Takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or fixes, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. It undoes an unlink by hand. main and the branches only Cobranch writes work on no issue: 400 branch.default and branch.hidden, as for an issue the organization doesn't have, issue.invalid. An epic takes no branch: 400 issue.epic.
 	// (PUT /orgs/{org}/repos/{repo}/branches/{branch}/issues/{number})
 	LinkBranch(ctx context.Context, request LinkBranchRequestObject) (LinkBranchResponseObject, error)
 	// RunJob Starts a job that the branch's head declares with a manual trigger, at that head, for the viewer; takes jobs.run. A job without a manual trigger answers 409 job.not_manual, and one whose run at the head hasn't ended 409 run.active.
@@ -69119,13 +69122,13 @@ type StrictServerInterface interface {
 	// GetOrganizationSpend What the organization's agents spent in a month, in a time zone: each agent's tasks queued then and what its calls then cost, with the costliest of those tasks that the viewer sees, and what each model's calls then read, wrote and cost. Takes org.read. The counts and amounts count every task of the organization, those on repositories the viewer doesn't read too, as its usage counts every repository.
 	// (GET /orgs/{org}/spend)
 	GetOrganizationSpend(ctx context.Context, request GetOrganizationSpendRequestObject) (GetOrganizationSpendResponseObject, error)
-	// ListTasks A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListTasks A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues the viewer doesn't read; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/tasks)
 	ListTasks(ctx context.Context, request ListTasksRequestObject) (ListTasksResponseObject, error)
 	// AssignTask Assigns a task to one of the organization's agents, queued until the controller runs it; whatever it does is capped by the assigner's permissions as they are when it acts. Takes agents.assign, and repo.read on the repository it names. An agent assigns no tasks. A repository's agent works in its repository alone (400 agent.elsewhere), and a retired one takes none (400 agent.retired).
 	// (POST /orgs/{org}/tasks)
 	AssignTask(ctx context.Context, request AssignTaskRequestObject) (AssignTaskResponseObject, error)
-	// GetTask One of the organization's tasks by its number; takes org.read, repo.read on the repository it names, and issues.read for an issue's task.
+	// GetTask One of the organization's tasks by its number; takes org.read, repo.read on the repository it names, and issues.read for an issue's task, at the organization or on the issue's repository.
 	// (GET /orgs/{org}/tasks/{number})
 	GetTask(ctx context.Context, request GetTaskRequestObject) (GetTaskResponseObject, error)
 	// CancelTask Cancels one of the organization's tasks that hasn't ended; takes being its assigner, or org.principals.manage. A task that has ended answers 409 task.ended; If-Match, when given, refuses with 412 a change made meanwhile.

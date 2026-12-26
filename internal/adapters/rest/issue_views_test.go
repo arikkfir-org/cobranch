@@ -20,6 +20,7 @@ func withView(shared bool, viewer func(f *orgFixture) *auth.Authentication) func
 // withViewBy is withView, with the view saved by whoever owner is.
 func withViewBy(owner func(f *orgFixture) *auth.Authentication, shared bool, viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {
+		f.store.Grant(f.max.User.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
 		in := issues.ViewInput{Name: "Todo", Shared: shared, Definition: issues.Definition{GroupBy: []issues.Property{issues.PropertyAssignee},
 			Filter: issues.Filter{Conditions: []issues.Condition{{Property: issues.PropertyStatus, Operator: issues.OperatorIs, Values: []string{"todo"}}}}}}
 		view, err := f.issues.CreateView(context.Background(), owner(f).User, f.acme.ID, in)
@@ -76,7 +77,7 @@ func TestIssueViewsAPI(t *testing.T) {
 			wantStatus: 200, check: viewNames("All issues", "Board", "My issues", "Epics")},
 		{name: "an outsider learns nothing", viewer: nia, method: http.MethodGet, path: fixed("/v1/orgs/acme/issue-views"),
 			wantStatus: 404, wantCode: "organization.not_found"},
-		{name: "a member saves one of their own", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
+		{name: "a member saves one of their own", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
 			body: `{"name":"Mine, by priority","definition":{"layout":"board","sort":["-priority"],` +
 				`"filter":{"conditions":[{"property":"assignee","operator":"is","values":["me"]}]}}}`,
 			wantStatus: 201, wantHeader: http.Header{"Etag": {`"1"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
@@ -90,11 +91,11 @@ func TestIssueViewsAPI(t *testing.T) {
 					t.Errorf("GET its Location = %d", got.Code)
 				}
 			}},
-		{name: "a name too long", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
+		{name: "a name too long", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
 			body: `{"name":"` + strings.Repeat("a", 101) + `"}`, wantStatus: 400},
-		{name: "a board of creators", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
+		{name: "a board of creators", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
 			body: `{"name":"x","definition":{"layout":"board","groupBy":["creator"]}}`, wantStatus: 400, wantCode: "group_by.invalid"},
-		{name: "blank text", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
+		{name: "blank text", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
 			body:       `{"name":"x","definition":{"filter":{"conditions":[{"property":"text","operator":"contains","values":[" "]}]}}}`,
 			wantStatus: 400, wantCode: "filter.invalid"},
 		{name: "one more than a principal saves", viewer: func(f *orgFixture) *auth.Authentication {
@@ -105,9 +106,9 @@ func TestIssueViewsAPI(t *testing.T) {
 		}, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"), body: `{"name":"x"}`, wantStatus: 409, wantCode: "issue_view.too_many"},
 		{name: "one the caller holds", viewer: withView(true, olivia), method: http.MethodGet, path: viewPath(""),
 			header: http.Header{"If-None-Match": {`"1"`}}, wantStatus: 304},
-		{name: "a built-in one", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issue-views/board"), wantStatus: 200,
+		{name: "a built-in one", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issue-views/board"), wantStatus: 200,
 			wantHeader: http.Header{"Etag": {`"0-board"`}}},
-		{name: "one that isn't", viewer: maxim, method: http.MethodGet, path: fixed("/v1/orgs/acme/issue-views/sideways"),
+		{name: "one that isn't", viewer: developer, method: http.MethodGet, path: fixed("/v1/orgs/acme/issue-views/sideways"),
 			wantStatus: 404, wantCode: "issue_view.not_found"},
 	})
 }
@@ -117,7 +118,7 @@ func TestIssueViewsAPI(t *testing.T) {
 func TestIssueViewGroupLayoutAPI(t *testing.T) {
 	t.Parallel()
 	runOrgCases(t, []orgCase{
-		{name: "a table drawn as a tree that shows its empty groups", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
+		{name: "a table drawn as a tree that shows its empty groups", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
 			body:       `{"name":"Tree","definition":{"groupBy":["status","assignee"],"groupLayout":"tree","emptyGroupsShown":true}}`,
 			wantStatus: 201, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				d := decode[IssueView](t, body).Definition
@@ -125,14 +126,14 @@ func TestIssueViewGroupLayoutAPI(t *testing.T) {
 					t.Errorf("view = %s", body)
 				}
 			}},
-		{name: "a view that names no group layout draws separate grids", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
+		{name: "a view that names no group layout draws separate grids", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
 			body: `{"name":"Grids","definition":{"groupBy":["status"]}}`, wantStatus: 201, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				d := decode[IssueView](t, body).Definition
 				if *d.GroupLayout != "grids" || *d.EmptyGroupsShown {
 					t.Errorf("view = %s", body)
 				}
 			}},
-		{name: "a group layout that isn't", viewer: maxim, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
+		{name: "a group layout that isn't", viewer: developer, method: http.MethodPost, path: fixed("/v1/orgs/acme/issue-views"),
 			body: `{"name":"x","definition":{"groupLayout":"columns"}}`, wantStatus: 400, wantCode: "group_layout.invalid"},
 	})
 }
@@ -257,7 +258,7 @@ func TestPinIssueViewAPI(t *testing.T) {
 					t.Errorf("views = %s, want Todo alone pinned", body)
 				}
 			}},
-		{name: "a built-in view has no pin", viewer: maxim, method: http.MethodPut, path: fixed("/v1/orgs/acme/issue-views/mine/pin"),
+		{name: "a built-in view has no pin", viewer: developer, method: http.MethodPut, path: fixed("/v1/orgs/acme/issue-views/mine/pin"),
 			wantStatus: 409, wantCode: "issue_view.built_in"},
 		{name: "nor someone else's own", viewer: withView(false, olivia), method: http.MethodPut, path: viewPath("/pin"),
 			wantStatus: 404, wantCode: "issue_view.not_found"},

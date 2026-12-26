@@ -45,7 +45,7 @@ func TestPublicIssuesAPI(t *testing.T) {
 			wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "and reads it", viewer: publicIssues(nia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1"), wantStatus: 200},
 		{name: "and its activity", viewer: publicIssues(nia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1/activity"), wantStatus: 200},
-		{name: "but not one attached to no repository", viewer: publicIssues(nia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),
+		{name: "but not one of a private repository", viewer: publicIssues(nia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),
 			wantStatus: 404, wantCode: "issue.not_found"},
 		{name: "nor its activity", viewer: publicIssues(nia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3/activity"),
 			wantStatus: 404, wantCode: "issue.not_found"},

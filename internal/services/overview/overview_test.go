@@ -88,12 +88,12 @@ func TestPeriodUntil(t *testing.T) {
 }
 
 // fixture is an organization with repositories website, which Max and Gus read, and secret, which neither does; Max
-// is a Member, Gus a Guest, and Nia no member.
+// is a Member, Gus a Guest whose role on website doesn't read its issues, Ona an Owner, and Nia no member.
 type fixture struct {
 	store                *overviewtest.Store
 	service              *overview.Service
 	org, website, secret uuid.UUID
-	max, gus, nia        overview.Viewer
+	max, gus, ona, nia   overview.Viewer
 	period               overview.Period
 }
 
@@ -103,12 +103,15 @@ func newFixture(t *testing.T) *fixture {
 	viewer := func(name string) overview.Viewer {
 		return overview.Viewer{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name}}
 	}
-	f := &fixture{store: overviewtest.NewStore(), org: uuid.New(), website: uuid.New(), secret: uuid.New(), max: viewer("Max"), gus: viewer("Gus"), nia: viewer("Nia")}
+	f := &fixture{store: overviewtest.NewStore(), org: uuid.New(), website: uuid.New(), secret: uuid.New(), max: viewer("Max"), gus: viewer("Gus"), ona: viewer("Ona"), nia: viewer("Nia")}
 	grants.Repos[f.website], grants.Repos[f.secret] = f.org, f.org
 	grants.Grant(f.max.ID, auth.RoleMember, auth.ScopeOrganization, f.org)
 	grants.Grant(f.max.ID, auth.RoleReader, auth.ScopeRepository, f.website)
 	grants.Grant(f.gus.ID, auth.RoleGuest, auth.ScopeOrganization, f.org)
-	grants.Grant(f.gus.ID, auth.RoleReader, auth.ScopeRepository, f.website)
+	coder := orgs.Role{ID: uuid.New(), Name: "Coder", Permissions: []string{"repo.read"}}
+	grants.RoleList = append(grants.RoleList, coder)
+	grants.Grant(f.gus.ID, coder.ID, auth.ScopeRepository, f.website)
+	grants.Grant(f.ona.ID, auth.RoleOwner, auth.ScopeOrganization, f.org)
 	f.service = overview.NewService(f.store, auth.NewAuthorizer(grants))
 	p, err := overview.PeriodIn("2026-11-01", "2026-11-05", "Asia/Jerusalem", time.Now())
 	if err != nil {
@@ -135,8 +138,11 @@ func TestOverview(t *testing.T) {
 	boom := errors.New("boom")
 	tests := []overviewCase{
 		{name: "a member sees the issues and the repositories they read", viewer: func(f *fixture) overview.Viewer { return f.max },
-			wantIssues: &overview.Issues{OpenCount: 24, OpenedCount: 3}, wantRepos: []string{"website"}},
-		{name: "a guest sees no issues", viewer: func(f *fixture) overview.Viewer { return f.gus }, wantRepos: []string{"website"}},
+			wantIssues: &overview.Issues{OpenCount: 24, OpenedCount: 3}, wantIssueRepos: func(f *fixture) []uuid.UUID { return []uuid.UUID{f.website} },
+			wantRepos: []string{"website"}},
+		{name: "an owner sees every issue", viewer: func(f *fixture) overview.Viewer { return f.ona }, wantIssues: &overview.Issues{OpenCount: 24, OpenedCount: 3},
+			wantRepos: []string{"secret", "website"}},
+		{name: "a guest who reads no issues sees none", viewer: func(f *fixture) overview.Viewer { return f.gus }, wantRepos: []string{"website"}},
 		{name: "no member", viewer: func(f *fixture) overview.Viewer { return f.nia }, wantErr: orgs.ErrNotFound},
 		{name: "the store failing", viewer: func(f *fixture) overview.Viewer { return f.max }, fail: boom, wantErr: boom},
 	}
@@ -151,20 +157,25 @@ func TestOverview(t *testing.T) {
 			}
 			if tt.wantErr == nil {
 				tt.check(t, got)
+				if tt.wantIssueRepos != nil && !slices.Equal(f.store.AskedIssueRepoIDs, tt.wantIssueRepos(f)) {
+					t.Errorf("Overview() counts the issues of %v, want %v", f.store.AskedIssueRepoIDs, tt.wantIssueRepos(f))
+				}
 			}
 		})
 	}
 }
 
 // overviewCase is a case of TestOverview: the viewer, how the store fails, and what Overview answers: the issues and
-// the repositories, or the error.
+// the repositories, whose issues it counts, when the case says, or the error.
 type overviewCase struct {
 	name       string
 	viewer     func(f *fixture) overview.Viewer
 	fail       error
 	wantIssues *overview.Issues
 	wantRepos  []string
-	wantErr    error
+	// wantIssueRepos are the repositories whose issues the store counts.
+	wantIssueRepos func(f *fixture) []uuid.UUID
+	wantErr        error
 }
 
 // check checks got against the case and the fixture's counts.
@@ -180,8 +191,8 @@ func (tt overviewCase) check(t *testing.T, got overview.Overview) {
 	if !slices.Equal(repos, tt.wantRepos) {
 		t.Errorf("Overview().ByRepository = %v, want %v", repos, tt.wantRepos)
 	}
-	if got.RepositoryCount != 1 || got.MemberCount != 4 || got.ReadyBranches != 3 || got.QueuedTasks != 5 {
-		t.Errorf("Overview() counts = %d repositories, %d members, %d ready, %d queued; want 1, 4, 3, 5", got.RepositoryCount, got.MemberCount, got.ReadyBranches, got.QueuedTasks)
+	if got.RepositoryCount != int64(len(tt.wantRepos)) || got.MemberCount != 4 || got.ReadyBranches != 3 || got.QueuedTasks != 5 {
+		t.Errorf("Overview() counts = %d repositories, %d members, %d ready, %d queued; want %d, 4, 3, 5", got.RepositoryCount, got.MemberCount, got.ReadyBranches, got.QueuedTasks, len(tt.wantRepos))
 	}
 }
 

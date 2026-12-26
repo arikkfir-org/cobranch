@@ -15,7 +15,7 @@ import (
 
 // publicFixture is the fixture with Acme public and its website a public repository, where public access is
 // allowed, and Rae a Guest who triages website's issues through a repository role of Acme's. Issue 1 is website's,
-// 2 secret's and 3 attached to none; website's branch "fix" works on 1 and its branch "leak" on 2.
+// 2 secret's and 3 without a repository; website's branch "fix" works on 1 and its branch "leak" on 2.
 func publicFixture(t *testing.T) (*fixture, issues.Viewer) {
 	t.Helper()
 	f := newFixture(t)
@@ -32,6 +32,7 @@ func publicFixture(t *testing.T) (*fixture, issues.Viewer) {
 	for _, in := range []issues.Input{{Title: "Website's", RepositoryID: f.website.ID}, {Title: "Secret's", RepositoryID: f.secret.ID}, {Title: "Nobody's"}} {
 		f.create(t, f.olivia, in)
 	}
+	f.displace(3)
 	for branch, number := range map[string]int{"fix": 1, "leak": 2} {
 		f.store.AddBranch(f.website.ID, branch)
 		if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.website.ID, branch, number, ""); err != nil {
@@ -66,7 +67,7 @@ func TestIssuesOfARepository(t *testing.T) {
 		numbers []int
 		want    error
 	}{
-		{"a member with issues.read at the organization lists every issue", func(f *fixture, _ issues.Viewer) issues.Viewer { return f.max }, nil, true,
+		{"a triager with issues.read at the organization lists every issue", func(f *fixture, _ issues.Viewer) issues.Viewer { return f.tom }, nil, true,
 			[]int{3, 2, 1}, nil},
 		{"someone from elsewhere lists the public repository's", func(f *fixture, _ issues.Viewer) issues.Viewer { return f.nia }, nil, true, []int{1}, nil},
 		{"so does Anonymous", func(*fixture, issues.Viewer) issues.Viewer { return issues.Viewer{Principal: auth.Anonymous} }, nil, true, []int{1}, nil},
@@ -116,7 +117,7 @@ func TestReadingAPublicRepositorysIssue(t *testing.T) {
 		{"nor one attached to none", f.nia, 3, issues.ErrNotFound},
 		{"a triager reads the repository's", rae, 1, nil},
 		{"but not one attached to none", rae, 3, issues.ErrNotFound},
-		{"a member reads every one", f.max, 3, nil},
+		{"a triager of every issue reads it", f.tom, 3, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			issue, err := f.service.Get(ctx, tc.viewer, f.acme.ID, tc.number)
@@ -147,7 +148,7 @@ func TestPublicRepositorysBranchLinks(t *testing.T) {
 		{"nor does a triager", ctx, rae, "leak", 0},
 		{"a visitor sees the issue a public branch works on", auth.AsVisitor(ctx), anyone, "fix", 1},
 		{"but not when it is another repository's", auth.AsVisitor(ctx), anyone, "leak", 0},
-		{"a member sees it", ctx, f.max, "leak", 2},
+		{"a triager of every issue sees it", ctx, f.tom, "leak", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			links, err := f.service.OfBranch(tc.ctx, tc.viewer, f.acme.ID, f.website.ID, tc.branch)
@@ -178,8 +179,8 @@ func TestVisitorsChangeNoIssue(t *testing.T) {
 			_, err := f.service.Create(ctx, f.nia, f.acme.ID, issues.Input{Title: "Spam", RepositoryID: f.website.ID})
 			return passed(err)
 		}, auth.ErrForbidden},
-		{"list the labels, which take issues.read at the organization", func() error {
-			_, err := f.service.Labels(ctx, f.nia, f.acme.ID)
+		{"change one they read", func() error {
+			_, err := f.service.Update(ctx, f.nia, f.acme.ID, 1, issues.Patch{Title: new("Spam")})
 			return passed(err)
 		}, auth.ErrForbidden},
 	} {

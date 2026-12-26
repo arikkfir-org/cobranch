@@ -297,6 +297,21 @@ func (a *Authorizer) Can(ctx context.Context, principalID uuid.UUID, permission 
 	return nil
 }
 
+// Granted reports whether principalID's own grants, or Anonymous's, give it permission at the scope, whatever
+// credential the request comes with: what principalID may do when it acts for itself. Holds, which a credential
+// narrows, answers what this request may do as principalID.
+func (a *Authorizer) Granted(ctx context.Context, principalID uuid.UUID, permission string, scope Scope, scopeID uuid.UUID) (bool, error) {
+	permissions, err := a.grants.Permissions(ctx, principalID, scope, scopeID)
+	if err != nil {
+		return false, fmt.Errorf("reading %s's permissions: %w", principalID, err)
+	}
+	if slices.Contains(permissions, permission) {
+		return true, nil
+	}
+	publicPermissions, err := a.public(ctx, scope, scopeID)
+	return slices.Contains(publicPermissions, permission), err
+}
+
 // Repositories lists the IDs of the organization's repositories where principalID holds permission, as Holds would
 // answer at each: those where Anonymous's grants give it to everyone, and those principalID's own give it. Of its own,
 // every one of them when one of its roles at the organization holds it, and otherwise those its grants on them give

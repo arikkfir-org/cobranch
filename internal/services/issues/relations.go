@@ -179,7 +179,7 @@ func sortedRelations(list []Relation) []Relation {
 }
 
 // Relate relates the issue numbered number to the one numbered other as kind says, in the words of number's issue, for
-// v. It answers the relation as number's issue shows it. It takes issues.write, and v must read both issues. Two issues
+// v. It answers the relation as number's issue shows it. It takes what relating says. Two issues
 // have one relation at most. Adding the one they have again changes nothing. When the issue duplicates other, its
 // status becomes Duplicate in the same transaction.
 func (s *Service) Relate(ctx context.Context, v Viewer, orgID uuid.UUID, number int, kind RelationKind, other int) (Relation, error) {
@@ -214,10 +214,14 @@ func (s *Service) Relate(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	return s.relationOf(ctx, issue, otherIssue)
 }
 
-// relating finds the two issues a change of their relation names, for v, who must hold issues.write and read both.
-// It answers them with the issues v reaches. Relating an issue to itself is a *orgs.ValidationError.
+// relating finds the two issues a change of their relation names, for v, who must read both and hold issues.write on
+// number's repository, or at the organization. A change that makes other a duplicate, or no longer one, sets its
+// status,
+// so it takes issues.write there too. It answers them with the issues v reaches. Relating an issue to itself is a
+// *orgs.ValidationError.
 func (s *Service) relating(ctx context.Context, v Viewer, orgID uuid.UUID, number int, kind RelationKind, other int) (Issue, Issue, reach, error) {
-	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
+	writable, err := s.reachOf(ctx, v, orgID, PermWrite)
+	if err != nil {
 		return Issue{}, Issue{}, reach{}, err
 	}
 	if _, err := ParseRelationKind(string(kind)); err != nil {
@@ -240,6 +244,14 @@ func (s *Service) relating(ctx context.Context, v Viewer, orgID uuid.UUID, numbe
 	}
 	if !r.covers(issue) || !r.covers(otherIssue) {
 		return Issue{}, Issue{}, reach{}, ErrNotFound
+	}
+	if err := refusal(issue, PermWrite, writable, r); err != nil {
+		return Issue{}, Issue{}, reach{}, err
+	}
+	if kind == RelationDuplicatedBy {
+		if err := refusal(otherIssue, PermWrite, writable, r); err != nil {
+			return Issue{}, Issue{}, reach{}, err
+		}
 	}
 	return issue, otherIssue, r, nil
 }
@@ -348,7 +360,7 @@ func (s *Service) relationOf(ctx context.Context, issue, other Issue) (Relation,
 }
 
 // Unrelate removes the relation that the issue numbered number has to the one numbered other, named kind in the words
-// of number's issue, for v. It takes issues.write, and v must read both issues. Removing a relation the two issues
+// of number's issue, for v. It takes what relating says. Removing a relation the two issues
 // don't have changes nothing. When it removes a duplicates relation, the duplicate moves to Backlog in the same
 // transaction.
 func (s *Service) Unrelate(ctx context.Context, v Viewer, orgID uuid.UUID, number int, kind RelationKind, other int) error {

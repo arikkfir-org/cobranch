@@ -81,15 +81,19 @@ func TasksOf(listTasks func() []agents.Task) func(issueID, agentID uuid.UUID) *i
 	}
 }
 
-// Named answers the key and number that name the issue of id, as an agents' fake's IssueOf takes them; "" and 0 for
-// none.
-func (s *Store) Named(id uuid.UUID) (string, int64) {
+// Named answers the key and number that name the issue of id, and its repository, as an agents' fake's IssueOf takes
+// them; "", 0 and uuid.Nil for none.
+func (s *Store) Named(id uuid.UUID) (string, int64, uuid.UUID) {
 	for _, i := range s.Issues {
 		if i.ID == id {
-			return s.Orgs.Orgs[i.OrgID].IssueKey, int64(i.Number)
+			repoID := uuid.Nil
+			if i.Repository != nil {
+				repoID = i.Repository.ID
+			}
+			return s.Orgs.Orgs[i.OrgID].IssueKey, int64(i.Number), repoID
 		}
 	}
-	return "", 0
+	return "", 0, uuid.Nil
 }
 
 // AddRepository makes repo one of its organization's, for the store and the authorizer.

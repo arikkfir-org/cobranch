@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
 )
 
@@ -131,12 +132,13 @@ func ValidateLabelDescription(d string) error {
 	return nil
 }
 
-// Labels lists the organization's labels by name; it takes issues.read.
+// Labels lists the organization's labels by name; it takes issues.read, at the organization or on one of its
+// repositories. A visitor lists none: they see the labels of the issues they read.
 func (s *Service) Labels(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Label, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Labels")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
-	if err := s.require(ctx, v, orgID, PermRead); err != nil {
+	if err := s.readsLabels(ctx, v, orgID); err != nil {
 		return nil, recordFailure(span, "listing the labels", err)
 	}
 	labels, err := s.labels.Labels(ctx, orgID)
@@ -146,12 +148,12 @@ func (s *Service) Labels(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Labe
 	return labels, nil
 }
 
-// Label finds one of the organization's labels; it takes issues.read.
+// Label finds one of the organization's labels; it takes what Labels takes.
 func (s *Service) Label(ctx context.Context, v Viewer, orgID, labelID uuid.UUID) (Label, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Label")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.String("cobranch.label.id", labelID.String()))
-	if err := s.require(ctx, v, orgID, PermRead); err != nil {
+	if err := s.readsLabels(ctx, v, orgID); err != nil {
 		return Label{}, recordFailure(span, "reading the label", err)
 	}
 	label, err := s.labels.Label(ctx, orgID, labelID)
@@ -161,7 +163,22 @@ func (s *Service) Label(ctx context.Context, v Viewer, orgID, labelID uuid.UUID)
 	return label, nil
 }
 
-// CreateLabel creates a label in the organization; it takes issues.manage.
+// readsLabels answers nil when v reads the organization's labels: whoever reads any of its issues does, but a visitor.
+func (s *Service) readsLabels(ctx context.Context, v Viewer, orgID uuid.UUID) error {
+	if _, err := s.reaches(ctx, v, orgID); err != nil {
+		return err
+	}
+	visitor, err := s.visits(ctx, v, orgID)
+	if err != nil {
+		return err
+	}
+	if visitor {
+		return fmt.Errorf("%w: a visitor lists no labels", auth.ErrForbidden)
+	}
+	return nil
+}
+
+// CreateLabel creates a label in the organization; it takes issues.manage at the organization.
 func (s *Service) CreateLabel(ctx context.Context, v Viewer, orgID uuid.UUID, in LabelInput) (Label, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.CreateLabel")
 	defer span.End()
@@ -189,8 +206,9 @@ func (s *Service) CreateLabel(ctx context.Context, v Viewer, orgID uuid.UUID, in
 	return storedLabel, nil
 }
 
-// UpdateLabel changes the fields p names of one of the organization's labels; it takes issues.manage. A change that
-// names a version the label no longer is gets ErrLabelChanged; one that changes nothing changes nothing.
+// UpdateLabel changes the fields p names of one of the organization's labels; it takes issues.manage at the
+// organization. A change that names a version the label no longer is gets ErrLabelChanged; one that changes nothing
+// changes nothing.
 func (s *Service) UpdateLabel(ctx context.Context, v Viewer, orgID, labelID uuid.UUID, p LabelPatch) (Label, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.UpdateLabel")
 	defer span.End()
@@ -239,8 +257,8 @@ func patchLabel(cur Label, p LabelPatch) (Label, error) {
 	return next, nil
 }
 
-// DeleteLabel deletes one of the organization's labels, which takes it off its issues; it takes issues.manage. A
-// deletion that names a version the label no longer is gets ErrLabelChanged.
+// DeleteLabel deletes one of the organization's labels, which takes it off its issues; it takes issues.manage at the
+// organization. A deletion that names a version the label no longer is gets ErrLabelChanged.
 func (s *Service) DeleteLabel(ctx context.Context, v Viewer, orgID, labelID uuid.UUID, version int64) error {
 	ctx, span := tracer.Start(ctx, "issues.Service.DeleteLabel")
 	defer span.End()

@@ -19,6 +19,8 @@ type Store struct {
 	Overviews map[uuid.UUID]overview.Overview
 	// Asked is the last period Overview was asked for.
 	Asked overview.Period
+	// AskedIssueRepoIDs are the repositories whose issues Overview last counted; nil for every issue.
+	AskedIssueRepoIDs []uuid.UUID
 	// Fail, when set, is what every call answers.
 	Fail error
 }
@@ -28,11 +30,12 @@ func NewStore() *Store {
 	return &Store{Overviews: map[uuid.UUID]overview.Overview{}}
 }
 
-// Overview answers the organization's overview, with only the repositories of repoIDs among ByRepository.
-func (s *Store) Overview(_ context.Context, orgID uuid.UUID, repoIDs []uuid.UUID, p overview.Period) (overview.Overview, error) {
+// Overview answers the organization's overview, with only the repositories of repoIDs among ByRepository, and
+// remembers issueRepoIDs.
+func (s *Store) Overview(_ context.Context, orgID uuid.UUID, repoIDs, issueRepoIDs []uuid.UUID, p overview.Period) (overview.Overview, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.Asked = p
+	s.Asked, s.AskedIssueRepoIDs = p, issueRepoIDs
 	if s.Fail != nil {
 		return overview.Overview{}, s.Fail
 	}

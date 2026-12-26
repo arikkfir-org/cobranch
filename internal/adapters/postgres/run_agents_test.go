@@ -46,7 +46,7 @@ func (f *runFixture) agentRun(t *testing.T, old, sha string) runner.Run {
 func (f *runFixture) runTask(t *testing.T, run int64) agents.Task {
 	t.Helper()
 	tasks, err := NewAgentStore(f.pool).Tasks(context.Background(), f.acme.ID, agents.TaskFilter{RepoID: f.website.ID},
-		[]uuid.UUID{f.website.ID}, nil, 10)
+		agents.ReadableTasks{RepoIDs: []uuid.UUID{f.website.ID}}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

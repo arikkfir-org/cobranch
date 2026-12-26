@@ -12,8 +12,10 @@ import (
 )
 
 // Update changes the fields p names of one of the organization's issues, for v, and answers it as it now is; it takes
-// issues.write, repo.read on a repository it makes the issue about, and reading both the issue and an epic it moves the
-// issue into. Its labels are the organization's. A change that names a version the issue no
+// issues.write on the issue's repository, and on the one it moves the issue to, or at the organization, and reading
+// both the issue and an epic it moves the issue into. An issue leaves its repository only for another, and whom it is
+// assigned to must read it, checked when either changes. Its labels are the organization's. A change that names a
+// version the issue no
 // longer is gets ErrChanged; one that changes nothing changes nothing. A change to status Duplicate is refused: the
 // duplicates relation sets it. A change from Duplicate to another status removes that relation. A status set here is
 // set by hand, even when it is the one the branches set.
@@ -21,22 +23,15 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	ctx, span := tracer.Start(ctx, "issues.Service.Update")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
-	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
+	cur, r, err := s.allowed(ctx, v, orgID, number, PermWrite)
+	if err != nil {
 		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
 	if p.Version < 0 {
 		return Issue{}, &orgs.ValidationError{Field: "version", Code: "version.invalid", Message: "a version of the issue, from 1"}
 	}
-	cur, err := s.store.Get(ctx, orgID, number)
-	if err != nil {
-		return Issue{}, recordFailure(span, "changing the issue", err)
-	}
 	if Stale(p.Version, cur.Version) {
 		return Issue{}, ErrChanged
-	}
-	r, err := s.reachOrNone(ctx, v, orgID)
-	if err != nil {
-		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
 	next, changes, err := s.apply(ctx, v, cur, p, r)
 	if err != nil {
@@ -76,6 +71,31 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 // apply is cur with p's fields, validated, and the changes they make: the time it closed when its status closes it,
 // none when it opens again. r is what v reaches.
 func (s *Service) apply(ctx context.Context, v Viewer, cur Issue, p Patch, r reach) (Issue, []Change, error) {
+	next, changes, err := applyFields(cur, p, s.now())
+	if err != nil {
+		return Issue{}, nil, err
+	}
+	if next, changes, err = s.reassign(ctx, cur, next, changes, p.AssigneeID); err != nil {
+		return Issue{}, nil, err
+	}
+	if next, changes, err = s.relabel(ctx, cur, next, changes, p.LabelIDs); err != nil {
+		return Issue{}, nil, err
+	}
+	if next, changes, err = s.join(ctx, cur, next, changes, p.EpicNumber, r); err != nil {
+		return Issue{}, nil, err
+	}
+	if next, changes, err = s.move(ctx, v, cur, next, changes, p.RepositoryID); err != nil {
+		return Issue{}, nil, err
+	}
+	if idOf(next.Assignee) != idOf(cur.Assignee) || repositoryIDOf(next) != repositoryIDOf(cur) {
+		return next, changes, s.checkAssigneeReads(ctx, next)
+	}
+	return next, changes, nil
+}
+
+// applyFields is cur with p's fields that name nothing else of the organization, validated, and the changes they make,
+// at now.
+func applyFields(cur Issue, p Patch, now time.Time) (Issue, []Change, error) {
 	next, changes := cur, []Change(nil)
 	if p.Title != nil {
 		title, err := ValidateTitle(*p.Title)
@@ -98,7 +118,7 @@ func (s *Service) apply(ctx context.Context, v Viewer, cur Issue, p Patch, r rea
 			return Issue{}, nil, err
 		}
 		next.Status, changes = *p.Status, changed(changes, "status", string(cur.Status), string(*p.Status))
-		next.StatusOrigin, next.ClosedAt = StatusOriginHand, closedAt(cur, *p.Status, s.now())
+		next.StatusOrigin, next.ClosedAt = StatusOriginHand, closedAt(cur, *p.Status, now)
 	}
 	if p.Priority != nil {
 		if err := ValidatePriority(*p.Priority); err != nil {
@@ -112,17 +132,7 @@ func (s *Service) apply(ctx context.Context, v Viewer, cur Issue, p Patch, r rea
 		}
 		next.Estimate, changes = *p.Estimate, changed(changes, "estimate", cur.Estimate.String(), p.Estimate.String())
 	}
-	var err error
-	if next, changes, err = s.reassign(ctx, cur, next, changes, p.AssigneeID); err != nil {
-		return Issue{}, nil, err
-	}
-	if next, changes, err = s.relabel(ctx, cur, next, changes, p.LabelIDs); err != nil {
-		return Issue{}, nil, err
-	}
-	if next, changes, err = s.join(ctx, cur, next, changes, p.EpicNumber, r); err != nil {
-		return Issue{}, nil, err
-	}
-	return s.move(ctx, v, cur, next, changes, p.RepositoryID)
+	return next, changes, nil
 }
 
 // reassign is next assigned to whom id names, without the task of the agent it was assigned to, and its change; next
@@ -146,28 +156,30 @@ func (s *Service) reassign(ctx context.Context, cur, next Issue, changes []Chang
 	return next, append(changes, c), nil
 }
 
-// move is next about the repository id names, and its change; next as it is for nil.
+// move is next in the repository id names, where v holds issues.write, and its change; next as it is for nil.
 func (s *Service) move(ctx context.Context, v Viewer, cur, next Issue, changes []Change, id *uuid.UUID) (Issue, []Change, error) {
-	from := uuid.Nil
-	if cur.Repository != nil {
-		from = cur.Repository.ID
-	}
+	from := repositoryIDOf(cur)
 	if id == nil || *id == from {
 		return next, changes, nil
 	}
-	repo, err := s.repository(ctx, v, cur.OrgID, *id)
+	repo, err := s.repository(ctx, v, cur.OrgID, *id, PermWrite)
 	if err != nil {
 		return Issue{}, nil, err
 	}
 	next.Repository = repo
-	c := Change{Field: "repository", FromID: from, ToID: *id}
+	c := Change{Field: "repository", FromID: from, ToID: *id, To: repo.Slug}
 	if cur.Repository != nil {
 		c.From = cur.Repository.Slug
 	}
-	if repo != nil {
-		c.To = repo.Slug
-	}
 	return next, append(changes, c), nil
+}
+
+// repositoryIDOf is the ID of the repository issue belongs to; uuid.Nil for none.
+func repositoryIDOf(issue Issue) uuid.UUID {
+	if issue.Repository == nil {
+		return uuid.Nil
+	}
+	return issue.Repository.ID
 }
 
 // changed appends field's change from from to to, unless they are the same.
@@ -197,22 +209,20 @@ func idOf(p *Principal) uuid.UUID {
 	return p.ID
 }
 
-// Delete deletes one of the organization's issues, with its activity; it takes issues.manage. A deletion that names a
-// version the issue no longer is gets ErrChanged. Its relations go with it, each with its event on the other issue,
+// Delete deletes one of the organization's issues, with its activity; it takes issues.manage on its
+// repository, or at the organization. A deletion that names a version the issue no longer is gets ErrChanged. Its
+// relations go with it, each with its event on the other issue,
 // and the issues that duplicate it move to Backlog. The issues of an epic stay, in no epic.
 func (s *Service) Delete(ctx context.Context, v Viewer, orgID uuid.UUID, number int, version int64) error {
 	ctx, span := tracer.Start(ctx, "issues.Service.Delete")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
-	if err := s.require(ctx, v, orgID, PermManage); err != nil {
+	issue, _, err := s.allowed(ctx, v, orgID, number, PermManage)
+	if err != nil {
 		return recordFailure(span, "deleting the issue", err)
 	}
 	if version < 0 {
 		return &orgs.ValidationError{Field: "version", Code: "version.invalid", Message: "a version of the issue, from 1"}
-	}
-	issue, err := s.store.Get(ctx, orgID, number)
-	if err != nil {
-		return recordFailure(span, "deleting the issue", err)
 	}
 	if Stale(version, issue.Version) {
 		return ErrChanged

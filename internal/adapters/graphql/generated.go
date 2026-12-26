@@ -1463,6 +1463,7 @@ type ComplexityRoot struct {
 		Tasks                   func(childComplexity int, agent *string, states []TaskState, repositoryID *string, branchID *string, first int, after *string) int
 		Usage                   func(childComplexity int) int
 		Version                 func(childComplexity int) int
+		ViewerIssuePermissions  func(childComplexity int) int
 		ViewerPermissions       func(childComplexity int) int
 		Visibility              func(childComplexity int) int
 		Webhooks                func(childComplexity int) int
@@ -2408,6 +2409,7 @@ type MutationResolver interface {
 }
 type OrganizationResolver interface {
 	ViewerPermissions(ctx context.Context, obj *Organization) ([]string, error)
+	ViewerIssuePermissions(ctx context.Context, obj *Organization) ([]string, error)
 	Members(ctx context.Context, obj *Organization) ([]*Member, error)
 	Invitations(ctx context.Context, obj *Organization) ([]*Invitation, error)
 	JoinRequests(ctx context.Context, obj *Organization) ([]*JoinRequest, error)
@@ -9584,6 +9586,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Organization.Version(childComplexity), true
+	case "Organization.viewerIssuePermissions":
+		if e.ComplexityRoot.Organization.ViewerIssuePermissions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Organization.ViewerIssuePermissions(childComplexity), true
 	case "Organization.viewerPermissions":
 		if e.ComplexityRoot.Organization.ViewerPermissions == nil {
 			break
@@ -13338,9 +13346,9 @@ extend type Organization {
   agents: [Agent!]!
   "One of the organization's agents by ID: null unless it is there; takes org.read."
   agent(id: ID!): Agent
-  "A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read: only agent's, those in states, those in repositoryID and those on branchID, live or archived, when they are given (repositoryID and branchID leave out the private tasks of others), from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
+  "A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues the viewer doesn't read: only agent's, those in states, those in repositoryID and those on branchID, live or archived, when they are given (repositoryID and branchID leave out the private tasks of others), from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
   tasks(agent: ID, states: [TaskState!], repositoryID: ID, branchID: ID, first: Int! = 30, after: String): TaskPage!
-  "One of the organization's tasks by number: null unless it is there, the viewer reads the repository it names, and, for an issue's task, holds issues.read; takes org.read."
+  "One of the organization's tasks by number: null unless it is there, the viewer reads the repository it names, and, for an issue's task, holds issues.read at the organization or on the issue's repository; takes org.read."
   task(number: Int!): Task
   "The model providers the organization added, by name; takes org.read. The names of their secrets show to a viewer holding secrets.manage at the organization."
   modelProviders: [ModelProvider!]!
@@ -14242,15 +14250,15 @@ extend type Issue {
 }
 
 extend type Mutation {
-  "Starts a thread on the chat of one of the organization's issues, its comments, for the viewer, with its first message; takes issues.write. An issue's threads point at no file (BAD_USER_INPUT, anchor.not_allowed). Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread is refused (CONFLICT, chat.id_taken)."
+  "Starts a thread on the chat of one of the organization's issues, its comments, for the viewer, with its first message; takes issues.write, at the organization or on the issue's repository. An issue's threads point at no file (BAD_USER_INPUT, anchor.not_allowed). Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread is refused (CONFLICT, chat.id_taken)."
   startIssueChatThread(organizationID: ID!, number: Int!, input: ChatThreadInput!): ChatThread!
-  "Posts a message to one of the threads of an issue's chat for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message is refused (CONFLICT, chat.id_taken)."
+  "Posts a message to one of the threads of an issue's chat for the viewer; takes issues.write, at the organization or on the issue's repository. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message is refused (CONFLICT, chat.id_taken)."
   postIssueChatMessage(organizationID: ID!, number: Int!, threadID: ID!, input: ChatMessageInput!): ChatMessage!
-  "Changes the body of one of the viewer's messages on an issue; takes issues.write, and only a message's author edits it. A deleted message is refused (CONFLICT, message.deleted); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
+  "Changes the body of one of the viewer's messages on an issue; takes issues.write, at the organization or on the issue's repository, and only a message's author edits it. A deleted message is refused (CONFLICT, message.deleted); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
   editIssueChatMessage(organizationID: ID!, number: Int!, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
-  "Deletes a message on an issue, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes issues.write for the viewer's own and issues.manage for another's. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
+  "Deletes a message on an issue, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes issues.write for the viewer's own and issues.manage for another's, at the organization or on the issue's repository. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
   deleteIssueChatMessage(organizationID: ID!, number: Int!, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
-  "Resolves one of the threads of an issue's chat, or opens it again when resolved is false, and answers it; takes issues.write for a thread the viewer started and issues.manage for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
+  "Resolves one of the threads of an issue's chat, or opens it again when resolved is false, and answers it; takes issues.write for a thread the viewer started and issues.manage for another's, at the organization or on the issue's repository. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
   resolveIssueChatThread(organizationID: ID!, number: Int!, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
 }
 
@@ -15941,7 +15949,7 @@ enum DeliveryState {
 extend type Organization {
   "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
   issueKey: String
-  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and a filter treats it as about none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues about one repository. first is 1 to 100."
+  "A page of the organization's issues that a view shows, or that a filter, a grouping and a sort of the request's own show: grouped first, then sorted, then newest first; from the start, or from after, where the previous page's nextCursor says the next one starts. nextCursor counts the rows before the page, one for each group an issue is listed under, so when the list changes between two pages, the next page can repeat an issue or skip one. Without a view or a filter it lists every issue, and no epic: epics show only under a filter with a condition on KIND or on IDENTIFIER. filter, groupBy and sort each replace the view's. A grouped list lists an issue under each group it falls in, so an issue with several labels comes once for each in a grouping by labels; group names one group, by its value at each level, as a listed issue's group says. It takes issues.read, and with it held on some of the organization's repositories alone, it lists only the issues that belong to them. An issue of a repository the viewer doesn't read shows no repository, and a filter treats it as having none; a condition on a branch the viewer doesn't read matches nothing. repositoryID keeps only the issues of one repository. first is 1 to 100."
   issues(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], sort: [IssueSortKey!], group: [String!], repositoryID: ID, first: Int! = 50, after: String): IssuePage! @visitor
   "How many issues a list holds, as issues lists them, in all and in each of its groups: each group of the grouping's first level, and within it each group of the second. Each issue counts once in a group, though it falls in several label groups. Only groups that hold issues come, in the list's order. It takes the permission issues takes, and issues' view, filter, groupBy and repositoryID, and counts only what issues lists. It takes no sort, which changes no count."
   issueGroups(view: String, filter: IssueFilter, groupBy: [IssueGroupProperty!], repositoryID: ID): IssueGroups! @visitor
@@ -15951,9 +15959,9 @@ extend type Organization {
   issueView(id: String!): IssueView @visitor
   "One of the organization's issues by number, with a Markdown description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
   issue(number: Int!): Issue @visitor
-  "A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write at the organization, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address."
+  "A draft of an issue's description as an issue shows it once saved, keeping nothing: what it is written in, and a Markdown draft rendered as issue renders a description, its links and mentions included. An MDX draft comes without HTML, as an MDX description does. Takes issues.write, at the organization or on any of its repositories, as saving a description does. A draft can be too long for an address, so send this query in a POST's body, not in a GET's address."
   issueDescriptionPreview(description: String!): IssueDescriptionPreview!
-  "The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization."
+  "The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read, at the organization or on one of its repositories."
   labels: [Label!]!
 }
 
@@ -16359,7 +16367,7 @@ type Issue {
   assignee: IssuePrincipal
   "The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, for a viewer who doesn't read the repository the task works in, and for a visitor, who reads no agent's work."
   task: IssueTask
-  "The repository it is about; null for none, and for a viewer who doesn't read it."
+  "The repository it belongs to; null for an older issue that has none, and for a viewer who doesn't read it."
   repository: IssueRepository
   "The epic it is in; null for none, for an epic itself, and for a viewer who doesn't read the epic."
   epic: IssueEpic
@@ -16489,7 +16497,7 @@ type Label {
   color: LabelColor!
   "What it is for, at most 200 characters on one line."
   description: String!
-  "How many issues carry it."
+  "How many of the issues the viewer reads carry it."
   issues: Int!
   createdAt: Time!
   updatedAt: Time!
@@ -16641,10 +16649,10 @@ input IssueInput {
   priority: IssuePriority
   "NONE when left out."
   estimate: IssueEstimate
-  "One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads."
+  "One of the organization's members who reads the issues of its repository (BAD_USER_INPUT, assignee.unreadable), or one of its agents that does, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads."
   assigneeID: ID
-  "One of the organization's repositories, which the viewer reads."
-  repositoryID: ID
+  "The repository it belongs to, one of the organization's where the viewer holds issues.write, or that they read for an import. Whoever reads the repository's issues reads it."
+  repositoryID: ID!
   "The number of the epic it is in, one of the organization's that the viewer reads (BAD_USER_INPUT, epic.invalid); refused for an EPIC (epic.nested)."
   epicNumber: Int
   "The organization's labels it carries, at most 20."
@@ -16687,7 +16695,7 @@ input ImportedReply {
   body: String!
 }
 
-"What changes an issue: a field left out keeps its value, and null clears an assignee, a repository or an epic."
+"What changes an issue: a field left out keeps its value, and null clears an assignee or an epic."
 input IssuePatch {
   "1 to 200 characters on one line, of Markdown."
   title: String
@@ -16697,9 +16705,9 @@ input IssuePatch {
   status: IssueStatus
   priority: IssuePriority
   estimate: IssueEstimate
-  "One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended."
+  "One of the organization's members who reads the issues of its repository (BAD_USER_INPUT, assignee.unreadable), or one of its agents that does, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended."
   assigneeID: ID
-  "One of the organization's repositories, which the viewer reads, or null for none."
+  "The repository it moves to, one of the organization's where the viewer holds issues.write. null is refused (BAD_USER_INPUT, repository.required), since every issue belongs to one."
   repositoryID: ID
   "The number of the epic it is in from now on, one of the organization's that the viewer reads (BAD_USER_INPUT, epic.invalid), or null for none; refused for an EPIC (epic.nested)."
   epicNumber: Int
@@ -16713,25 +16721,25 @@ extend input OrganizationSettings {
 }
 
 extend type Mutation {
-  "Creates an issue in the organization, or an epic, numbered after its last, with the viewer its creator; takes issues.write, repo.read on the repository it is about, and reading the epic it is in."
+  "Creates an issue, or an epic, in one of the organization's repositories, numbered after its last, with the viewer its creator; takes issues.write, at the organization or on the repository it belongs to, and reading the epic it is in."
   createIssue(organizationID: ID!, input: IssueInput!): Issue!
-  "Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it is about, and reading the epic it is in. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. An agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has is refused (CONFLICT, issue.number_taken)."
+  "Brings in an issue from elsewhere, with its number, its creator, its dates and its comments, all of it or nothing; takes issues.import, repo.read on the repository it belongs to, and reading the epic it is in. The audit log and the issue's activity name the viewer as who imported it. The organization's next issue takes a number after it. An agent it is assigned to gets no task, and the epic it is in keeps its status and its dates until one of its issues changes. A number another issue has is refused (CONFLICT, issue.number_taken)."
   importIssue(organizationID: ID!, input: IssueImport!): Issue!
-  "Changes the fields input names of one of the organization's issues and answers it as it now is, null unassigning it, making it about no repository or taking it out of its epic; takes issues.write, repo.read on a repository it makes it about, and reading an epic it puts it in. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
+  "Changes the fields input names of one of the organization's issues and answers it as it now is, null unassigning it or taking it out of its epic; takes issues.write, at the organization or on the issue's repository, and reading an epic it puts it in. Moving it to another repository takes issues.write there too, and whoever reads that repository's issues reads it from then on. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
   updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
-  "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG. The issues of a deleted epic stay, in none."
+  "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage, at the organization or on the issue's repository. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed). Its relations go with it, and the issues that duplicate it move to BACKLOG. The issues of a deleted epic stay, in none."
   deleteIssue(organizationID: ID!, number: Int!, expectedVersion: Int): Boolean!
-  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, and repo.read. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid). An epic takes no branch (issue.epic)."
+  "Links one of the organization's repository's live branches to one of its issues by hand, beside the issues it already works on, or sets the verb of its link, for the viewer, and answers the link. Takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A verb set here stands: the branch's name and description no longer change it. Without a verb, a new link takes the verb the branch's text gives the issue, or FIXES, and a link the branch has stays as it is. A link moves the issue as far as its least advanced branch. main and the branches only Cobranch writes work on no issue (BAD_USER_INPUT, branch.default and branch.hidden), as for an issue the organization doesn't have (issue.invalid). An epic takes no branch (issue.epic)."
   linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!, verb: LinkVerb): BranchIssue!
-  "Creates a label in the organization, named unlike its others whatever their case (CONFLICT, label.taken); takes issues.manage."
+  "Creates a label in the organization, named unlike its others whatever their case (CONFLICT, label.taken); takes issues.manage at the organization."
   createLabel(organizationID: ID!, input: LabelInput!): Label!
-  "Changes the fields input names of one of the organization's labels, which its issues then show, and answers it as it now is; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
+  "Changes the fields input names of one of the organization's labels, which its issues then show, and answers it as it now is; takes issues.manage at the organization. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
   updateLabel(organizationID: ID!, id: ID!, input: LabelPatch!, expectedVersion: Int): Label!
-  "Deletes one of the organization's labels, which takes it off every issue, and answers true; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
+  "Deletes one of the organization's labels, which takes it off every issue, and answers true; takes issues.manage at the organization. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
   deleteLabel(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
-  "Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write at the organization. One principal saves at most 100 views in an organization (CONFLICT, issue_view.too_many)."
+  "Saves a view of the organization's issues, owned by the viewer. A personal view takes issues.read, and a shared one issues.write, at the organization or on any of its repositories: everyone who reads any of its issues sees the view's name. One principal saves at most 100 views in an organization (CONFLICT, issue_view.too_many)."
   createIssueView(organizationID: ID!, input: IssueViewInput!): IssueView!
-  "Changes the fields input names of one of the organization's saved views and answers it as it now is. A personal view is its owner's alone to change. A shared view takes issues.write for its owner and issues.manage for anyone else. Sharing a personal view takes issues.write. A view made personal stays its owner's, and leaves everyone else's pins. A view whose owner was deleted stays shared. A built-in view can't be changed (CONFLICT, issue_view.built_in). With expectedVersion, a view at another version is refused (CONFLICT, precondition.failed)."
+  "Changes the fields input names of one of the organization's saved views and answers it as it now is. A personal view is its owner's alone to change. A shared view takes issues.write for its owner, at the organization or on any of its repositories, and issues.manage at the organization for anyone else. Sharing a personal view takes issues.write as createIssueView does. A view made personal stays its owner's, and leaves everyone else's pins. A view whose owner was deleted stays shared. A built-in view can't be changed (CONFLICT, issue_view.built_in). With expectedVersion, a view at another version is refused (CONFLICT, precondition.failed)."
   updateIssueView(organizationID: ID!, id: String!, input: IssueViewPatch!, expectedVersion: Int): IssueView!
   "Deletes one of the organization's saved views, with everyone's pins of it, and answers true; takes what updateIssueView takes."
   deleteIssueView(organizationID: ID!, id: String!, expectedVersion: Int): Boolean!
@@ -16739,11 +16747,11 @@ extend type Mutation {
   pinIssueView(organizationID: ID!, id: String!): IssueView!
   "Takes one of the organization's saved views off the viewer's pins and answers true; takes what pinIssueView takes."
   unpinIssueView(organizationID: ID!, id: String!): Boolean!
-  "Unlinks one of the organization's repository's live branches from one of its issues by hand, for the viewer, so its name and its description never link it again, and answers true; takes issues.write, and repo.read. A branch that doesn't work on the issue answers true too, and its text won't link it either."
+  "Unlinks one of the organization's repository's live branches from one of its issues by hand, for the viewer, so its name and its description never link it again, and answers true; takes issues.write, at the organization or on the issue's repository, and repo.read on the branch's. A branch that doesn't work on the issue answers true too, and its text won't link it either."
   unlinkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!): Boolean!
-  "Relates one of the organization's issues to another as kind says, in its own words, for the viewer, and answers the relation as the issue shows it. Takes issues.write, and the viewer reads both issues. Two issues have one relation at most: the same one again changes nothing, and another is refused (CONFLICT, relation.exists). DUPLICATES makes the issue a DUPLICATE, and DUPLICATED_BY makes the other one. A duplicate points at the original: CONFLICT, relation.duplicate_of_duplicate, when the original is itself a duplicate; relation.already_duplicate when the duplicate duplicates another issue already; relation.has_duplicates when other issues duplicate it. An issue never relates to itself (BAD_USER_INPUT, relation.self)."
+  "Relates one of the organization's issues to another as kind says, in its own words, for the viewer, and answers the relation as the issue shows it. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; DUPLICATED_BY takes issues.write on the other issue too, whose status it changes. Two issues have one relation at most: the same one again changes nothing, and another is refused (CONFLICT, relation.exists). DUPLICATES makes the issue a DUPLICATE, and DUPLICATED_BY makes the other one. A duplicate points at the original: CONFLICT, relation.duplicate_of_duplicate, when the original is itself a duplicate; relation.already_duplicate when the duplicate duplicates another issue already; relation.has_duplicates when other issues duplicate it. An issue never relates to itself (BAD_USER_INPUT, relation.self)."
   addIssueRelation(organizationID: ID!, number: Int!, kind: IssueRelationKind!, other: Int!): IssueRelation!
-  "Removes the relation one of the organization's issues has to another, named kind in its own words, for the viewer, and answers true, also when the issues don't relate so. Takes issues.write, and the viewer reads both issues. Removing a DUPLICATES relation moves the duplicate to BACKLOG."
+  "Removes the relation one of the organization's issues has to another, named kind in its own words, for the viewer, and answers true, also when the issues don't relate so. Takes issues.write, at the organization or on the issue's repository, and reading the other issue; removing DUPLICATED_BY takes issues.write on the other issue too. Removing a DUPLICATES relation moves the duplicate to BACKLOG."
   removeIssueRelation(organizationID: ID!, number: Int!, kind: IssueRelationKind!, other: Int!): Boolean!
 }
 `, BuiltIn: false},
@@ -18202,6 +18210,8 @@ type Organization {
   version: Int!
   "The permissions the viewer holds here."
   viewerPermissions: [String!]! @visitor
+  "Which of issues.read, issues.write and issues.manage the viewer holds here or on at least one of the repositories."
+  viewerIssuePermissions: [String!]! @visitor
   "The members and the roles they hold; takes org.read."
   members: [Member!]!
   "The pending invitations; takes org.members.manage."
@@ -18493,7 +18503,7 @@ extend type Organization {
 }
 
 extend type Organization {
-  "How the organization's work stands, and what it did over the days from from to to, both included, written as 2026-11-01, in the IANA time zone zone: to is today there when absent, from the first day of to's month, and zone UTC. At most 92 days; takes org.read. Branches and repositories are those the viewer reads, issues show only to a viewer holding issues.read, and the days count every task and job run of the organization, as its usage counts every repository."
+  "How the organization's work stands, and what it did over the days from from to to, both included, written as 2026-11-01, in the IANA time zone zone: to is today there when absent, from the first day of to's month, and zone UTC. At most 92 days; takes org.read. Branches, repositories and issues are those the viewer reads, a viewer who reads no issues gets no count of them, and the days count every task and job run of the organization, as its usage counts every repository."
   overview(from: String, to: String, zone: String): OrganizationOverview!
 }
 
@@ -18511,7 +18521,7 @@ type OrganizationOverview {
   repositories: Int64!
   "The organization's agents."
   agents: Int64!
-  "Its open issues, and those opened in the period, epics left out; null for a viewer who may not read its issues."
+  "Its open issues, and those opened in the period, of those the viewer reads and epics left out; null for a viewer who reads none of its issues."
   issues: OverviewIssues
   "The live branches, but main, of the repositories the viewer reads that are Ready."
   readyBranches: Int64!
@@ -21230,6 +21240,8 @@ func (ec *executionContext) childFields_Organization(ctx context.Context, field 
 		return ec.fieldContext_Organization_version(ctx, field)
 	case "viewerPermissions":
 		return ec.fieldContext_Organization_viewerPermissions(ctx, field)
+	case "viewerIssuePermissions":
+		return ec.fieldContext_Organization_viewerIssuePermissions(ctx, field)
 	case "members":
 		return ec.fieldContext_Organization_members(ctx, field)
 	case "invitations":
@@ -55773,6 +55785,29 @@ func (ec *executionContext) fieldContext_Organization_viewerPermissions(_ contex
 	return graphql.NewScalarFieldContext("Organization", field, true, true, "String")
 }
 
+func (ec *executionContext) _Organization_viewerIssuePermissions(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Organization_viewerIssuePermissions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Organization().ViewerIssuePermissions(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Organization_viewerIssuePermissions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Organization", field, true, true, "String")
+}
+
 func (ec *executionContext) _Organization_members(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -73621,7 +73656,7 @@ func (ec *executionContext) unmarshalInputIssueInput(ctx context.Context, obj an
 			it.AssigneeID = data
 		case "repositoryID":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryID"))
-			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			data, err := ec.unmarshalNID2string(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -84934,6 +84969,12 @@ func (ec *executionContext) _Organization(ctx context.Context, sel ast.Selection
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Organization_viewerPermissions(ctx, field, obj)
+				})
+		case "viewerIssuePermissions":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Organization_viewerIssuePermissions(ctx, field, obj)
 				})
 		case "members":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,

@@ -226,7 +226,7 @@ func unlinkTheSecond(t *testing.T, f *fixture, first, second issues.Issue) {
 func shipFixture(t *testing.T) (*fixture, issues.Issue) {
 	t.Helper()
 	f := newFixture(t)
-	issue := f.create(t, f.olivia, issues.Input{Title: "Ship it"})
+	issue := f.create(t, f.olivia, issues.Input{Title: "Ship it", RepositoryID: f.website.ID})
 	f.store.AddBranch(f.website.ID, "ship")
 	f.store.AddBranch(f.secret.ID, "ship")
 	f.store.AddBranch(f.website.ID, "other")
@@ -411,7 +411,7 @@ func TestCreateHidesBranches(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
 			f.store.AddBranch(f.secret.ID, "acme-1-ship")
-			created, err := f.service.Create(ctx, tc.viewer(f), f.acme.ID, issues.Input{Title: "Ship it"})
+			created, err := f.service.Create(ctx, tc.viewer(f), f.acme.ID, issues.Input{Title: "Ship it", RepositoryID: f.website.ID})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -442,7 +442,7 @@ func branchOf(i issues.Issue) string {
 func TestLinkEventsHideRepositories(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	issue := f.create(t, f.olivia, issues.Input{Title: "Ship it"})
+	issue := f.create(t, f.olivia, issues.Input{Title: "Ship it", RepositoryID: f.website.ID})
 	f.store.AddBranch(f.secret.ID, "ship")
 	if _, err := f.service.Link(ctx, f.olivia, f.acme.ID, f.secret.ID, "ship", issue.Number, ""); err != nil {
 		t.Fatal(err)

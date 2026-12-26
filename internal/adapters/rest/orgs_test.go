@@ -220,7 +220,7 @@ func (f *orgFixture) addChats() {
 		f.chatStore.AddCommit(f.website.ID, shaOf(letter))
 	}
 	f.chatStore.SetBranch(chats.Subject{OrgID: f.acme.ID, RepoID: f.website.ID, Branch: "feature/login", Head: shaOf("c"), OrgSlug: "acme", RepoSlug: "website"})
-	f.chatStore.SetIssue(chats.Subject{OrgID: f.acme.ID, Number: 7, IssueIdentifier: "ACME-7", OrgSlug: "acme"})
+	f.chatStore.SetIssue(chats.Subject{OrgID: f.acme.ID, Number: 7, IssueIdentifier: "ACME-7", IssueRepoID: f.website.ID, OrgSlug: "acme"})
 	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store)).
 		WithLines(&chatstest.Lines{Head: shaOf("c")}).WithConsoleURL("https://cobranch.test")
 }
@@ -347,7 +347,13 @@ func (tt orgCase) verify(t *testing.T, f *orgFixture, rec *httptest.ResponseReco
 func olivia(f *orgFixture) *auth.Authentication { return &f.olivia }
 func maxim(f *orgFixture) *auth.Authentication  { return &f.max }
 func nia(f *orgFixture) *auth.Authentication    { return &f.nia }
-func fixed(p string) func(*orgFixture) string   { return func(*orgFixture) string { return p } }
+
+// developer is Max, who develops website and so reads and writes its issues.
+func developer(f *orgFixture) *auth.Authentication {
+	f.store.Grant(f.max.User.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
+	return &f.max
+}
+func fixed(p string) func(*orgFixture) string { return func(*orgFixture) string { return p } }
 
 func decode[T any](t *testing.T, body []byte) T {
 	t.Helper()

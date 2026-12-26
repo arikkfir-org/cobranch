@@ -198,19 +198,19 @@ func TestCancelTask(t *testing.T) {
 	}
 }
 
-// TestGuardedTasks guards the kind issue with issues.read: Gus, a guest who reads website, and Stu, a steward, who
-// manages the principals but reads no issues, find no task of an issue, on website or on no repository, where Max, a
-// member who reads website, finds both.
+// TestGuardedTasks guards the kind issue: Max and Gus, who read website, find the task about an issue of website, but
+// neither the one about an issue of vault, though it works in website, nor the one about an issue without a
+// repository. Olive, who reads every issue, finds them all, and Stu, a steward who reads none, finds none.
 func TestGuardedTasks(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.service.Guard("issue", "issues.read")
+	f.service.Guard("issue")
 	f.grants.Grant(f.gus.ID, auth.RoleReader, auth.ScopeRepository, f.website)
 	scout := f.agent(t, f.olive, "Scout")
 	f.assign(t, f.mel, scout, "Plain", f.website)
-	for _, repo := range []uuid.UUID{f.website, uuid.Nil} {
+	for _, repo := range []struct{ task, issue uuid.UUID }{{task: f.website, issue: f.website}, {task: f.website, issue: f.vault}, {}} {
 		task := agents.Task{OrgID: f.org, Agent: agents.Principal{ID: scout.ID}, Kind: "issue", AssignedBy: &agents.Principal{ID: f.mel.ID},
-			Title: "ACME-1 What the issue says", Instructions: "Only issues.read reads this", RepoID: repo, State: agents.TaskQueued}
+			Title: "ACME-1 What the issue says", Instructions: "Only issues.read reads this", RepoID: repo.task, IssueRepoID: repo.issue, State: agents.TaskQueued}
 		if _, err := f.store.Assign(context.Background(), f.mel.ID, task); err != nil {
 			t.Fatal(err)
 		}
@@ -220,8 +220,9 @@ func TestGuardedTasks(t *testing.T) {
 		viewer agents.Viewer
 		want   []int64
 	}{
-		{name: "a member who reads the repository", viewer: f.max, want: []int64{3, 2, 1}},
-		{name: "a guest who reads the repository", viewer: f.gus, want: []int64{1}},
+		{name: "an owner", viewer: f.olive, want: []int64{4, 3, 2, 1}},
+		{name: "a member who reads the repository", viewer: f.max, want: []int64{2, 1}},
+		{name: "a guest who reads the repository", viewer: f.gus, want: []int64{2, 1}},
 		{name: "a steward who reads no issues", viewer: f.stu},
 	}
 	for _, tt := range tests {
@@ -230,7 +231,7 @@ func TestGuardedTasks(t *testing.T) {
 			if err != nil || !slices.Equal(numbers(page.Tasks), tt.want) {
 				t.Errorf("Tasks() = %v, %v; want %v", numbers(page.Tasks), err, tt.want)
 			}
-			findsOnly(t, f, tt.viewer, 3, tt.want)
+			findsOnly(t, f, tt.viewer, 4, tt.want)
 			if _, err := f.service.CancelTask(context.Background(), tt.viewer, f.org, 3, agents.AnyVersion); !slices.Contains(tt.want, 3) && !errors.Is(err, orgs.ErrNotFound) {
 				t.Errorf("CancelTask(3) = %v, want %v", err, orgs.ErrNotFound)
 			}
