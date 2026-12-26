@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/orgs"
 )
 
@@ -141,6 +142,43 @@ func TestReferenceStoreCitedBranches(t *testing.T) {
 			slices.Sort(got)
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("CitedBranches() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestReferenceStoreCitedIssues checks that a text's keys find the issues of its own organization, by the key it has now,
+// and that a visitor finds those about a public repository alone.
+func TestReferenceStoreCitedIssues(t *testing.T) {
+	t.Parallel()
+	f := newVisitorsFixture(t)
+	s := NewReferenceStore(f.pool)
+	f.exec(t, `UPDATE organizations SET issue_key = 'GLX' WHERE id = $1`, f.globex)
+	for number, repoID := range map[int]*uuid.UUID{901: &f.ledger, 902: &f.vault, 903: nil} {
+		f.exec(t, `INSERT INTO issues (id, org_id, number, title, status, repo_id) VALUES (gen_random_uuid(), $1, $2, 'Cited', 'todo', $3)`, f.globex, number, repoID)
+	}
+	cited := []code.CitedIssue{{Key: "GLX", Number: 901}, {Key: "GLX", Number: 902}, {Key: "GLX", Number: 903}, {Key: "GLX", Number: 999}, {Key: "GLOBE", Number: 901}}
+	member, visitor := context.Background(), auth.AsVisitor(context.Background())
+	tests := []struct {
+		name string
+		ctx  context.Context
+		org  uuid.UUID
+		want []code.CitedIssue
+	}{
+		{name: "a member", ctx: member, org: f.globex, want: cited[:3]},
+		{name: "a visitor", ctx: visitor, org: f.globex, want: cited[:1]},
+		{name: "another organization", ctx: member, org: f.acme},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := s.CitedIssues(tt.ctx, tt.org, cited)
+			if err != nil {
+				t.Fatal(err)
+			}
+			slices.SortFunc(got, func(a, b code.CitedIssue) int { return int(a.Number - b.Number) })
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("CitedIssues() = %v, want %v", got, tt.want)
 			}
 		})
 	}

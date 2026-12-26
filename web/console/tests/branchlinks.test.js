@@ -1,15 +1,17 @@
-// Tests of the links that cite a branch by its number (lib/branchdata.js, lib/branchlinks.js): which links cite one, the
-// tone and words of each status, and that a link on the page follows its branch as its status changes. Run with
-// `node --test web/console/tests/`.
+// Tests of the links that cite a branch by its number or an issue by its key (lib/branchdata.js, lib/branchlinks.js):
+// which links cite one, the tone and words of each status, and that a link on the page follows its branch, or its
+// issue, as its status changes. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 // The page, as much of it as lib/branchlinks.js uses, and an API whose repository acme/web answers with its branches
 // at once, then once they change.
 class Element {
-  constructor() { Object.assign(this, { className: "", title: "", children: [], isConnected: true, style: { setProperty() {} } }); }
-  get classList() { return { add: (name) => { this.className += (this.className && " ") + name; } }; }
+  constructor() { Object.assign(this, { className: "", title: "", children: [], dataset: {}, isConnected: true, style: { setProperty() {}, getPropertyValue: () => "" } }); }
+  get classList() { return { add: (...names) => { this.className = [this.className, ...names].filter(Boolean).join(" "); } }; }
   setAttribute() {}
+  getAttribute() { return null; }
+  removeAttribute() {}
   addEventListener() {}
   append(...children) { this.children.push(...children); }
   prepend(...children) { this.children.unshift(...children); }
@@ -35,6 +37,7 @@ globalThis.fetch = async (url, { headers }) => {
     if (headers["If-None-Match"]) await new Promise((resolve) => { closed = resolve; });
     return headers["If-None-Match"] ? json(404, { title: "Not Found" }) : json(200, { branches: [{ number: 8, name: "eight", status: "ready" }] }, "1");
   }
+  if (path === "/orgs/acme/issues") return json(200, { issues: [{ number: 42, status: "delivered" }] }, null);
   if (path !== "/orgs/acme/repos/web/branches") return json(404, { title: "Not Found" });
   if (headers["If-None-Match"] === String(version)) await new Promise((resolve) => { changed = resolve; });
   return json(200, { branches }, String(version));
@@ -42,8 +45,8 @@ globalThis.fetch = async (url, { headers }) => {
 const { setBase, setConfig } = await import("../public/assets/lib/state.js");
 setBase("/");
 setConfig({ restURL: "https://api.test" });
-const { branchLinkStatus, citedBranch } = await import("../public/assets/lib/branchdata.js");
-const { branchLink } = await import("../public/assets/lib/branchlinks.js");
+const { branchLinkStatus, citedBranch, citedIssue } = await import("../public/assets/lib/branchdata.js");
+const { branchLink, citationLink } = await import("../public/assets/lib/branchlinks.js");
 
 test("a link cites a branch when it leads to its number and reads as its citation", () => {
   const web = { org: "acme", repo: "web", number: 412 };
@@ -62,6 +65,22 @@ test("a link cites a branch when it leads to its number and reads as its citatio
     { name: "an organization's page", path: "/acme", text: "#412", want: null },
   ];
   for (const c of cases) assert.deepEqual(citedBranch(c.path, c.root || "/", c.text), c.want, c.name);
+});
+
+test("a link cites an issue when it leads to the issue's page and reads as its key", () => {
+  const issue = { org: "acme", number: 42 };
+  const cases = [
+    { name: "its key", path: "/acme/issues/ACME-42", text: "ACME-42", want: issue },
+    { name: "a Console under a path", root: "/console/", path: "/console/acme/issues/ACME-42", text: "ACME-42", want: issue },
+    { name: "outside the Console's root", root: "/console/", path: "/acme/issues/ACME-42", text: "ACME-42", want: null },
+    { name: "words of its writer's", path: "/acme/issues/ACME-42", text: "the bug", want: null },
+    { name: "another key than its address", path: "/acme/issues/ACME-42", text: "ACME-4", want: null },
+    { name: "a page of the issue", path: "/acme/issues/ACME-42/chat", text: "ACME-42", want: null },
+    { name: "a number without a key", path: "/acme/issues/42", text: "42", want: null },
+    { name: "a branch of a repository named issues", path: "/acme/issues/412", text: "#412", want: null },
+    { name: "the list of issues", path: "/acme/issues", text: "ACME-42", want: null },
+  ];
+  for (const c of cases) assert.deepEqual(citedIssue(c.path, c.root || "/", c.text), c.want, c.name);
 });
 
 test("each status has its tone, and is said in words", () => {
@@ -150,4 +169,16 @@ test("a repository is no longer asked about once its links left the page", async
 
 test("a link that cites no branch stays as it is", () => {
   assert.deepEqual(shown(link("/acme/web/412", "the fix")), [undefined, ""]);
+});
+
+test("a link to an issue shows the issue's status, and any other link shows its branch's", async () => {
+  const cite = (pathname, textContent) => citationLink(Object.assign(new Element(), { origin: location.origin, pathname, textContent }));
+  const issue = cite("/acme/issues/ACME-42", "ACME-42"), hidden = cite("/acme/issues/ACME-7", "ACME-7");
+  const branch = cite("/acme/web/412", "#412"), other = cite("/acme/issues/ACME-42", "the bug");
+  await settled();
+  assert.match(issue.querySelector(".icon").className, /tone-success/);
+  assert.doesNotMatch(hidden.querySelector(".icon").className, /tone-/, "an issue the viewer may not read says nothing");
+  assert.match(branch.querySelector(".icon").className, /tone-danger/);
+  assert.equal(other.querySelector(".icon"), undefined, "a link in its writer's words stays plain");
+  for (const a of [issue, hidden]) a.querySelector(".icon").isConnected = false;
 });

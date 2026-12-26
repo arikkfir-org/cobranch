@@ -318,6 +318,7 @@ function patterns() {
       (() => { const t = textarea({ rows: 2, "aria-label": "Inline code as it is typed" }); t.value = "Is `ask.busy` covered by a test?"; return markCode(t); })()),
     h("div", { class: "specimens-row" }, [["merged", "#398"], ["success", "kfirs/website#87"], ["danger", "#412"], ["info", "#415"], ["neutral", "#416"]].map(([tone, reference]) =>
       h("a", { class: "branch-link", href: "#" }, toned(icon("git-branch"), tone), reference))),
+    h("div", { class: "specimens-row" }, Object.values(issueStatuses).map((s, n) => h("a", { class: "branch-link", href: "#" }, statusIcon(s), "ACME-" + (42 + n)))),
     h("p", {}, subjectLine("Show pushes before `git push` returns, **not** after")),
     h("div", { class: "draft-comment" }, h("div", { class: "draft-comment-header" }, h("span", { class: "tag tone-info" }, "Draft"), h("span", { class: "muted" }, "Sent with your review"),
       h("span", { class: "spacer" }), h("button", { class: "btn btn-sm btn-ghost", type: "button" }, "Edit"), h("button", { class: "btn btn-sm btn-ghost", type: "button" }, "Remove")),

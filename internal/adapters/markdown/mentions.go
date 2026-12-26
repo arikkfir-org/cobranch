@@ -27,8 +27,8 @@ var usernameShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 const maxUsernameLength = 39
 
 // WithReferences has r find, with m, the people and agents of its organization that a text someone wrote in Cobranch
-// mentions by their @usernames, and the branches it cites by their numbers (a document with a MentionOrgID), and
-// returns r.
+// mentions by their @usernames, the branches it cites by their numbers and the issues it cites by their keys (a
+// document with a MentionOrgID), and returns r.
 func (r *Renderer) WithReferences(m code.References) *Renderer {
 	r.references = m
 	return r
@@ -82,11 +82,11 @@ type reference struct {
 }
 
 // refer turns what the words of sanitized, the HTML of doc, name of doc's MentionOrgID into links: its people and
-// agents (mentioned) and its branches (cited). Only text outside links and code names anything, and only once
+// agents (mentioned), its branches (cited) and its issues (citedIssues). Only text outside links and code names anything, and only once
 // sanitized, so no HTML of a writer's own makes a mention, nor looks like one. A document with no MentionOrgID, or a
 // Renderer without references, names nothing.
 func (r *Renderer) refer(ctx context.Context, sanitized string, doc code.Document) (string, error) {
-	if r.references == nil || doc.MentionOrgID == uuid.Nil || !strings.ContainsAny(sanitized, "@#") {
+	if r.references == nil || doc.MentionOrgID == uuid.Nil || !strings.ContainsAny(sanitized, "@#") && !issueCandidate.MatchString(sanitized) {
 		return sanitized, nil
 	}
 	body := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
@@ -103,6 +103,9 @@ func (r *Renderer) refer(ctx context.Context, sanitized string, doc code.Documen
 		return "", err
 	}
 	if err := r.cited(ctx, texts, doc, references); err != nil {
+		return "", err
+	}
+	if err := r.citedIssues(ctx, texts, doc, references); err != nil {
 		return "", err
 	}
 	if len(references) == 0 {
