@@ -188,7 +188,7 @@ On 2026-12-26, against `main`, PostgreSQL 18 and Chromium.
 | A gateway lets a slow upload finish              | Not always. Traefik 3.7 with its defaults cut one off after 60 s                                         |
 | A browser runs nothing in a served file          | True for 13 files, among them an SVG with a script, and HTML under its own name and as `.png`            |
 | A private picture shows in a description         | True for whoever can open it. Another member sees its alternative text                                   |
-| An agent can send a token in a header            | Not everywhere. In one cloud environment, a made-up token was replaced on the way and the call succeeded |
+| `Authorization` reaches Cobranch as sent         | Not everywhere. In one cloud environment a made-up token was replaced on the way. Another header passed  |
 
 Not tested: an upload through the MCP server from end to end, and files in a bucket. The visitors' rows weren't tried against the database role that visitors read as.
 
