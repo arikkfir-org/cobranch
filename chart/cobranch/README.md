@@ -88,7 +88,11 @@ Every value has a default: `values.yaml` lists them, and `values.schema.json` ch
   and still sets an organization's own limits, which win over them. A creation, a push or an artifact's new version that would cross one is
   refused with a message that names it, and nothing over it is stored. Organizations an administrator creates for a
   user count against nobody
-  ([the design](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.mdx)). Run artifacts
+  ([the design](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/quotas.mdx)). One file added to
+  an issue holds 25 MiB at most, unless `limits.artifactFileSize` (such as `100Mi`) says otherwise: each REST server
+  keeps up to 16 of them at once on its node's disk while they are uploaded, so raise the `ephemeral-storage` that
+  `restServer.resources` requests with it, and let your ingress take bodies that large for as long as they take to
+  arrive, up to 10 minutes. Run artifacts
   are uncapped until `limits.runArtifactsPerOrganization` (such as `20Gi`) says how many bytes an organization's runs
   keep at once, and `limits.runArtifactsTotal` (such as `200Gi`) how many every organization's keep together, which
   no organization overrides: a run whose archive would cross either fails, naming the limit

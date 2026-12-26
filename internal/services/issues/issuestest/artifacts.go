@@ -97,6 +97,17 @@ func (s *Store) Attach(_ context.Context, actor uuid.UUID, issue issues.Issue, a
 	return nil
 }
 
+// AddFile makes the file an artifact with the roles it gives, and puts it on the issue.
+func (s *Store) AddFile(ctx context.Context, actor uuid.UUID, issue issues.Issue, file artifacts.NewArtifact, _ int64, openToReaders bool) error {
+	a := file.Artifact
+	s.Orgs.Artifacts[a.ID] = orgstest.ArtifactScope{OrgID: a.OrgID, OwnerID: a.Owner.ID}
+	for _, g := range file.Grants {
+		s.Orgs.Grant(g.PrincipalID, g.RoleID, auth.ScopeArtifact, a.ID)
+	}
+	s.known[a.ID] = issues.AttachedArtifact{ID: a.ID, Title: a.Title, Kind: a.Kind, Head: 1, MediaType: file.First.MediaType, Size: file.First.Bytes()}
+	return s.Attach(ctx, actor, issue, file.Artifact.ID, openToReaders)
+}
+
 // placeAt finds the artifact's place on the issue while it is at version, any with 0.
 func (s *Store) placeAt(issueID, artifactID uuid.UUID, version int64) (int, error) {
 	i := s.place(issueID, artifactID)

@@ -253,22 +253,25 @@ func (e ArtifactGrantKind) Valid() bool {
 
 // Defines values for ArtifactKind.
 const (
-	Diagram  ArtifactKind = "diagram"
-	Document ArtifactKind = "document"
-	Page     ArtifactKind = "page"
-	Report   ArtifactKind = "report"
+	ArtifactKindDiagram  ArtifactKind = "diagram"
+	ArtifactKindDocument ArtifactKind = "document"
+	ArtifactKindFile     ArtifactKind = "file"
+	ArtifactKindPage     ArtifactKind = "page"
+	ArtifactKindReport   ArtifactKind = "report"
 )
 
 // Valid indicates whether the value is a known member of the ArtifactKind enum.
 func (e ArtifactKind) Valid() bool {
 	switch e {
-	case Diagram:
+	case ArtifactKindDiagram:
 		return true
-	case Document:
+	case ArtifactKindDocument:
 		return true
-	case Page:
+	case ArtifactKindFile:
 		return true
-	case Report:
+	case ArtifactKindPage:
+		return true
+	case ArtifactKindReport:
 		return true
 	default:
 		return false
@@ -2437,8 +2440,9 @@ func (e PublicationFindingDecision) Valid() bool {
 
 // Defines values for PublicationFindingKind.
 const (
-	PublicationFindingKindPattern PublicationFindingKind = "pattern"
-	PublicationFindingKindSecret  PublicationFindingKind = "secret"
+	PublicationFindingKindPattern   PublicationFindingKind = "pattern"
+	PublicationFindingKindSecret    PublicationFindingKind = "secret"
+	PublicationFindingKindUnscanned PublicationFindingKind = "unscanned"
 )
 
 // Valid indicates whether the value is a known member of the PublicationFindingKind enum.
@@ -2447,6 +2451,8 @@ func (e PublicationFindingKind) Valid() bool {
 	case PublicationFindingKindPattern:
 		return true
 	case PublicationFindingKindSecret:
+		return true
+	case PublicationFindingKindUnscanned:
 		return true
 	default:
 		return false
@@ -3644,7 +3650,7 @@ type ArchivedBranch struct {
 	Number int32 `json:"number"`
 }
 
-// Artifact A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may list it but not read it has only its id, orgID, title, kind, owner and permissions.
+// Artifact A document, a diagram, a report, a page or a file, the person's who asked for it, attached to a repository or to none, as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may list it but not read it has only its id, orgID, title, kind, owner and permissions.
 type Artifact struct {
 	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Agent *Principal `json:"agent,omitempty"`
@@ -3663,11 +3669,11 @@ type Artifact struct {
 	Head *int32             `json:"head,omitempty"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// Kind What an artifact is for, which picks its icon and its filter, never its format.
+	// Kind What an artifact is for, which picks its icon and its filter, never its format; file is a file of any kind, which addIssueFile alone makes, and which has one version.
 	Kind ArtifactKind `json:"kind"`
 
-	// MediaType The format a version is written in.
-	MediaType *ArtifactMediaType `json:"mediaType,omitempty"`
+	// MediaType The format its newest version is written in, text/markdown, image/svg+xml or text/html, or a file's media type.
+	MediaType *string            `json:"mediaType,omitempty"`
 	OrgID     openapi_types.UUID `json:"orgID"`
 
 	// OrganizationAccess How far an audience reaches an artifact.
@@ -3734,7 +3740,7 @@ type ArtifactGrant struct {
 // ArtifactGrantKind defines model for ArtifactGrant.Kind.
 type ArtifactGrantKind string
 
-// ArtifactKind What an artifact is for, which picks its icon and its filter, never its format.
+// ArtifactKind What an artifact is for, which picks its icon and its filter, never its format; file is a file of any kind, which addIssueFile alone makes, and which has one version.
 type ArtifactKind string
 
 // ArtifactList defines model for ArtifactList.
@@ -3742,7 +3748,7 @@ type ArtifactList struct {
 	Artifacts []Artifact `json:"artifacts"`
 }
 
-// ArtifactMediaType The format a version is written in.
+// ArtifactMediaType The format a version is written in; a file's version has the media type its name and bytes give it instead.
 type ArtifactMediaType string
 
 // ArtifactPatch The fields of an artifact a change sets; those it leaves out stay as they are.
@@ -3802,10 +3808,10 @@ type ArtifactVersion struct {
 	Html *string            `json:"html,omitempty"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// MediaType The format a version is written in.
-	MediaType ArtifactMediaType `json:"mediaType"`
-	Note      string            `json:"note"`
-	Number    int32             `json:"number"`
+	// MediaType The format it is written in, text/markdown, image/svg+xml or text/html, or a file's media type.
+	MediaType string `json:"mediaType"`
+	Note      string `json:"note"`
+	Number    int32  `json:"number"`
 
 	// Size Its body's length in bytes.
 	Size int64 `json:"size"`
@@ -4112,7 +4118,7 @@ type ChatAnchor struct {
 type ChatArtifact struct {
 	Id openapi_types.UUID `json:"id"`
 
-	// Kind What an artifact is for, which picks its icon and its filter, never its format.
+	// Kind What an artifact is for, which picks its icon and its filter, never its format; file is a file of any kind, which addIssueFile alone makes, and which has one version.
 	Kind  ArtifactKind `json:"kind"`
 	Title string       `json:"title"`
 }
@@ -5424,7 +5430,7 @@ type IssueArtifact struct {
 	// Id The artifact's ID.
 	Id openapi_types.UUID `json:"id"`
 
-	// Kind What an artifact is for, which picks its icon and its filter, never its format.
+	// Kind What an artifact is for, which picks its icon and its filter, never its format; file is a file of any kind, which addIssueFile alone makes, and which has one version.
 	Kind ArtifactKind `json:"kind"`
 
 	// Manageable Whether the viewer holds artifacts.manage on it, which opens it to the issue's readers and closes it.
@@ -6779,10 +6785,10 @@ type NewArtifact struct {
 	// Id The artifact's ID, and its first version's, which the call that makes it picks so that it makes it once; a new one when absent.
 	Id *openapi_types.UUID `json:"id,omitempty"`
 
-	// Kind What an artifact is for, which picks its icon and its filter, never its format.
+	// Kind What an artifact is for, which picks its icon and its filter, never its format; file is a file of any kind, which addIssueFile alone makes, and which has one version.
 	Kind ArtifactKind `json:"kind"`
 
-	// MediaType The format a version is written in.
+	// MediaType The format a version is written in; a file's version has the media type its name and bytes give it instead.
 	MediaType ArtifactMediaType `json:"mediaType"`
 
 	// Note Why the version was written, at most 500 characters.
@@ -6809,7 +6815,7 @@ type NewArtifactVersion struct {
 	// Id The version's ID, which the call that adds it picks so that it adds it once; a new one when absent.
 	Id *openapi_types.UUID `json:"id,omitempty"`
 
-	// MediaType The format a version is written in.
+	// MediaType The format a version is written in; a file's version has the media type its name and bytes give it instead.
 	MediaType ArtifactMediaType `json:"mediaType"`
 
 	// Note Why it was written, at most 500 characters.
@@ -7448,7 +7454,7 @@ type PublicationFinding struct {
 	Field *string            `json:"field,omitempty"`
 	Id    openapi_types.UUID `json:"id"`
 
-	// Kind What found it, a credential pattern, which rule names, or a stored secret's value, which secretName names.
+	// Kind What found it, a credential pattern, which rule names, a stored secret's value, which secretName names, or, for unscanned, a file on an issue that no check reads, a picture or one over 16 MiB: a person looks at it, then dismisses the finding.
 	Kind PublicationFindingKind `json:"kind"`
 
 	// Line The line of its first match, from 1.
@@ -7488,7 +7494,7 @@ type PublicationFinding struct {
 // PublicationFindingDecision What a person decided of it, fixed (the secret is gone from the history, or rotated) or dismissed (it is no secret); absent while nobody has.
 type PublicationFindingDecision string
 
-// PublicationFindingKind What found it, a credential pattern, which rule names, or a stored secret's value, which secretName names.
+// PublicationFindingKind What found it, a credential pattern, which rule names, a stored secret's value, which secretName names, or, for unscanned, a file on an issue that no check reads, a picture or one over 16 MiB: a person looks at it, then dismisses the finding.
 type PublicationFindingKind string
 
 // PublicationFindingObject What holds it: of the Git history, a file's content, a commit's message, an annotated tag's, or the name of a ref that points at objectSHA; or a row, what the repository says of itself, an archived branch's name, a branch's description, an annotation, a run, the log kept of a run's container, an issue, a label, a comment of an issue's or a branch's chat, a review, a delivery, an environment or an artifact marked public; or what the organization says of itself.
@@ -9401,7 +9407,7 @@ type GetArtifactVersionParams struct {
 
 // GetArtifactVersionRawParams defines parameters for GetArtifactVersionRaw.
 type GetArtifactVersionRawParams struct {
-	// Download Whether to answer the body as an attachment, named after the artifact's title and the version's format.
+	// Download Whether to answer the body as an attachment, named after the artifact's title and the version's format, or as the file is.
 	Download *bool `form:"download,omitempty" json:"download,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
@@ -9670,6 +9676,15 @@ type ListIssueChatUpdatesParams struct {
 
 	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
 	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+}
+
+// AddIssueFileParams defines parameters for AddIssueFile.
+type AddIssueFileParams struct {
+	// Name The file's name, 1 to 200 characters, which its extension picks its media type by. It is the artifact's title.
+	Name string `form:"name" json:"name"`
+
+	// OpenToReaders Whether everyone who can read the issue may open it, now and later. It has no default.
+	OpenToReaders *bool `form:"openToReaders,omitempty" json:"openToReaders,omitempty"`
 }
 
 // ListIssueRelationsParams defines parameters for ListIssueRelations.
@@ -11549,7 +11564,7 @@ type ServerInterface interface {
 	// GetArtifactVersion A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.
 	// (GET /orgs/{org}/artifacts/{artifactID}/versions/{version})
 	GetArtifactVersion(w http.ResponseWriter, r *http.Request, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params GetArtifactVersionParams)
-	// GetArtifactVersionRaw A version's body, 0 for the newest version's, served as something that runs nothing and loads nothing but data URLs, whatever it holds: an HTML page sandboxed, an SVG as an image. Takes artifacts.read on the artifact.
+	// GetArtifactVersionRaw A version's body, 0 for the newest version's, served as something that runs nothing and loads nothing but data URLs, whatever it holds: an HTML page sandboxed, an SVG as an image. A file's bytes come as they are: an image as one, text as plain text, and anything else as an attachment. Takes artifacts.read on the artifact.
 	// (GET /orgs/{org}/artifacts/{artifactID}/versions/{version}/raw)
 	GetArtifactVersionRaw(w http.ResponseWriter, r *http.Request, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params GetArtifactVersionRawParams)
 	// ListOrganizationAttention The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (fix), waiting for an approval they may give of a head they neither wrote nor reviewed (review), Ready and theirs to merge (merge), or Processing with a head they wrote (watch); by need in that order, then the latest moved first. Takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -11684,6 +11699,9 @@ type ServerInterface interface {
 	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, at the organization or on the issue's repository, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	// (GET /orgs/{org}/issues/{number}/chat/updates)
 	ListIssueChatUpdates(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueChatUpdatesParams)
+	// AddIssueFile Adds a file of any kind to one of the organization's issues: an artifact of kind file that the viewer owns, or whoever assigned the agent's task that adds it, attached to no repository. The body is the file's bytes, as they are. The viewer says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write. A file over the installation's limit answers 413 limit.artifact_file, one the organization has no room for 409 limit.artifacts, one that stops before its end 408 artifact.upload_interrupted, and one more than the server takes at once 503 artifact.uploads_busy, with when to try again in Retry-After. An upload lasts 10 minutes at most.
+	// (POST /orgs/{org}/issues/{number}/files)
+	AddIssueFile(w http.ResponseWriter, r *http.Request, org Org, number Number, params AddIssueFileParams)
 	// ListIssueRelations The relations of one of the organization's issues to its other issues, each named as this issue shows it: by name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes issues.read, at the organization or on the issue's repository, and lists only the relations to issues the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/relations)
 	ListIssueRelations(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueRelationsParams)
@@ -18015,6 +18033,70 @@ func (siw *ServerInterfaceWrapper) ListIssueChatUpdates(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListIssueChatUpdates(w, r, org, number, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddIssueFile operation middleware
+func (siw *ServerInterfaceWrapper) AddIssueFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddIssueFileParams
+
+	// ------------- Required query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "openToReaders" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "openToReaders", r.URL.Query(), &params.OpenToReaders, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "openToReaders"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "openToReaders", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddIssueFile(w, r, org, number, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -32151,6 +32233,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/issues/{number}/relations/{kind}/{other}", wrapper.AddIssueRelation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts", wrapper.ListIssueArtifacts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts", wrapper.AttachIssueArtifact)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/issues/{number}/files", wrapper.AddIssueFile)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts/{artifactID}", wrapper.DetachIssueArtifact)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/issues/{number}/artifacts/{artifactID}", wrapper.UpdateIssueArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/issues/{number}/activity", wrapper.ListIssueActivity)
@@ -44608,6 +44691,172 @@ type ListIssueChatUpdatesdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListIssueChatUpdatesdefaultApplicationProblemPlusJSONResponse) VisitListIssueChatUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIssueFileRequestObject struct {
+	Org    Org    `json:"org"`
+	Number Number `json:"number"`
+	Params AddIssueFileParams
+	Body   io.Reader
+}
+
+type AddIssueFileResponseObject interface {
+	VisitAddIssueFileResponse(w http.ResponseWriter) error
+}
+
+type AddIssueFile201ResponseHeaders struct {
+	ETag     string
+	Location string
+}
+
+type AddIssueFile201JSONResponse struct {
+	Body    IssueArtifact
+	Headers AddIssueFile201ResponseHeaders
+}
+
+func (response AddIssueFile201JSONResponse) VisitAddIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIssueFile400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AddIssueFile400ApplicationProblemPlusJSONResponse) VisitAddIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIssueFile401ApplicationProblemPlusJSONResponse Problem
+
+func (response AddIssueFile401ApplicationProblemPlusJSONResponse) VisitAddIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIssueFile403ApplicationProblemPlusJSONResponse Problem
+
+func (response AddIssueFile403ApplicationProblemPlusJSONResponse) VisitAddIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIssueFile404ApplicationProblemPlusJSONResponse Problem
+
+func (response AddIssueFile404ApplicationProblemPlusJSONResponse) VisitAddIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIssueFile408ApplicationProblemPlusJSONResponse Problem
+
+func (response AddIssueFile408ApplicationProblemPlusJSONResponse) VisitAddIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(408)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIssueFile409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddIssueFile409ApplicationProblemPlusJSONResponse) VisitAddIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIssueFile413ApplicationProblemPlusJSONResponse Problem
+
+func (response AddIssueFile413ApplicationProblemPlusJSONResponse) VisitAddIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIssueFile503ApplicationProblemPlusJSONResponse Problem
+
+func (response AddIssueFile503ApplicationProblemPlusJSONResponse) VisitAddIssueFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIssueFiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddIssueFiledefaultApplicationProblemPlusJSONResponse) VisitAddIssueFileResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -69242,7 +69491,7 @@ type StrictServerInterface interface {
 	// GetArtifactVersion A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.
 	// (GET /orgs/{org}/artifacts/{artifactID}/versions/{version})
 	GetArtifactVersion(ctx context.Context, request GetArtifactVersionRequestObject) (GetArtifactVersionResponseObject, error)
-	// GetArtifactVersionRaw A version's body, 0 for the newest version's, served as something that runs nothing and loads nothing but data URLs, whatever it holds: an HTML page sandboxed, an SVG as an image. Takes artifacts.read on the artifact.
+	// GetArtifactVersionRaw A version's body, 0 for the newest version's, served as something that runs nothing and loads nothing but data URLs, whatever it holds: an HTML page sandboxed, an SVG as an image. A file's bytes come as they are: an image as one, text as plain text, and anything else as an attachment. Takes artifacts.read on the artifact.
 	// (GET /orgs/{org}/artifacts/{artifactID}/versions/{version}/raw)
 	GetArtifactVersionRaw(ctx context.Context, request GetArtifactVersionRawRequestObject) (GetArtifactVersionRawResponseObject, error)
 	// ListOrganizationAttention The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (fix), waiting for an approval they may give of a head they neither wrote nor reviewed (review), Ready and theirs to merge (merge), or Processing with a head they wrote (watch); by need in that order, then the latest moved first. Takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -69377,6 +69626,9 @@ type StrictServerInterface interface {
 	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, at the organization or on the issue's repository, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	// (GET /orgs/{org}/issues/{number}/chat/updates)
 	ListIssueChatUpdates(ctx context.Context, request ListIssueChatUpdatesRequestObject) (ListIssueChatUpdatesResponseObject, error)
+	// AddIssueFile Adds a file of any kind to one of the organization's issues: an artifact of kind file that the viewer owns, or whoever assigned the agent's task that adds it, attached to no repository. The body is the file's bytes, as they are. The viewer says whether everyone who can read the issue may open it: without openToReaders, the answer is 400 artifact.open_to_readers_required. Takes issues.write. A file over the installation's limit answers 413 limit.artifact_file, one the organization has no room for 409 limit.artifacts, one that stops before its end 408 artifact.upload_interrupted, and one more than the server takes at once 503 artifact.uploads_busy, with when to try again in Retry-After. An upload lasts 10 minutes at most.
+	// (POST /orgs/{org}/issues/{number}/files)
+	AddIssueFile(ctx context.Context, request AddIssueFileRequestObject) (AddIssueFileResponseObject, error)
 	// ListIssueRelations The relations of one of the organization's issues to its other issues, each named as this issue shows it: by name (blocked_by, blocks, duplicates, duplicated_by, related) and then by the other issue's number. Takes issues.read, at the organization or on the issue's repository, and lists only the relations to issues the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/relations)
 	ListIssueRelations(ctx context.Context, request ListIssueRelationsRequestObject) (ListIssueRelationsResponseObject, error)
@@ -73539,6 +73791,36 @@ func (sh *strictHandler) ListIssueChatUpdates(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListIssueChatUpdatesResponseObject); ok {
 		if err := validResponse.VisitListIssueChatUpdatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddIssueFile operation middleware
+func (sh *strictHandler) AddIssueFile(w http.ResponseWriter, r *http.Request, org Org, number Number, params AddIssueFileParams) {
+	var request AddIssueFileRequestObject
+
+	request.Org = org
+	request.Number = number
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddIssueFile(ctx, request.(AddIssueFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddIssueFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddIssueFileResponseObject); ok {
+		if err := validResponse.VisitAddIssueFileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

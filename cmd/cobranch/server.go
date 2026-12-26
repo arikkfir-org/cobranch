@@ -58,7 +58,8 @@ type api struct {
 	// follows is whether the API follows chats, people's organizations and the Console's live pages, which takes a
 	// connection of its own for each, listening for their changes.
 	follows bool
-	// servesLogs is whether the API reads runs' logs, which takes the object store and, where runs execute pods, the cluster.
+	// servesLogs is whether the API reads runs' logs and artifacts that are files, which takes the object store and, for
+	// the logs where runs execute pods, the cluster.
 	servesLogs bool
 }
 
@@ -195,9 +196,10 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 	administration.SetIDTokenKeys(idTokens)
 	administration.SetModelCatalog(modelCatalogService(cfg.ModelCatalogURL, pool))
 	codeService := code.NewService(postgres.NewCodeStore(pool), objects(cfg), renderer, authorizer).WithIDTokens(idTokens)
-	closeLogs := func() {}
+	artifactService := artifacts.NewService(postgres.NewArtifactStore(pool), authorizer, renderer).WithLimits(quotas)
+	closeStore := func() {}
 	if a.servesLogs {
-		if closeLogs, err = withRunLogs(ctx, codeService, cfg.RunLogs, pool, quotas); err != nil {
+		if closeStore, err = withObjectStore(ctx, codeService, artifactService, cfg.RunLogs, pool, quotas); err != nil {
 			return services{}, nil, err
 		}
 	}
@@ -211,7 +213,7 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 		WithChecks(publicationService),
 		repositories: repos.NewService(postgres.NewRepoStore(pool), authorizer).WithLimits(quotas).WithNotifier(changeHub).WithChecks(publicationService).
 			WithGitCredentials(authService), code: codeService,
-		issues:      issues.NewService(postgres.NewIssueStore(pool), renderer, authorizer).WithAgents(agentService, agentStore).WithNotifier(changeHub),
+		issues:      issues.NewService(postgres.NewIssueStore(pool), renderer, authorizer).WithAgents(agentService, agentStore).WithNotifier(changeHub).WithFiles(artifactService),
 		chats:       chats.NewService(postgres.NewChatStore(pool), chatHub, renderer, authorizer).WithLines(codeService).WithAgents(agentService, agentStore).WithConsoleURL(publicURL(cfg.Console)),
 		agents:      agentService,
 		secrets:     secrets.NewService(postgres.NewSecretStore(pool), authorizer, box).WithNotifier(changeHub),
@@ -219,10 +221,10 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 		reviewers:   reviewers.NewService(postgres.NewReviewerStore(pool), authorizer).WithNotifier(changeHub),
 		mirrors:     mirrors.NewService(mirrorStore, authorizer).WithChecks(publicationService).WithNotifier(changeHub).WithGitHub(mirrorStore, box, gitHubClient(gitHubServerWait)),
 		publication: publicationService,
-		artifacts:   artifacts.NewService(postgres.NewArtifactStore(pool), authorizer, renderer).WithLimits(quotas).WithNotifier(changeHub),
+		artifacts:   artifactService.WithNotifier(changeHub),
 		overview:    overview.NewService(postgres.NewOverviewStore(pool), authorizer).WithNotifier(changeHub),
 		idTokens:    idTokens, administration: administration, gitURL: cfg.GitURL.URL,
-		consoleURL: cfg.Console.URL, gitSSHURL: cfg.GitSSHURL}, closeLogs, nil
+		consoleURL: cfg.Console.URL, gitSSHURL: cfg.GitSSHURL}, closeStore, nil
 }
 
 // hubs are the hubs of the chats' followers, of the followers of people's organizations and of the followers of the
@@ -244,28 +246,29 @@ func objects(cfg config.Server) code.Objects {
 	return gitinternal.NewClient(cfg.GitInternalURL.URL)
 }
 
-// withRunLogs has svc read ended runs' logs from the object store and, where runs execute pods, running runs' from the
-// cluster the server runs in, and answers what closes the store. svc keeps runs' artifacts in that store too, within
-// quotas' limits.
-func withRunLogs(ctx context.Context, svc *code.Service, cfg config.RunLogs, pool *pgxpool.Pool, quotas code.ArtifactQuotas) (func(), error) {
-	bucket, err := blob.Open(ctx, cfg.BlobURL, pool)
+// withObjectStore has svc read ended runs' logs from the object store and, where runs execute pods, running runs' from
+// the cluster the server runs in, and answers what closes the store. svc keeps runs' artifacts in that store too, within
+// quotas' limits, and files the artifacts that are files.
+func withObjectStore(ctx context.Context, svc *code.Service, files *artifacts.Service, cfg config.RunLogs, pool *pgxpool.Pool, quotas code.ArtifactQuotas) (func(), error) {
+	stores, err := blob.OpenStores(ctx, cfg.BlobURL, cfg.BlobMoveFromURL, pool)
 	if err != nil {
 		return nil, fmt.Errorf("opening the object store: %w", err)
 	}
-	closeBucket := func() { _ = bucket.Close() } // every write closed already
+	bucket, closeStore := stores.Bucket, func() { _ = stores.Close() } // every write closed already
+	files.WithFiles(blob.Files{Bucket: bucket})
 	svc.WithRunArtifacts(blob.Artifacts{Bucket: bucket}, quotas, int64(cfg.JobsArtifactsMaxSize), cfg.JobsArtifactsRetention, cfg.MaxArtifactRetention())
 	if !cfg.JobsPodsEnabled {
 		svc.WithRunLogs(blob.Logs{Bucket: bucket}, nil, int64(cfg.JobsLogsMaxBytes))
-		return closeBucket, nil
+		return closeStore, nil
 	}
 	client, err := inCluster()
 	if err != nil {
-		closeBucket()
+		closeStore()
 		return nil, fmt.Errorf("reading running runs' logs: %w", err)
 	}
 	cluster := jobcluster.New(client, jobcluster.Config{Prefix: cfg.JobsNamespacePrefix})
 	svc.WithRunLogs(blob.Logs{Bucket: bucket}, cluster, int64(cfg.JobsLogsMaxBytes)).WithRootLogs(cluster)
-	return closeBucket, nil
+	return closeStore, nil
 }
 
 // sessionCookie names the session cookie from the workloads' public URLs: host-only when they share one host (or

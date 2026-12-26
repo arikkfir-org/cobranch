@@ -13,7 +13,7 @@ import (
 )
 
 const artifactsBytes = `-- name: ArtifactsBytes :one
-SELECT coalesce(sum(octet_length(v.body)), 0)::bigint FROM artifacts a JOIN artifact_versions v ON v.artifact_id = a.id
+SELECT coalesce(sum(v.size), 0)::bigint FROM artifacts a JOIN artifact_versions v ON v.artifact_id = a.id
 WHERE a.org_id = $1
 `
 
@@ -140,8 +140,8 @@ func (q *Queries) InsertOwnLimits(ctx context.Context, arg InsertOwnLimitsParams
 }
 
 const installationLimits = `-- name: InstallationLimits :one
-SELECT organizations_per_user, repositories_per_organization, git_data_per_organization, artifacts_per_organization, run_artifacts_per_organization,
-    run_artifacts_total
+SELECT organizations_per_user, repositories_per_organization, git_data_per_organization, artifacts_per_organization, artifact_file_size,
+    run_artifacts_per_organization, run_artifacts_total
 FROM installation_settings
 `
 
@@ -150,6 +150,7 @@ type InstallationLimitsRow struct {
 	RepositoriesPerOrganization *int64
 	GitDataPerOrganization      *int64
 	ArtifactsPerOrganization    *int64
+	ArtifactFileSize            *int64
 	RunArtifactsPerOrganization *int64
 	RunArtifactsTotal           *int64
 }
@@ -163,6 +164,7 @@ func (q *Queries) InstallationLimits(ctx context.Context) (InstallationLimitsRow
 		&i.RepositoriesPerOrganization,
 		&i.GitDataPerOrganization,
 		&i.ArtifactsPerOrganization,
+		&i.ArtifactFileSize,
 		&i.RunArtifactsPerOrganization,
 		&i.RunArtifactsTotal,
 	)
@@ -212,7 +214,7 @@ const organizationUsage = `-- name: OrganizationUsage :one
 SELECT (SELECT count(*) FROM repositories r WHERE r.org_id = $1::uuid AND r.deleting_at IS NULL)::bigint AS repositories,
        (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = $1::uuid AND p.state = 'active'
           AND NOT EXISTS (SELECT 1 FROM repositories d WHERE d.id = p.repo_id AND d.deleting_at IS NOT NULL))::bigint AS git_data,
-       (SELECT coalesce(sum(octet_length(v.body)), 0) FROM artifacts f JOIN artifact_versions v ON v.artifact_id = f.id WHERE f.org_id = $1::uuid)::bigint AS artifacts,
+       (SELECT coalesce(sum(v.size), 0) FROM artifacts f JOIN artifact_versions v ON v.artifact_id = f.id WHERE f.org_id = $1::uuid)::bigint AS artifacts,
        (SELECT coalesce(sum(a.size_bytes), 0) FROM run_artifacts a JOIN job_runs j ON j.id = a.run_id WHERE j.org_id = $1::uuid)::bigint AS run_artifacts
 `
 

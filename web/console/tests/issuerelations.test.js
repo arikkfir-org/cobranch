@@ -175,6 +175,19 @@ test("the activity says what was done to a relation, and to the repository", asy
   }
 });
 
+test("the activity says what was done to a file", async (t) => {
+  const artifact = { id: "a1", title: "crash.log" };
+  const cases = [
+    { name: "added", e: { kind: "issue.artifact_added", artifact }, want: "added “crash.log”" },
+    { name: "opened", e: { kind: "issue.artifact_opened", artifact }, want: "opened “crash.log” to everyone who can read this" },
+    { name: "closed", e: { kind: "issue.artifact_closed", artifact }, want: "closed “crash.log” to those it isn't shared with" },
+    { name: "removed, which names it no more", e: { kind: "issue.artifact_removed", artifact: { id: "a1" } }, want: "removed a file" },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.equal(eventWords(issue, c.e), c.want));
+  }
+});
+
 test("the activity says who imported an issue", () => {
   assert.equal(eventWords(issue, { kind: "issue.imported" }), "imported ACME-2");
 });

@@ -96,7 +96,7 @@ The risk is a private repository that turns public later, or an issue that moves
 
 Moving an issue scans nothing, as for its text today. The Console says before the move how many open files it makes public.
 
-Making a repository public runs the [publication check](./publication-check.mdx), which changes in slice 1. It scans the names and the text of open files as it does an issue's. It also names the pictures and other files it can't scan, for a person to look at, where today it only counts what it skips.
+Making a repository public runs the [publication check](./publication-check.mdx), which changed in slice 1. It scans the names and the text of open files as it does an issue's. It also names the pictures and other files it can't scan, for a person to look at, where it only counted what it skipped.
 
 ## How a file travels
 
@@ -159,7 +159,7 @@ flowchart TB
 | An organization's artifacts | 1 GiB   | The same as its Git data. It counts every version of every artifact, text included                             |
 | One upload                  | 10 min  | A connection that stalls doesn't stay open for good                                                            |
 
-The first two join the [quotas](./quotas.mdx), and the second is built. The chart sets them as `limits.artifactFileSize` and `limits.artifactsPerOrganization`, the Back-office changes them, and Usage shows the second. A file that is too large is refused with 413 and code `limit.artifact_file`. One that would take the organization over its limit is refused with 409 and code `limit.artifacts`. The room is checked before the bytes are read, and again under the organization's lock in the transaction that adds the file, so uploads sent together can't pass the limit.
+The first two join the [quotas](./quotas.mdx). The chart sets them as `limits.artifactFileSize` and `limits.artifactsPerOrganization`, the Back-office changes them, and Usage shows the second. A file that is too large is refused with 413 and code `limit.artifact_file`. One that would take the organization over its limit is refused with 409 and code `limit.artifacts`. The room is checked before the bytes are read, and again under the organization's lock in the transaction that adds the file, so uploads sent together can't pass the limit.
 
 ## What is stored
 
@@ -250,7 +250,7 @@ flowchart LR
   c --> d["4. Move our two pictures"]
 ```
 
-The first slice ships in three parts. The limit on an organization's artifacts is built, and so is attaching an artifact that already exists, with its access, its activity and the publication check of its text. The files themselves come last.
+The first slice is built, except the upload with a password, which comes with the third.
 
 The first slice also widens what the [database lets visitors read](./public-access.mdx#three-layers), for open files and their links to issues. Before it, a visitor read only the artifacts that are public themselves. That slice corrects the designs it changes too: [artifacts](./artifacts.mdx), with its kinds and where a body is kept, [issues](./issues.mdx), [public access](./public-access.mdx) with what visitors read, [quotas](./quotas.mdx) with the two limits, and the [publication check](./publication-check.mdx).
 

@@ -130,7 +130,16 @@ func (s *Store) versionTaken(id uuid.UUID) bool {
 
 // weigh refuses, with a *limits.ExceededError, a version that would bring the organization's artifacts over limit bytes;
 // 0 caps nothing.
-func (s *Store) weigh(orgID uuid.UUID, in artifacts.VersionInput, limit int64) error {
+func (s *Store) weigh(ctx context.Context, orgID uuid.UUID, in artifacts.VersionInput, limit int64) error {
+	usedBytes, _ := s.UsedBytes(ctx, orgID) // the fake's never fails
+	if addedBytes := in.Bytes(); limits.Exceeds(limit, usedBytes, addedBytes) {
+		return &limits.ExceededError{Kind: limits.KindArtifacts, Limit: limit, Used: usedBytes, Adding: addedBytes}
+	}
+	return nil
+}
+
+// UsedBytes is how many bytes every version of the organization's artifacts takes.
+func (s *Store) UsedBytes(_ context.Context, orgID uuid.UUID) (int64, error) {
 	var usedBytes int64
 	for id, list := range s.Kept {
 		for _, v := range list {
@@ -139,14 +148,11 @@ func (s *Store) weigh(orgID uuid.UUID, in artifacts.VersionInput, limit int64) e
 			}
 		}
 	}
-	if addedBytes := int64(len(in.Body)); limits.Exceeds(limit, usedBytes, addedBytes) {
-		return &limits.ExceededError{Kind: limits.KindArtifacts, Limit: limit, Used: usedBytes, Adding: addedBytes}
-	}
-	return nil
+	return usedBytes, nil
 }
 
 // Create writes the artifact, its first version and its makers' roles, with its task's branch when it names none.
-func (s *Store) Create(_ context.Context, actor uuid.UUID, n artifacts.NewArtifact, limit int64) (artifacts.Artifact, error) {
+func (s *Store) Create(ctx context.Context, actor uuid.UUID, n artifacts.NewArtifact, limit int64) (artifacts.Artifact, error) {
 	if s.Fail != nil {
 		return artifacts.Artifact{}, s.Fail
 	}
@@ -157,7 +163,7 @@ func (s *Store) Create(_ context.Context, actor uuid.UUID, n artifacts.NewArtifa
 	if _, ok := s.Artifacts[a.ID]; ok || s.versionTaken(n.First.ID) {
 		return artifacts.Artifact{}, artifacts.ErrExists
 	}
-	if err := s.weigh(a.OrgID, n.First, limit); err != nil {
+	if err := s.weigh(ctx, a.OrgID, n.First, limit); err != nil {
 		return artifacts.Artifact{}, err
 	}
 	a.PublicAccess = artifacts.ReachNone // as the database's default: an artifact is made private to the world
@@ -181,7 +187,7 @@ func (s *Store) Create(_ context.Context, actor uuid.UUID, n artifacts.NewArtifa
 
 // version is the version number of id that actor writes from in, in taskID.
 func (s *Store) version(id uuid.UUID, number int32, actor, taskID uuid.UUID, in artifacts.VersionInput) artifacts.Version {
-	return artifacts.Version{ID: in.ID, ArtifactID: id, Number: number, MediaType: in.MediaType, Size: int64(len(in.Body)), Author: s.named(actor),
+	return artifacts.Version{ID: in.ID, ArtifactID: id, Number: number, MediaType: in.MediaType, Size: in.Bytes(), FileKey: in.File.Key, Author: s.named(actor),
 		TaskID: taskID, TaskNumber: s.Tasks[taskID].Number, Note: in.Note, CreatedAt: s.Now, Body: in.Body}
 }
 
@@ -228,7 +234,7 @@ func (s *Store) Delete(_ context.Context, _ uuid.UUID, id uuid.UUID, version int
 }
 
 // AddVersion adds the artifact's next version if it is still at version.
-func (s *Store) AddVersion(_ context.Context, actor uuid.UUID, id uuid.UUID, version int64, in artifacts.VersionInput, taskID uuid.UUID, limit int64) (artifacts.Artifact, error) {
+func (s *Store) AddVersion(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64, in artifacts.VersionInput, taskID uuid.UUID, limit int64) (artifacts.Artifact, error) {
 	a, err := s.at(id, version)
 	if err != nil {
 		return artifacts.Artifact{}, err
@@ -236,7 +242,7 @@ func (s *Store) AddVersion(_ context.Context, actor uuid.UUID, id uuid.UUID, ver
 	if s.versionTaken(in.ID) {
 		return artifacts.Artifact{}, artifacts.ErrExists
 	}
-	if err := s.weigh(a.OrgID, in, limit); err != nil {
+	if err := s.weigh(ctx, a.OrgID, in, limit); err != nil {
 		return artifacts.Artifact{}, err
 	}
 	a.Head++

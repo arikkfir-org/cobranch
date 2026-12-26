@@ -44,15 +44,17 @@ What an agent produces today is a commit or a chat message, so a document, a dia
   The Console shows artifacts in three places (answer 21): the organization’s Artifacts page, a repository’s Artifacts tab for those attached to it, and the conversation each was generated in; each opens a page of its own.
 </Flow>
 
-| Kind     | What it is for                      | Written as                 |
-| -------- | ----------------------------------- | -------------------------- |
-| Document | Release notes, a plan, a guide      | Markdown, or a page's HTML |
-| Diagram  | A sequence, a flow, an architecture | SVG                        |
-| Report   | Findings, a summary of activity     | Markdown                   |
-| Page     | A self-contained page to read       | HTML, run in a sandbox     |
+| Kind     | What it is for                                   | Written as                 |
+| -------- | ------------------------------------------------ | -------------------------- |
+| Document | Release notes, a plan, a guide                   | Markdown, or a page's HTML |
+| Diagram  | A sequence, a flow, an architecture              | SVG                        |
+| Report   | Findings, a summary of activity                  | Markdown                   |
+| Page     | A self-contained page to read                    | HTML, run in a sandbox     |
+| File     | A file of any kind on an issue: a picture, a log | Its bytes, as they came    |
 
-- **The kind says what it is for, the format how it is written.** A version names its format, `text/markdown`, `image/svg+xml` or `text/html`; any kind takes any of them, and the kind only picks the icon and the filter.
-- **Text only, up to 1 MiB a version.** Bodies are UTF-8 text without NUL characters; an image an artifact needs is drawn in SVG or embedded as a `data:` URL.
+- **The kind says what it is for, the format how it is written.** A version names its format, `text/markdown`, `image/svg+xml` or `text/html`; any kind but File takes any of them, and the kind only picks the icon and the filter.
+- **A file is the exception.** It is [added to an issue](./issue-files.mdx), never written here: its bytes are in the object store, its media type is what its name says, and it has one version, so adding another is refused with 409 `artifact.file_version`.
+- **Text only, up to 1 MiB a version,** for the other kinds. Bodies are UTF-8 text without NUL characters; an image an artifact needs is drawn in SVG or embedded as a `data:` URL.
 - **People write them too.** The API that the agent's tool calls is the one a person or a script calls, with the same checks: an agent is just who usually writes the first version.
 
 | Where                                             | Lists                                                                                                                                                                              | Answer |
@@ -223,7 +225,8 @@ What an agent produces today is a commit or a chat message, so a document, a dia
 - **Markdown** is rendered on the server by the renderer that renders a README ([code browsing](./code-browsing.mdx)), which drops raw HTML and keeps only safe links, and the Console shows the HTML it answers inline, as it shows a README.
 - **SVG** is shown as an `<img>` of the raw endpoint: an image runs no script and loads nothing.
 - **HTML** is shown in an `<iframe sandbox>` of the raw endpoint with no allowances: an opaque origin, no scripts, no forms, no popups, no navigation of the Console. The raw endpoint itself answers with `Content-Security-Policy: sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'`, so a page opened in a tab of its own, on the API's origin, runs nothing and loads nothing either.
-- **Download** asks the raw endpoint for `Content-Disposition: attachment`, named after the title and the format.
+- **A file** that is an image is shown as an `<img>` of the raw endpoint, and one that is text, a page's HTML included, as plain text in a sandboxed frame. The raw endpoint answers any other as an attachment, so nothing opens it.
+- **Download** asks the raw endpoint for `Content-Disposition: attachment`, named after the title and the format, or after the file.
 
 ## Data model
 
@@ -232,8 +235,8 @@ What an agent produces today is a commit or a chat message, so a document, a dia
   title="Two tables, two scopes and four roles"
   label="Table artifacts belongs to an organization and is attached to one of its repositories or none, with its owner, a title, a summary, a kind, the repository and organization audiences, the agent, task and branch it came from, and a version for its ETag. Table artifact_versions holds each version’s body, format, author, task and note. Grants gain scopes artifact, whose rows a trigger deletes with the artifact, and user. Chat messages gain an artifact, the card"
   nodes={[
-      { id: 'art', kind: 'entity', x: 16, y: 16, w: 352, title: 'artifacts', lines: ['id, org_id', 'repo_id — cascade; none if unattached', 'owner_id — whose it is', 'title, summary', 'kind — document · diagram · report · page', 'repository_access — none · view · edit', 'organization_access — none · view · edit', 'agent_id, task_id, branch — provenance', 'head — the newest version', 'version — the ETag'] },
-      { id: 'ver', kind: 'entity', x: 392, y: 16, w: 352, title: 'artifact_versions', lines: ['artifact_id, number — key', 'id — the call’s key', 'media_type, body — 1 MiB', 'author_id, task_id, note'] },
+      { id: 'art', kind: 'entity', x: 16, y: 16, w: 352, title: 'artifacts', lines: ['id, org_id', 'repo_id — cascade; none if unattached', 'owner_id — whose it is', 'title, summary', 'kind — document · diagram · report · page · file', 'repository_access — none · view · edit', 'organization_access — none · view · edit', 'agent_id, task_id, branch — provenance', 'head — the newest version', 'version — the ETag'] },
+      { id: 'ver', kind: 'entity', x: 392, y: 16, w: 352, title: 'artifact_versions', lines: ['artifact_id, number — key', 'id — the call’s key', 'media_type, body — 1 MiB, or object_key', 'author_id, task_id, note'] },
       { id: 'grants', kind: 'entity', x: 392, y: 136, w: 352, title: 'grants', lines: ['+ scopes `artifact` and `user`', 'roles 306 viewer, 307 editor, 308 owner,', '309 lister'] },
       { id: 'msg', kind: 'entity', x: 16, y: 240, w: 352, title: 'chat_messages', lines: ['+ artifact_id — the card'], dashed: true },
     ]}
@@ -251,6 +254,7 @@ What an agent produces today is a commit or a chat message, so a document, a dia
 | `artifacts`         | New: `id`, `org_id`, `repo_id` (cascade; none when attached to no repository), `owner_id` (set null), `title`, `summary`, `kind`, `repository_access`, `organization_access`, `agent_id`, `task_id` (set null), `branch`, `head_version`, `version`, `created_by`, `created_at`, `updated_by`, `updated_at`; triggers `bump_version`, `audit()` and one that deletes the grants on it | The artifact, whose it is, where it is attached and its audience; `head_version` is its newest version's number |
 | `artifacts`         | `public_access` (`none`, `view`; migration 00094) and check `artifacts_public_access` (00095), which keeps it none on an artifact attached to no repository                                                                                                                                                                                                                           | Its public audience                                                                                             |
 | `artifact_versions` | New: `artifact_id` and `number` (key), `id` (unique, the call's key), `media_type`, `body` (text, up to 1 MiB), `author_id`, `task_id`, `note`, `created_at`; trigger `audit('body')`                                                                                                                                                                                                 | Every version, never rewritten                                                                                  |
+| `artifact_versions` | `object_key` and `object_size`, for a version whose body is an object of the store, and `size`, what a version takes wherever its body is (migration 00182)                                                                                                                                                                                                                           | A file's bytes, and one sum for the [quota](./quotas.mdx)                                                       |
 | `grants`            | Scopes `artifact` and `user` (constraint `grants_scope_check` keeps `secret`)                                                                                                                                                                                                                                                                                                         | Grants on one artifact, and on one person's artifacts                                                           |
 | `roles`             | 306 Artifact viewer, 307 Artifact editor, 308 Artifact owner, 309 Artifact lister; 201 and 303 append the five artifact permissions, 302 `artifacts.create`                                                                                                                                                                                                                           | The built-in roles, appended to, never set whole                                                                |
 | `chat_messages`     | `artifact_id`, set null when the artifact goes (migration 00053)                                                                                                                                                                                                                                                                                                                      | The card in the conversation                                                                                    |
@@ -272,7 +276,7 @@ What an agent produces today is a commit or a chat message, so a document, a dia
 | `DELETE /orgs/{org}/artifacts/{id}`                                            | Deletes it, its versions and the grants on it                                                                                                      | `artifacts.manage`; `If-Match`                                                 |
 | `GET`, `POST /orgs/{org}/artifacts/{id}/versions`                              | Its versions, newest first; adds one                                                                                                               | `artifacts.read`; `artifacts.write` and `If-Match`                             |
 | `GET /orgs/{org}/artifacts/{id}/versions/{n}`                                  | A version with its body, and its HTML for Markdown                                                                                                 | `artifacts.read`                                                               |
-| `GET /orgs/{org}/artifacts/{id}/versions/{n}/raw`                              | Its bytes, sandboxed; `download=true` for an attachment                                                                                            | `artifacts.read`                                                               |
+| `GET /orgs/{org}/artifacts/{id}/versions/{n}/raw`                              | Its bytes, sandboxed; an attachment with `download=true`, or for a file that is neither text nor an image                                          | `artifacts.read`                                                               |
 | `GET`, `POST /orgs/{org}/artifacts/{id}/access`, `DELETE …/access/{principal}` | Who holds a role on it, and its audiences; shares and unshares                                                                                     | `artifacts.read` and `org.read`; `artifacts.manage` and the role's permissions |
 | `GET`, `POST /me/artifact-access`, `DELETE …/{principal}`                      | Who lists or reads all of the viewer's artifacts; grants Artifact lister or viewer on oneself, and takes it back                                   | Signed in as a user                                                            |
 

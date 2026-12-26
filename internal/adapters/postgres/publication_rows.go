@@ -273,8 +273,12 @@ func artifactVersionRows(ctx context.Context, q Scope, repoID uuid.UUID, visit f
 			return fmt.Errorf("listing the artifacts' versions: %w", err)
 		}
 		for _, v := range page {
-			if err := visit(publication.Row{Kind: publication.ObjectArtifact, ID: v.ArtifactID, Number: int64(v.Number), Group: v.ArtifactID,
-				Fields: fields("body", v.Body, "note", v.Note)}); err != nil {
+			row := publication.Row{Kind: publication.ObjectArtifact, ID: v.ArtifactID, Number: int64(v.Number), Group: v.ArtifactID,
+				Fields: fields("body", v.Body, "note", v.Note)}
+			if v.ObjectKey != nil {
+				row.File = &publication.StoredFile{Key: *v.ObjectKey, Size: v.Size}
+			}
+			if err := visit(row); err != nil {
 				return err
 			}
 		}

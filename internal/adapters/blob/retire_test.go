@@ -14,6 +14,7 @@ import (
 	"gocloud.dev/blob/memblob"
 
 	"cobranch.dev/internal/adapters/postgres"
+	"cobranch.dev/internal/services/artifacts"
 )
 
 // retiredObject is an object of the retired store: what the current store holds under its key, if anything, and what
@@ -206,6 +207,7 @@ func TestOpenRetired(t *testing.T) {
 type rows struct {
 	uploads, runs []uuid.UUID
 	artifacts     []string
+	files         []string
 }
 
 func (r rows) PackUploadListed(_ context.Context, _, upload uuid.UUID) (bool, error) {
@@ -220,11 +222,16 @@ func (r rows) RunArtifactListed(_ context.Context, runID uuid.UUID, name string)
 	return slices.Contains(r.artifacts, runID.String()+"/"+name), nil
 }
 
+func (r rows) ListedFiles(_ context.Context, keys []string) ([]string, error) {
+	return slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return !slices.Contains(r.files, key) }), nil
+}
+
 func TestReferences(t *testing.T) {
 	now := time.Now()
+	listedFile := artifacts.FileKey(uuid.New(), uuid.New(), 1)
 	listedUpload, listedRun := uuid.New(), uuid.New()
 	references := References{Rows: rows{uploads: []uuid.UUID{listedUpload}, runs: []uuid.UUID{listedRun},
-		artifacts: []string{listedRun.String() + "/build"}}, LogsRetention: 24 * time.Hour, Now: now}
+		artifacts: []string{listedRun.String() + "/build"}, files: []string{listedFile}}, LogsRetention: 24 * time.Hour, Now: now}
 	tests := []struct {
 		name      string
 		key       string
@@ -239,6 +246,8 @@ func TestReferences(t *testing.T) {
 		{name: "a listed artifact", key: artifactKey(repoID, listedRun, "build"), want: Needed},
 		{name: "an artifact that expired", key: artifactKey(repoID, listedRun, "test"), want: Unneeded},
 		{name: "an artifact of another shape", key: artifactsPrefix + repoID.String() + "/" + listedRun.String() + "/build.zip", want: NeedUnknown},
+		{name: "a file an artifact names", key: listedFile, want: Needed},
+		{name: "a file no artifact names", key: artifacts.FileKey(uuid.New(), uuid.New(), 1), want: Unneeded},
 		{name: "a probe", key: probePrefix + "abc", want: Unneeded},
 		{name: "a key of no shape Cobranch writes", key: "git/website/pack-1.pack", want: NeedUnknown},
 	}

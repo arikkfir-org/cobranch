@@ -137,7 +137,7 @@ func newOrgFixture(t *testing.T) *orgFixture {
 	f.setUpReviewers(store)
 	f.artifactStore = artifactstest.NewStore(store)
 	f.artifactStore.Now, f.artifactStore.RepoSlugs[f.website.ID] = now, "website"
-	f.artifacts = artifacts.NewService(f.artifactStore, auth.NewAuthorizer(store), markdown.New(nil, nil))
+	f.artifacts = artifacts.NewService(f.artifactStore, auth.NewAuthorizer(store), markdown.New(nil, nil)).WithFiles(&artifactstest.Files{})
 	f.overviewStore = overviewtest.NewStore()
 	f.overview = overview.NewService(f.overviewStore, auth.NewAuthorizer(store))
 	f.push = code.Push{ID: uuid.New(), Pusher: &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}, Transport: git.TransportHTTPS, At: now,
@@ -204,7 +204,7 @@ func (f *orgFixture) addIssues() {
 	f.issueStore.Agents[f.scout.ID] = f.acme.ID
 	f.issueStore.TaskOf, f.agentStore.IssueOf = issuestest.TasksOf(f.agentStore.KeptTasks), f.issueStore.Named
 	f.store.AddUser(f.scout.ID, f.scout.Name)
-	f.issues = issues.NewService(f.issueStore, markdown.New(nil, nil), auth.NewAuthorizer(f.store)).WithAgents(f.agents, f.agentStore)
+	f.issues = issues.NewService(f.issueStore, markdown.New(nil, nil), auth.NewAuthorizer(f.store)).WithAgents(f.agents, f.agentStore).WithFiles(f.artifacts)
 	f.issues.SetClock(func() time.Time { return now })
 }
 

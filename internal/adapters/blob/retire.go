@@ -14,6 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"gocloud.dev/blob"
+
+	"cobranch.dev/internal/services/artifacts"
 )
 
 // Deletes names what Retire deletes from the retired store.
@@ -204,11 +206,13 @@ type Rows interface {
 	RunListed(ctx context.Context, runID, repoID uuid.UUID) (bool, error)
 	// RunArtifactListed reports whether a run's artifact has its row.
 	RunArtifactListed(ctx context.Context, runID uuid.UUID, name string) (bool, error)
+	// ListedFiles lists which of keys hold the bytes of an artifact that is a file.
+	ListedFiles(ctx context.Context, keys []string) ([]string, error)
 }
 
 // References tells whether Cobranch still needs an object by its key, as maintenance's own deletions do: a pack's
 // upload while a pack's row names it, a run's log while its run is there and it is within LogsRetention, a run's
-// artifact while its row is there, and never a probe of sameStore's.
+// artifact while its row is there, a file while its artifact is there, and never a probe of sameStore's.
 type References struct {
 	Rows Rows
 	// LogsRetention is how long the store keeps runs' logs; 0 keeps them.
@@ -228,6 +232,10 @@ func (r References) Need(ctx context.Context, key string, writtenAt time.Time) (
 		listed = listed && (r.LogsRetention == 0 || !writtenAt.Before(r.Now.Add(-r.LogsRetention)))
 	} else if _, runID, file, ok := parseKey(key, artifactsPrefix); ok && strings.HasSuffix(file, ".tar") {
 		listed, err = r.Rows.RunArtifactListed(ctx, runID, strings.TrimSuffix(file, ".tar"))
+	} else if _, _, _, ok := parseKey(key, artifacts.FilesPrefix); ok {
+		var listedKeys []string
+		listedKeys, err = r.Rows.ListedFiles(ctx, []string{key})
+		listed = len(listedKeys) > 0
 	} else if !strings.HasPrefix(key, probePrefix) {
 		return NeedUnknown, nil
 	}

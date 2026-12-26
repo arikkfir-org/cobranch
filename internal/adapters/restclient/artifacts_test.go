@@ -23,12 +23,12 @@ func (a *api) artifact(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body) // a test's body always reads
 	a.chats = append(a.chats, r.Method+" "+r.URL.EscapedPath()+" "+r.Header.Get("If-Match")+" "+strings.TrimSpace(string(body)))
 	at := time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
-	plan := Artifact{Id: planID, Title: "Plan", Kind: "document", Head: ptr[int32](2), MediaType: ptr[ArtifactMediaType]("text/markdown"), CreatedAt: &at, UpdatedAt: &at}
+	plan := Artifact{Id: planID, Title: "Plan", Kind: "document", Head: ptr[int32](2), MediaType: ptr("text/markdown"), CreatedAt: &at, UpdatedAt: &at}
 	switch path := strings.TrimPrefix(r.URL.Path, "/v1/orgs/acme/"); {
 	case r.Method == http.MethodPost && (path == "artifacts" || path == "repos/website/artifacts"):
 		var in NewArtifact
 		_ = json.Unmarshal(body, &in) // the client sends what it built
-		made := Artifact{Id: *in.Id, Title: in.Title, Kind: in.Kind, Head: ptr[int32](1), MediaType: &in.MediaType, CreatedAt: &at, UpdatedAt: &at}
+		made := Artifact{Id: *in.Id, Title: in.Title, Kind: in.Kind, Head: ptr[int32](1), MediaType: ptr(string(in.MediaType)), CreatedAt: &at, UpdatedAt: &at}
 		if path != "artifacts" {
 			made.Repository = &ArtifactRepository{Id: uuid.New(), Slug: "website"}
 		}

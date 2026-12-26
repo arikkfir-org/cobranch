@@ -22,10 +22,10 @@ type Authenticator interface {
 // Authorization header (a personal token or an API key's secret), or else
 // the session cookie, named cookie. A request with neither runs as Anonymous; one whose credential acts as nobody is
 // refused with 401.
-// A request with the cookie that would change something must be JSON from the origin of the pages that call the API,
+// A request with the cookie that would change something must be JSON or a file from the origin of the pages that call the API,
 // or it is refused with 403: the browser sends the cookie wherever the request came from, so a cookie-authenticated
 // mutation must come from those pages (pagesOrigin: the Console's, or the Back-office's for the Admin API), and when it
-// carries no Origin, be JSON, which no form sends. A bearer token is sent on purpose, so it needs no such check.
+// carries no Origin, be JSON or a file, which no form sends. A bearer token is sent on purpose, so it needs no such check.
 func Authenticate(cookie string, a Authenticator, pagesOrigin string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, bearer := bearerToken(r)
@@ -36,7 +36,7 @@ func Authenticate(cookie string, a Authenticator, pagesOrigin string, next http.
 				return
 			}
 			if !safeMethod(r.Method) && !fromPages(r, pagesOrigin) {
-				http.Error(w, "a request with the session cookie that changes something must be JSON from the API's own pages", http.StatusForbidden)
+				http.Error(w, "a request with the session cookie that changes something must be JSON or a file from the API's own pages", http.StatusForbidden)
 				return
 			}
 			token = c.Value
@@ -70,22 +70,23 @@ func safeMethod(method string) bool {
 	return method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
 }
 
-// fromPages reports whether r is JSON and, when it names its Origin, pagesOrigin.
+// fromPages reports whether r is JSON or a file and, when it names its Origin, pagesOrigin.
 func fromPages(r *http.Request, pagesOrigin string) bool {
-	if r.ContentLength != 0 && !isJSON(r.Header.Get("Content-Type")) {
+	if r.ContentLength != 0 && !formless(r.Header.Get("Content-Type")) {
 		return false
 	}
 	return SameOrigin(r, pagesOrigin)
 }
 
-// isJSON reports whether contentType is JSON: application/json, or a type of it such as a merge patch's
-// (application/merge-patch+json), which no form sends either.
-func isJSON(contentType string) bool {
+// formless reports whether contentType is one the API reads and no form sends: application/json, a type of it such as
+// a merge patch's (application/merge-patch+json), or a file's (application/octet-stream).
+func formless(contentType string) bool {
 	mediaType, _, err := mime.ParseMediaType(contentType)
 	if err != nil {
 		return false
 	}
-	return mediaType == "application/json" || strings.HasPrefix(mediaType, "application/") && strings.HasSuffix(mediaType, "+json")
+	return mediaType == "application/json" || mediaType == "application/octet-stream" ||
+		strings.HasPrefix(mediaType, "application/") && strings.HasSuffix(mediaType, "+json")
 }
 
 // SameOrigin reports whether r came from origin: its Origin header is origin, or it carries none, which no browser's

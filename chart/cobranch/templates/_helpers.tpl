@@ -358,6 +358,10 @@ leave unset are the Back-office's (the built-in defaults until an administrator 
 - name: COBRANCH_LIMITS_ARTIFACTS_PER_ORGANIZATION
   value: {{ .artifactsPerOrganization | toString | quote }}
 {{- end }}
+{{- if not (kindIs "invalid" .artifactFileSize) }}
+- name: COBRANCH_LIMITS_ARTIFACT_FILE_SIZE
+  value: {{ .artifactFileSize | toString | quote }}
+{{- end }}
 {{- if not (kindIs "invalid" .runArtifactsPerOrganization) }}
 - name: COBRANCH_LIMITS_RUN_ARTIFACTS_PER_ORGANIZATION
   value: {{ .runArtifactsPerOrganization | toString | quote }}

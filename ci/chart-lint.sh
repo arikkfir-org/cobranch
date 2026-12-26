@@ -41,7 +41,7 @@ helm template cobranch "$chart" --namespace cobranch --set blob.url=s3://cobranc
   --set 'auth.providers[0].clientID=cobranch' --set 'auth.providers[0].clientSecret.secretName=cobranch-idp' \
   --set 'auth.providers[0].clientSecret.key=secret' --set auth.signUpPolicy=domains --set 'auth.signUpDomains[0]=example.com' \
   --set organizations.selfServe=false --set limits.organizationsPerUser=0 --set limits.repositoriesPerOrganization=500 \
-  --set limits.gitDataPerOrganization=20Gi --set limits.artifactsPerOrganization=5Gi --set limits.runArtifactsPerOrganization=20Gi --set limits.runArtifactsTotal=0 \
+  --set limits.gitDataPerOrganization=20Gi --set limits.artifactsPerOrganization=5Gi --set limits.artifactFileSize=100Mi --set limits.runArtifactsPerOrganization=20Gi --set limits.runArtifactsTotal=0 \
   --set seed.enabled=true --set migrate.activeDeadlineSeconds=1200 \
   --set jobs.admissionPoliciesEnabled=false --set jobs.quota.pods=10 --set-string 'jobs.namespaceLabels.example\.com/jobs=true' \
   --set jobs.nodeSelector.pool=jobs --set-json 'jobs.tolerations=[{"key":"pool","value":"jobs","effect":"NoSchedule"}]' \

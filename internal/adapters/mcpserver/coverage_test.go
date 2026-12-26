@@ -40,6 +40,7 @@ var exemptOperations = map[string]string{
 	"shareMyArtifacts":            "only a session gives roles on the user",
 	"unshareMyArtifacts":          "only a session takes roles on the user",
 	"updateMyToken":               "only a session changes a personal token",
+	"addIssueFile":                "a tool's arguments pass through its model as text, which no file does",
 	"uploadManifests":             "a delivery's pod uploads its render with the delivery's own token",
 	"uploadRunArtifact":           "a run uploads with its own token",
 }

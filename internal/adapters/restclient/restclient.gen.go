@@ -170,22 +170,25 @@ func (e ArtifactAudience) Valid() bool {
 
 // Defines values for ArtifactKind.
 const (
-	Diagram  ArtifactKind = "diagram"
-	Document ArtifactKind = "document"
-	Page     ArtifactKind = "page"
-	Report   ArtifactKind = "report"
+	ArtifactKindDiagram  ArtifactKind = "diagram"
+	ArtifactKindDocument ArtifactKind = "document"
+	ArtifactKindFile     ArtifactKind = "file"
+	ArtifactKindPage     ArtifactKind = "page"
+	ArtifactKindReport   ArtifactKind = "report"
 )
 
 // Valid indicates whether the value is a known member of the ArtifactKind enum.
 func (e ArtifactKind) Valid() bool {
 	switch e {
-	case Diagram:
+	case ArtifactKindDiagram:
 		return true
-	case Document:
+	case ArtifactKindDocument:
 		return true
-	case Page:
+	case ArtifactKindFile:
 		return true
-	case Report:
+	case ArtifactKindPage:
+		return true
+	case ArtifactKindReport:
 		return true
 	default:
 		return false
@@ -1079,7 +1082,7 @@ type ArchivedBranch struct {
 	Number int32 `json:"number"`
 }
 
-// Artifact A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may list it but not read it has only its id, orgID, title, kind, owner and permissions.
+// Artifact A document, a diagram, a report, a page or a file, the person's who asked for it, attached to a repository or to none, as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may list it but not read it has only its id, orgID, title, kind, owner and permissions.
 type Artifact struct {
 	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Agent *Principal `json:"agent,omitempty"`
@@ -1098,11 +1101,11 @@ type Artifact struct {
 	Head *int32             `json:"head,omitempty"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// Kind What an artifact is for, which picks its icon and its filter, never its format.
+	// Kind What an artifact is for, which picks its icon and its filter, never its format; file is a file of any kind, which addIssueFile alone makes, and which has one version.
 	Kind ArtifactKind `json:"kind"`
 
-	// MediaType The format a version is written in.
-	MediaType *ArtifactMediaType `json:"mediaType,omitempty"`
+	// MediaType The format its newest version is written in, text/markdown, image/svg+xml or text/html, or a file's media type.
+	MediaType *string            `json:"mediaType,omitempty"`
 	OrgID     openapi_types.UUID `json:"orgID"`
 
 	// OrganizationAccess How far an audience reaches an artifact.
@@ -1139,10 +1142,10 @@ type Artifact struct {
 // ArtifactAudience Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in `publicAccess`.
 type ArtifactAudience string
 
-// ArtifactKind What an artifact is for, which picks its icon and its filter, never its format.
+// ArtifactKind What an artifact is for, which picks its icon and its filter, never its format; file is a file of any kind, which addIssueFile alone makes, and which has one version.
 type ArtifactKind string
 
-// ArtifactMediaType The format a version is written in.
+// ArtifactMediaType The format a version is written in; a file's version has the media type its name and bytes give it instead.
 type ArtifactMediaType string
 
 // ArtifactPublicAccess How far an artifact's public audience reaches it, everyone signed in or not, while its repository is public.
@@ -1172,10 +1175,10 @@ type ArtifactVersion struct {
 	Html *string            `json:"html,omitempty"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// MediaType The format a version is written in.
-	MediaType ArtifactMediaType `json:"mediaType"`
-	Note      string            `json:"note"`
-	Number    int32             `json:"number"`
+	// MediaType The format it is written in, text/markdown, image/svg+xml or text/html, or a file's media type.
+	MediaType string `json:"mediaType"`
+	Note      string `json:"note"`
+	Number    int32  `json:"number"`
 
 	// Size Its body's length in bytes.
 	Size int64 `json:"size"`
@@ -1421,7 +1424,7 @@ type ChatAnchor struct {
 type ChatArtifact struct {
 	Id openapi_types.UUID `json:"id"`
 
-	// Kind What an artifact is for, which picks its icon and its filter, never its format.
+	// Kind What an artifact is for, which picks its icon and its filter, never its format; file is a file of any kind, which addIssueFile alone makes, and which has one version.
 	Kind  ArtifactKind `json:"kind"`
 	Title string       `json:"title"`
 }
@@ -1903,10 +1906,10 @@ type NewArtifact struct {
 	// Id The artifact's ID, and its first version's, which the call that makes it picks so that it makes it once; a new one when absent.
 	Id *openapi_types.UUID `json:"id,omitempty"`
 
-	// Kind What an artifact is for, which picks its icon and its filter, never its format.
+	// Kind What an artifact is for, which picks its icon and its filter, never its format; file is a file of any kind, which addIssueFile alone makes, and which has one version.
 	Kind ArtifactKind `json:"kind"`
 
-	// MediaType The format a version is written in.
+	// MediaType The format a version is written in; a file's version has the media type its name and bytes give it instead.
 	MediaType ArtifactMediaType `json:"mediaType"`
 
 	// Note Why the version was written, at most 500 characters.
@@ -1933,7 +1936,7 @@ type NewArtifactVersion struct {
 	// Id The version's ID, which the call that adds it picks so that it adds it once; a new one when absent.
 	Id *openapi_types.UUID `json:"id,omitempty"`
 
-	// MediaType The format a version is written in.
+	// MediaType The format a version is written in; a file's version has the media type its name and bytes give it instead.
 	MediaType ArtifactMediaType `json:"mediaType"`
 
 	// Note Why it was written, at most 500 characters.

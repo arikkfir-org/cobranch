@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/oapi-codegen/nullable"
 
+	"cobranch.dev/internal/services/artifacts"
 	"cobranch.dev/internal/services/issues"
 )
 
@@ -49,6 +50,7 @@ type Issues interface {
 	Artifacts(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) ([]issues.AttachedArtifact, error)
 	FollowArtifacts(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int) (<-chan []issues.AttachedArtifact, error)
 	Attach(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, artifactID uuid.UUID, openToReaders *bool) (issues.AttachedArtifact, error)
+	AddFile(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, up artifacts.Upload, openToReaders *bool) (issues.AttachedArtifact, error)
 	SetArtifactOpen(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, artifactID uuid.UUID, version int64, openToReaders *bool) (issues.AttachedArtifact, error)
 	Detach(ctx context.Context, v issues.Viewer, orgID uuid.UUID, number int, artifactID uuid.UUID, version int64) error
 }

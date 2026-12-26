@@ -35,10 +35,10 @@ func TestSettingsLimits(t *testing.T) {
 	}{
 		{name: "the defaults", want: limits.Defaults},
 		{name: "the Back-office's", stored: limits.Settings{RepositoriesPerOrganization: of(500), GitDataPerOrganization: of(0)},
-			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500, ArtifactsPerOrganization: 1 << 30}},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500, ArtifactsPerOrganization: 1 << 30, ArtifactFileSize: 25 << 20}},
 		{name: "the values', locked", values: limits.Settings{OrganizationsPerUser: of(1), GitDataPerOrganization: of(5 << 30)},
 			stored:     limits.Settings{OrganizationsPerUser: of(9), RepositoriesPerOrganization: of(7)},
-			want:       limits.Limits{OrganizationsPerUser: 1, RepositoriesPerOrganization: 7, GitDataPerOrganization: 5 << 30, ArtifactsPerOrganization: 1 << 30},
+			want:       limits.Limits{OrganizationsPerUser: 1, RepositoriesPerOrganization: 7, GitDataPerOrganization: 5 << 30, ArtifactsPerOrganization: 1 << 30, ArtifactFileSize: 25 << 20},
 			wantLocked: []string{admin.SettingOrganizationsPerUser, admin.SettingGitDataPerOrganization}},
 	}
 	for _, tt := range tests {
@@ -64,16 +64,18 @@ func TestChangeSettingsLimits(t *testing.T) {
 		wantField string
 	}{
 		{name: "one", change: admin.SettingsChange{RepositoriesPerOrganization: of(500)},
-			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 1 << 30}},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 500, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 1 << 30, ArtifactFileSize: 25 << 20}},
 		{name: "none, with 0", change: admin.SettingsChange{OrganizationsPerUser: of(0), GitDataPerOrganization: of(0)},
-			want: limits.Limits{RepositoriesPerOrganization: 100, ArtifactsPerOrganization: 1 << 30}},
+			want: limits.Limits{RepositoriesPerOrganization: 100, ArtifactsPerOrganization: 1 << 30, ArtifactFileSize: 25 << 20}},
 		{name: "one the values leave beside one they lock", values: limits.Settings{OrganizationsPerUser: of(2)},
 			change: admin.SettingsChange{GitDataPerOrganization: of(10 << 30)},
-			want:   limits.Limits{OrganizationsPerUser: 2, RepositoriesPerOrganization: 100, GitDataPerOrganization: 10 << 30, ArtifactsPerOrganization: 1 << 30}},
+			want:   limits.Limits{OrganizationsPerUser: 2, RepositoriesPerOrganization: 100, GitDataPerOrganization: 10 << 30, ArtifactsPerOrganization: 1 << 30, ArtifactFileSize: 25 << 20}},
 		{name: "run artifacts, an organization's and the installation's", change: admin.SettingsChange{RunArtifactsPerOrganization: of(20 << 30), RunArtifactsTotal: of(200 << 30)},
-			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, RunArtifactsPerOrganization: 20 << 30, RunArtifactsTotal: 200 << 30, ArtifactsPerOrganization: 1 << 30}},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, RunArtifactsPerOrganization: 20 << 30, RunArtifactsTotal: 200 << 30, ArtifactsPerOrganization: 1 << 30, ArtifactFileSize: 25 << 20}},
 		{name: "artifacts", change: admin.SettingsChange{ArtifactsPerOrganization: of(5 << 30)},
-			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 5 << 30}},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 5 << 30, ArtifactFileSize: 25 << 20}},
+		{name: "a file's size", change: admin.SettingsChange{ArtifactFileSize: of(100 << 20)},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 1 << 30, ArtifactFileSize: 100 << 20}},
 		{name: "the installation's run artifacts, which the values lock", values: limits.Settings{RunArtifactsTotal: of(1 << 40)},
 			change: admin.SettingsChange{RunArtifactsTotal: of(0)}, wantErr: admin.ErrLocked},
 		{name: "one the values lock", values: limits.Settings{GitDataPerOrganization: of(1 << 20)},
@@ -116,7 +118,7 @@ func TestOrganizationLimits(t *testing.T) {
 	}{
 		{name: "none of its own", slug: "acme", wantApplies: limits.Defaults},
 		{name: "its own", slug: "acme", own: admin.OwnLimits{Overrides: limits.Overrides{GitData: of(0)}, Version: 3},
-			wantApplies: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, ArtifactsPerOrganization: 1 << 30}},
+			wantApplies: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, ArtifactsPerOrganization: 1 << 30, ArtifactFileSize: 25 << 20}},
 		{name: "an organization that isn't there", slug: "initech", wantErr: orgs.ErrNotFound},
 		{name: "not without installation.manage", slug: "acme", viewer: func(f *fixture) auth.User { return f.uma }, wantErr: auth.ErrForbidden},
 	}
@@ -239,8 +241,8 @@ func TestOrganizationsUsage(t *testing.T) {
 		usage  limits.Usage
 		limits limits.Limits
 	}{
-		"acme":   {limits.Usage{Repositories: 2, GitData: 3 << 20}, limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 50, GitDataPerOrganization: 10 << 30, ArtifactsPerOrganization: 1 << 30}},
-		"globex": {limits.Usage{}, limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 50, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 1 << 30}},
+		"acme":   {limits.Usage{Repositories: 2, GitData: 3 << 20}, limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 50, GitDataPerOrganization: 10 << 30, ArtifactsPerOrganization: 1 << 30, ArtifactFileSize: 25 << 20}},
+		"globex": {limits.Usage{}, limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 50, GitDataPerOrganization: 1 << 30, ArtifactsPerOrganization: 1 << 30, ArtifactFileSize: 25 << 20}},
 	}
 	for _, o := range got.Items {
 		if w := want[o.Slug]; o.Usage != w.usage || o.Limits != w.limits {

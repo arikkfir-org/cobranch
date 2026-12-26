@@ -224,7 +224,8 @@ func limitsService(pool *pgxpool.Pool, values config.Limits) *limits.Service {
 func limitValues(values config.Limits) limits.Settings {
 	return limits.Settings{OrganizationsPerUser: values.OrganizationsPerUser, RepositoriesPerOrganization: values.RepositoriesPerOrganization,
 		GitDataPerOrganization: values.GitDataPerOrganization.Bytes, RunArtifactsPerOrganization: values.RunArtifactsPerOrganization.Bytes,
-		RunArtifactsTotal: values.RunArtifactsTotal.Bytes, ArtifactsPerOrganization: values.ArtifactsPerOrganization.Bytes}
+		RunArtifactsTotal: values.RunArtifactsTotal.Bytes, ArtifactsPerOrganization: values.ArtifactsPerOrganization.Bytes,
+		ArtifactFileSize: values.ArtifactFileSize.Bytes}
 }
 
 // serve listens on addr and serves handler until ctx ends, then waits up to timeout for requests in flight.

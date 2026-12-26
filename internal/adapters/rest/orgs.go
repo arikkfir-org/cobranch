@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/artifacts"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/code"
@@ -76,6 +77,8 @@ type Organizations interface {
 type apiError struct {
 	status       int
 	code, detail string
+	// retryAfterSeconds is when to try again, 0 when nothing says so.
+	retryAfterSeconds int
 }
 
 func (e *apiError) Error() string {
@@ -127,6 +130,7 @@ var conflicts = map[error]string{
 	chats.ErrDeleted:             "message.deleted",
 	chats.ErrBranchArchived:      "branch.archived",
 	code.ErrRunEnded:             "run.ended",
+	artifacts.ErrFileVersion:     "artifact.file_version",
 	agents.ErrNameTaken:          "agent.name_taken",
 	auth.ErrUsernameTaken:        "username.taken",
 	agents.ErrBuiltIn:            "agent.built_in",
@@ -163,8 +167,15 @@ func fail(err error, kind string) error {
 		return refuse(http.StatusBadRequest, verr.Code, verr.Message)
 	case errors.As(err, &takenErr):
 		return refuse(http.StatusConflict, "annotation.taken", takenErr.Error())
+	case errors.As(err, &exceeded) && exceeded.Kind == limits.KindArtifactFile:
+		return refuse(http.StatusRequestEntityTooLarge, "limit."+string(exceeded.Kind), exceeded.Error())
 	case errors.As(err, &exceeded):
 		return refuse(http.StatusConflict, "limit."+string(exceeded.Kind), exceeded.Error())
+	case errors.Is(err, artifacts.ErrUploadInterrupted):
+		return refuse(http.StatusRequestTimeout, "artifact.upload_interrupted", "The file stopped before its end: send it again, within 10 minutes.")
+	case errors.Is(err, artifacts.ErrFilesBusy):
+		return &apiError{status: http.StatusServiceUnavailable, code: "artifact.uploads_busy", detail: "The server takes no more files right now: try again in a few seconds.",
+			retryAfterSeconds: 5}
 	case errors.Is(err, code.ErrRenderTooLarge):
 		return refuse(http.StatusRequestEntityTooLarge, "render.too_large", "A render is at most 16 MiB.")
 	case errors.Is(err, code.ErrAnnotationChanged):

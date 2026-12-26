@@ -240,6 +240,14 @@ const relationKinds = {
   duplicated_by: { word: "Duplicated by", icon: "copy", added: (o) => "marked " + o + " a duplicate of it", removed: (o) => "unmarked " + o + " a duplicate of it" },
   related: { word: "Related to", icon: "link", added: (o) => "related it to " + o, removed: (o) => "unrelated it from " + o },
 };
+// artifactWords say what an event did to an artifact on an issue, by its title while it is on the issue.
+const artifactName = (a) => (a && a.title ? "“" + a.title + "”" : "a file");
+const artifactWords = {
+  "issue.artifact_added": (a) => "added " + artifactName(a),
+  "issue.artifact_opened": (a) => "opened " + artifactName(a) + " to everyone who can read this",
+  "issue.artifact_closed": (a) => "closed " + artifactName(a) + " to those it isn't shared with",
+  "issue.artifact_removed": (a) => "removed " + artifactName(a),
+};
 // relationChoices are the relations Add relation offers, in the words of the issue it relates.
 const relationChoices = ["related", "blocks", "blocked_by", "duplicates", "duplicated_by"];
 
@@ -314,6 +322,7 @@ export function eventWords(issue, e) {
     const other = r.identifier + (r.deleted ? ", since deleted," : "");
     return e.kind === "issue.relation_added" ? relationKinds[r.kind].added(other) : relationKinds[r.kind].removed(other);
   }
+  if (artifactWords[e.kind]) return artifactWords[e.kind](e.artifact);
   if (e.kind !== "issue.changed") return e.kind;
   const word = (names, v) => (names[v] ? names[v].word : v);
   const changeWords = e.changes.map((c) => {

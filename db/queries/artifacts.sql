@@ -84,8 +84,8 @@ SELECT @id, @org_id, sqlc.narg(repo_id)::uuid, sqlc.narg(owner_id)::uuid, @title
 WHERE sqlc.narg(repo_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM repositories WHERE id = sqlc.narg(repo_id)::uuid AND org_id = @org_id);
 
 -- name: InsertArtifactVersion :exec
-INSERT INTO artifact_versions (artifact_id, number, id, media_type, body, author_id, task_id, note)
-VALUES (@artifact_id, @number, @id, @media_type, @body, @author_id::uuid, sqlc.narg(task_id)::uuid, @note);
+INSERT INTO artifact_versions (artifact_id, number, id, media_type, body, object_key, object_size, author_id, task_id, note)
+VALUES (@artifact_id, @number, @id, @media_type, @body, sqlc.narg(object_key), sqlc.narg(object_size), @author_id::uuid, sqlc.narg(task_id)::uuid, @note);
 
 -- ArtifactForUpdate locks an artifact to the end of the transaction.
 -- name: ArtifactForUpdate :one
@@ -107,13 +107,13 @@ DELETE FROM artifacts WHERE id = $1;
 
 -- ArtifactVersions lists an artifact's versions, newest first, without their bodies.
 -- name: ArtifactVersions :many
-SELECT v.artifact_id, v.number, v.id, v.media_type, octet_length(v.body)::bigint AS size, v.author_id, p.display_name AS author_name, p.username AS author_username,
+SELECT v.artifact_id, v.number, v.id, v.media_type, v.size, v.author_id, p.display_name AS author_name, p.username AS author_username,
        v.task_id, v.note, v.created_at
 FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id
 WHERE v.artifact_id = $1 ORDER BY v.number DESC;
 
 -- name: ArtifactVersion :one
-SELECT v.artifact_id, v.number, v.id, v.media_type, v.body, v.author_id, p.display_name AS author_name, p.username AS author_username,
+SELECT v.artifact_id, v.number, v.id, v.media_type, v.body, v.object_key, v.size, v.author_id, p.display_name AS author_name, p.username AS author_username,
        v.task_id, v.note, v.created_at
 FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id
 WHERE v.artifact_id = $1 AND v.number = $2;
@@ -126,6 +126,10 @@ SELECT id, number FROM agent_tasks WHERE id = ANY (@ids::uuid[]);
 -- ArtifactVersionByID finds the version a call wrote, by the call's ID.
 -- name: ArtifactVersionByID :one
 SELECT artifact_id, number, author_id FROM artifact_versions WHERE id = $1;
+
+-- ListedArtifactObjects lists which of keys, objects of the store, are the body of an artifact's version.
+-- name: ListedArtifactObjects :many
+SELECT object_key::text FROM artifact_versions WHERE object_key = ANY (@keys::text[]);
 
 -- ArtifactGrantees lists the roles principals hold on an artifact itself, by display name.
 -- name: ArtifactGrantees :many

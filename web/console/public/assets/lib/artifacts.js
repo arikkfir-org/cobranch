@@ -16,6 +16,7 @@ export const kinds = {
   diagram: { word: "Diagram", icon: "git-fork" },
   report: { word: "Report", icon: "activity" },
   page: { word: "Page", icon: "globe" },
+  file: { word: "File", icon: "file" },
 };
 
 // formats name the media types a version is written in.

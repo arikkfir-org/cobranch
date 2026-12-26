@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"cobranch.dev/internal/adapters/server"
 )
@@ -88,7 +89,7 @@ func NewHandler(version string, sessions Sessions, organizations Organizations, 
 	})
 	mux := http.NewServeMux()
 	HandlerWithOptions(strict, StdHTTPServerOptions{BaseURL: BaseURL, BaseRouter: mux, ErrorHandlerFunc: badRequest,
-		Middlewares: []MiddlewareFunc{a.admit(context.Background(), a.preview)}})
+		Middlewares: []MiddlewareFunc{uploads, a.admit(context.Background(), a.preview)}})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusNotFound, "route.not_found", "No operation has this method and path.")
 	})
@@ -114,6 +115,9 @@ func badRequest(w http.ResponseWriter, r *http.Request, err error) {
 func internalError(w http.ResponseWriter, r *http.Request, err error) {
 	var refused *apiError
 	if errors.As(err, &refused) {
+		if refused.retryAfterSeconds > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(refused.retryAfterSeconds))
+		}
 		writeProblem(w, r, refused.status, refused.code, refused.detail)
 		return
 	}

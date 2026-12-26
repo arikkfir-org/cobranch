@@ -8,7 +8,8 @@
 {{- /* Whatever jobs.artifacts.retention: a job may name an artifact's own. */}}
 {{- $expiresArtifacts := and .Values.jobs.podsEnabled (not (and $fileStore (hasKey $volume "emptyDir"))) }}
 {{- $retired := .Values.blob.retired | default dict }}
-{{- $needsStore := or $compacts (and .Values.urls.git .Values.blob.moveFromURL) $expiresLogs $expiresArtifacts $retired.url }}
+{{- /* To sweep the files no artifact names, unless each pod has a store of its own, which maintenance never sees. */}}
+{{- $needsStore := not (and $fileStore (hasKey $volume "emptyDir")) }}
 {{- if and .Values.blob.moveFromURL (hasKey $volume "emptyDir") (or $fileStore (hasPrefix "file:" .Values.blob.moveFromURL)) }}
 {{- fail "blob.moveFromURL can't move packs into or out of a file:// directory on an emptyDir: each pod has its own, which maintenance never sees" }}
 {{- end }}
@@ -18,7 +19,7 @@
 {{- if and $retired.url (hasKey $volume "emptyDir") (or $fileStore (hasPrefix "file:" $retired.url)) }}
 {{- fail "blob.retired.url can't delete from, or compare with, a file:// directory on an emptyDir: each pod has its own, which maintenance never sees" }}
 {{- end }}
-# Deletes what expired, sign-in flows and sessions, every hour; with urls.git, also compacts repositories' packs and
+# Deletes what expired, sign-in flows and sessions, and the files no artifact names, every hour; with urls.git, also compacts repositories' packs and
 # deletes what compaction replaced, and copies the store packs move from (blob.moveFromURL) over; with jobs.podsEnabled, also
 # deletes runs' logs kept past jobs.logs.retention and their artifacts kept past their retention; with blob.retired.url,
 # also deletes from the store objects moved from what blob.retired.deletes names. One run at a time; a run

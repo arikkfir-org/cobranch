@@ -26,12 +26,6 @@ const shape = "3"
 // visitor.
 const rawPolicy = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"
 
-// imageTypes are the media types of the images raw bytes are served as, by their file's extension.
-var imageTypes = map[string]string{
-	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
-	".avif": "image/avif", ".bmp": "image/bmp", ".ico": "image/x-icon", ".svg": "image/svg+xml",
-}
-
 // codeFail is fail for the code's reads: 404 with the code of what a ref or a path didn't find, and 503 without a Git
 // server.
 func codeFail(err error) error {
@@ -281,14 +275,15 @@ func (a api) GetRaw(ctx context.Context, req GetRawRequestObject) (GetRawRespons
 		return GetRaw304Response{Headers: GetRaw304ResponseHeaders{ETag: tag, CacheControl: cache}}, nil
 	}
 	body := bufio.NewReaderSize(raw.Body, 8192)
-	contentType := rawType(raw, body)
+	probe, _ := body.Peek(code.MediaProbe) // a shorter file peeks whole, and a failed read shows as the body's
+	mediaType := code.MediaTypeOf(raw.Path, probe, int64(len(probe)) < raw.Size)
 	headers := GetRaw200ResponseHeaders{ETag: tag, CacheControl: cache, ContentSecurityPolicy: rawPolicy, XContentTypeOptions: "nosniff",
 		CrossOriginResourcePolicy: "same-site"}
-	if contentType == "application/octet-stream" || (req.Params.Download != nil && *req.Params.Download) {
+	if mediaType == code.MediaBinary || (req.Params.Download != nil && *req.Params.Download) {
 		disposition := mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(raw.Path)})
 		headers.ContentDisposition = &disposition
 	}
-	return GetRaw200AsteriskResponse{Body: readCloser{Reader: body, Closer: raw.Body}, Headers: headers, ContentType: contentType, ContentLength: raw.Size}, nil
+	return GetRaw200AsteriskResponse{Body: readCloser{Reader: body, Closer: raw.Body}, Headers: headers, ContentType: contentType(mediaType), ContentLength: raw.Size}, nil
 }
 
 // rawCache is the Cache-Control of raw bytes asked at ref, which resolved to commit: kept for a year when ref is the
@@ -307,17 +302,12 @@ type readCloser struct {
 	io.Closer
 }
 
-// rawType is the media type raw's bytes are served as: an image's type by its file's extension; text/plain when
-// their first bytes, which it peeks from body, are text as code.Binary judges it; or application/octet-stream.
-func rawType(raw code.Raw, body *bufio.Reader) string {
-	if t, ok := imageTypes[strings.ToLower(path.Ext(raw.Path))]; ok {
-		return t
+// contentType is the Content-Type of a file of mediaType, which code.MediaTypeOf answered: text's says it is UTF-8.
+func contentType(mediaType string) string {
+	if mediaType == code.MediaText {
+		return mediaType + "; charset=utf-8"
 	}
-	probe, _ := body.Peek(8000) // a shorter file peeks whole, and a failed read shows as the body's
-	if code.Binary(probe, int64(len(probe)) < raw.Size) {
-		return "application/octet-stream"
-	}
-	return "text/plain; charset=utf-8"
+	return mediaType
 }
 
 // viewerAndRepo is the request's viewer and the repository whose code the path names, which they read.
