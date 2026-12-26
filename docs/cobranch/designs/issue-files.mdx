@@ -71,6 +71,22 @@ flowchart LR
 - **Adding and removing** a file takes `issues.write` on the issue. Attaching an existing artifact also takes `artifacts.read` on it, and attaching it open takes `artifacts.manage` on it too. Whoever adds a new file answers for it.
 - **Removing a file from an issue doesn't delete it.** It stays among its owner's artifacts. The same goes when the issue is deleted.
 
+### One artifact on two issues
+
+The question is asked for each issue, so each has its own answer.
+
+```mermaid
+flowchart LR
+  a["Reads ACME-3 alone"] --> i3["ACME-3<br/>open"]
+  b["Reads ACME-8 alone"] --> i8["ACME-8<br/>closed"]
+  i3 -->|opens| f["report.html<br/>one artifact"]
+  i8 -.->|"name and a lock"| f
+```
+
+- **One open issue is enough.** Someone who reads both issues opens the file from either.
+- **Closing it on one issue, or taking it off, ends the access through that issue alone.** The other stays as it is.
+- **Deleting the artifact takes it off both.** There is only one copy.
+
 ### Visitors
 
 Public access decided that [sharing with a team never becomes sharing with the world](./public-access.mdx#decisions) (D7). That is why an artifact has a public audience of its own. Choice 3 departs from it for open files on issues alone, because a file someone adds to a public issue is part of what the issue says, as its text is. A visitor sees nothing of a file they can't open, not even its name.
@@ -197,16 +213,17 @@ The bytes are read where an artifact's are today, at its version's `/raw`. The i
 
 On 2026-12-26, against `main`, PostgreSQL 18 and Chromium.
 
-| Claim                                            | Result                                                                                                   |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| The organization audience is the issue's readers | False. A Guest opens such a file and can't read the issue. So opening needs a way in of its own          |
-| One more way in gives the table above            | True, in SQL on the seeded database. Moving the issue to another repository took the access away at once |
-| The default store can hold files                 | True. 25 MiB writes in 0.26 s and reads in 0.04 s, and memory stays under 21 MiB up to 100 MiB           |
-| An upload can go straight to the store           | False. Four stalled uploads used all four database connections, and the next query timed out             |
-| A gateway lets a slow upload finish              | Not always. Traefik 3.7 with its defaults cut one off after 60 s                                         |
-| A browser runs nothing in a served file          | True for 13 files, among them an SVG with a script, and HTML under its own name and as `.png`            |
-| A private picture shows in a description         | True for whoever can open it. Another member sees its alternative text                                   |
-| `Authorization` reaches Cobranch as sent         | Not everywhere. In one cloud environment a made-up token was replaced on the way. Another header passed  |
+| Claim                                            | Result                                                                                                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| The organization audience is the issue's readers | False. A Guest opens such a file and can't read the issue. So opening needs a way in of its own                                            |
+| One more way in gives the table above            | True, in SQL on the seeded database. Moving the issue to another repository took the access away at once                                   |
+| Each issue's answer stands alone                 | True, in SQL on the seeded database, with one artifact open on one issue and closed on another. Taking it off one left the other as it was |
+| The default store can hold files                 | True. 25 MiB writes in 0.26 s and reads in 0.04 s, and memory stays under 21 MiB up to 100 MiB                                             |
+| An upload can go straight to the store           | False. Four stalled uploads used all four database connections, and the next query timed out                                               |
+| A gateway lets a slow upload finish              | Not always. Traefik 3.7 with its defaults cut one off after 60 s                                                                           |
+| A browser runs nothing in a served file          | True for 13 files, among them an SVG with a script, and HTML under its own name and as `.png`                                              |
+| A private picture shows in a description         | True for whoever can open it. Another member sees its alternative text                                                                     |
+| `Authorization` reaches Cobranch as sent         | Not everywhere. In one cloud environment a made-up token was replaced on the way. Another header passed                                    |
 
 Not tested: an upload through the MCP server from end to end, and files in a bucket. The visitors' rows weren't tried against the database role that visitors read as.
 
