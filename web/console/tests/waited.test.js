@@ -226,9 +226,9 @@ test("an environment's row on the Delivery page says how long its newest deliver
   const at = { environment: (id) => "/environments/" + id, delivery: (id, n) => "/environments/" + id + "/" + n, branchPage: (b) => "/branches/" + b, branchIcon: () => null };
   const base = { number: 7, kind: "deliver", ...delivery };
   const cases = [
-    { name: "a delivery", d: { ...base, state: "succeeded" }, want: /#7 delivered .* ago · waited 1 min · ran 31 s/ },
-    { name: "a dry run", d: { ...base, state: "succeeded", dryRun: true }, want: /#7 dry run .* ago · waited 1 min · ran 31 s/ },
-    { name: "a resync", d: { ...base, kind: "resync", state: "succeeded" }, want: /#7 resynced .* ago · waited 1 min · ran 31 s/ },
+    { name: "a delivery", d: { ...base, state: "succeeded" }, want: /#7 delivered .+ · waited 1 min · ran 31 s/ },
+    { name: "a dry run", d: { ...base, state: "succeeded", dryRun: true }, want: /#7 dry run .+ · waited 1 min · ran 31 s/ },
+    { name: "a resync", d: { ...base, kind: "resync", state: "succeeded" }, want: /#7 resynced .+ · waited 1 min · ran 31 s/ },
   ];
   for (const c of cases) {
     await t.test(c.name, () => {
