@@ -74,6 +74,7 @@ export default [
     ['Epics', 'epics'],
     ['Issue management', 'issue-management'],
     ['Issue import', 'issue-import'],
+    ['Files on issues', 'issue-files'],
     ['Conversations', 'conversations'],
     ['Artifacts', 'artifacts'],
   ] },
